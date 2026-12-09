@@ -1,4 +1,4 @@
-const PART = 40 * 1024 * 1024;
+const PART = 8 * 1024 * 1024;  // 8 MB: keeps a phone tab alive and the bar moving
 const $ = id => document.getElementById(id);
 const log = m => { $('log').textContent += m + '\n'; };
 const DEFAULT_REPO = 'maytark9-web/file-transfer';
