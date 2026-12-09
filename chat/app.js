@@ -103,12 +103,13 @@ Mqtt.prototype.nextPid=function(){ this.pid=(this.pid%65535)+1; return this.pid;
 Mqtt.prototype.start=function(){ this.open(); };
 Mqtt.prototype.open=function(){
   if(this.dead) return;
+  if(this.ws){ try{ this.ws.onopen=null; this.ws.onmessage=null; this.ws.onclose=null; this.ws.onerror=null; this.ws.close(); }catch(e){} this.ws=null; }
   const url=this.o.urls[this.idx%this.o.urls.length];
   this.o.onStatus('connecting',url);
   let ws;
   try{ ws=new WebSocket(url,'mqtt'); }catch(e){ this.schedule(); return; }
   ws.binaryType='arraybuffer'; this.ws=ws;
-  const guard=setTimeout(()=>{ try{ ws.close(); }catch(e){} },12000);
+  const guard=setTimeout(()=>{ try{ ws.close(); }catch(e){} },8000);
   ws.onopen=()=>{ clearTimeout(guard); this.send(pktConnect(this.o.clientId,60)); };
   ws.onmessage=ev=>{ try{ this.feed(new Uint8Array(ev.data)); }catch(e){} };
   ws.onerror=()=>{};
@@ -118,7 +119,7 @@ Mqtt.prototype.schedule=function(){
   if(this.dead) return;
   this.fails++;
   if(this.fails%3===0) this.idx++;
-  const d=Math.min(20000,Math.round(1000*Math.pow(1.6,Math.min(this.fails,6))));
+  const d=Math.min(25000,Math.round(1500*Math.pow(1.5,Math.min(this.fails,6))));
   clearTimeout(this.rt); this.rt=setTimeout(()=>this.open(),d);
 };
 Mqtt.prototype.send=function(u8){ try{ if(this.ws&&this.ws.readyState===1){ this.ws.send(u8); return true; } }catch(e){} return false; };
@@ -158,7 +159,7 @@ Mqtt.prototype.pub=function(u8){
 Mqtt.prototype.flush=function(){ const q=this.q; this.q=[]; for(const u of q) this.send(pktPub(this.o.topic,u,this.nextPid())); };
 Mqtt.prototype.stop=function(){ this.dead=true; clearTimeout(this.rt); this.stopPing(); try{ if(this.ws) this.ws.close(); }catch(e){} this.on=false; };
 
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 
 /* ================= github chunk transport (same as file-transfer page) ================= */
 const PART=40*1024*1024;
@@ -353,6 +354,7 @@ function paintConn(){
   const map={online:['on','متصل'],connecting:['mid','بيتصل…'],offline:['off','انقطع، بيحاول تاني'],error:['off',live.err||'مشكلة اتصال']};
   const [cls,txt]=map[live.status]||['mid','…'];
   n.innerHTML='<span class="conn"><span class="dot '+cls+'"></span>'+esc(txt)+(live.status==='online'&&live.broker?' · '+esc(live.broker):'')+'</span>';
+  n.onclick=()=>{ if(live&&live.mqtt&&live.status!=='online'){ live.mqtt.fails=0; live.mqtt.idx=0; clearTimeout(live.mqtt.rt); live.mqtt.open(); } };
 }
 
 function screenChat(){
