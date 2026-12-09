@@ -280,11 +280,20 @@ function screenHome(){
   $('#cp').onclick=()=>copy(ME.id);
   $('#inv').onclick=()=>copy(location.origin+location.pathname+'?to='+ME.id);
   $('#set').onclick=screenSettings;
-  $('#new').onclick=()=>{
-    const id=prompt('حط ID الطرف التاني (زي ABC-123) أو افتح لينك الدعوة اللي بعته لك');
-    if(id&&id.trim()) openChat(id.trim());
-  };
+  $('#new').onclick=screenNew;
   document.querySelectorAll('.ci').forEach(n=>n.onclick=()=>openChat(n.getAttribute('data-id')));
+}
+
+function screenNew(){
+  app.innerHTML=''
+   +'<div class="hdr"><button class="icon" id="back">›</button><div class="title">محادثة جديدة</div></div>'
+   +'<div class="pane"><div class="card">'
+   +'<div class="lbl">ID الطرف التاني</div>'
+   +'<input id="pid" class="in ltr" placeholder="ABC-123" autocomplete="off">'
+   +'<div class="hint">ابعتله الـ ID بتاعك وهو يحطه هنا، أو ابعتله لينك الدعوة من الشاشة الرئيسية.</div>'
+   +'<button class="btn" id="go">ابدأ</button></div></div>';
+  $('#back').onclick=screenHome;
+  $('#go').onclick=()=>{ const v=$('#pid').value.trim(); if(v) openChat(v); };
 }
 
 function screenSettings(){
@@ -459,5 +468,5 @@ function toast(msg){
 if(!ME.name){ screenSetup(); }
 else if(qs.get('to')){ openChat(qs.get('to')); }
 else { screenHome(); }
-window.__chat={get live(){return live;},ME:()=>ME,CHATS:()=>CHATS};
+window.__chat={get live(){return live;},ME:()=>ME,CHATS:()=>CHATS,send:m=>publish(m),open:openChat,upload:uploadFile};
 })();
