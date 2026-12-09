@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075E54">
+<title>تدريب ذكاء اصطناعي</title>
+<style>
+:root{--g:#075E54;--g2:#128C7E;--bg:#efeae2;--in:#fff;--line:#e2ddd5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#d9d2c8;color:#111}
+#app{min-height:100dvh;max-width:780px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column}
+.hdr{background:var(--g);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;min-height:58px}
+.hdr .title{font-size:17px;font-weight:600}
+.hdr .sub{font-size:12px;opacity:.85}
+.back{color:#fff;text-decoration:none;font-size:22px;padding:0 6px;line-height:1}
+.pane{flex:1;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
+.lbl{font-size:13px;color:#667781;margin:10px 0 6px}
+.in{width:100%;font-size:16px;padding:11px 12px;border:1px solid #d5d0c8;border-radius:10px;background:#fff;color:#111;outline:none}
+.in:focus{border-color:var(--g2)}
+select.in{appearance:none}
+.btn{display:block;width:100%;margin-top:14px;font-size:16px;padding:12px;border:0;border-radius:10px;background:var(--g2);color:#fff;cursor:pointer;font-weight:600}
+.btn:disabled{opacity:.55}
+.btn.ghost{background:#eef0f0;color:var(--g);width:auto;padding:9px 14px;font-size:14px;font-weight:500;display:inline-block;margin:0 0 0 6px}
+.hint{font-size:12.5px;color:#667781;line-height:1.65;margin-top:8px}
+.prov{border:1px solid #e6e1d9;border-radius:12px;padding:10px;margin-top:10px}
+.prov.off{opacity:.55}
+.prow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pdot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.pname{font-weight:600;font-size:14.5px}
+.psub{font-size:11.5px;color:#8a938f}
+.prow .sw{margin-inline-start:auto;font-size:12.5px;color:#54656f;display:flex;align-items:center;gap:5px}
+.prov .in{margin-top:6px;font-size:14px;padding:9px 10px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}
+.chat{display:none}
+.msgs{padding:4px 2px}
+.round{text-align:center;margin:16px 0 10px}
+.round span{background:#e3ded5;color:#54656f;font-size:12px;padding:5px 12px;border-radius:20px}
+.msg{display:flex;gap:8px;margin-bottom:10px;align-items:flex-start}
+.av{width:34px;height:34px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:0 0 auto}
+.bub{background:var(--in);border-radius:10px;padding:9px 11px;box-shadow:0 1px 1px rgba(0,0,0,.12);max-width:86%;font-size:14.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.bub .who{font-size:12px;font-weight:700;margin-bottom:4px;opacity:.85}
+.bub.pend{color:#8a938f}
+.bub.err{background:#fff1f0;color:#a4282a}
+.bub.err .who{color:#a4282a}
+.final{display:none}
+.final ol{margin:10px 0 0;padding-inline-start:22px}
+.final li{margin-bottom:9px;line-height:1.65;font-size:15px}
+.btns{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;max-width:86%;text-align:center}
+.tag{font-size:11.5px;color:#8a938f;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hdr">
+    <a class="back" href="../">›</a>
+    <div><div class="title">تدريب ذكاء اصطناعي</div><div class="sub">الموديلات تتناقش وتطلع قائمة تعليمات</div></div>
+  </div>
+  <div class="pane">
+    <div class="card">
+      <div class="lbl" style="margin-top:0">الموضوع اللي هيتكلموا فيه</div>
+      <input id="topic" class="in" placeholder="مثال: إزاي أكتب برومبت كويس">
+      <div class="lbl">عدد جولات النقاش</div>
+      <select id="rounds" class="in">
+        <option value="1">جولة واحدة</option>
+        <option value="2" selected>جولتين</option>
+        <option value="3">٣ جولات</option>
+      </select>
+    </div>
+    <div class="card">
+      <b>مفاتيح الموديلات</b>
+      <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها.</div>
+      <div id="provs"></div>
+      <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (ردود وهمية، من غير أي مفاتيح)</label>
+      <button class="btn" id="go">ابدأ التدريب</button>
+    </div>
+    <div class="chat" id="chat"><div class="msgs" id="msgs"></div></div>
+    <div class="card final" id="final">
+      <b>التعليمات اللي اتفقوا عليها</b>
+      <div class="tag" id="finaltag"></div>
+      <ol id="list"></ol>
+      <div class="btns">
+        <button class="btn ghost" id="cp">نسخ</button>
+        <button class="btn ghost" id="dlmd">تحميل .md</button>
+        <button class="btn ghost" id="dltxt">تحميل .txt</button>
+      </div>
+    </div>
+    <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص.</div>
+  </div>
+</div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
