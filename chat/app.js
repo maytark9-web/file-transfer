@@ -91,7 +91,7 @@ async function open_(key,str){
 /* ================= MQTT 3.1.1 over WebSocket ================= */
 function vint(n){ const o=[]; do{ let d=n%128; n=Math.floor(n/128); if(n>0) d|=128; o.push(d); }while(n>0); return o; }
 function mstr(s){ const b=TE.encode(s); return [b.length>>8,b.length&255].concat(Array.from(b)); }
-function pktConnect(cid,ka){ const body=mstr('MQTT').concat([4,0x02,ka>>8,ka&255],mstr(cid)); return new Uint8Array([0x10].concat(vint(body.length),body)); }
+function pktConnect(cid,ka){ const body=mstr('MQTT').concat([4,0x00,ka>>8,ka&255],mstr(cid)); return new Uint8Array([0x10].concat(vint(body.length),body)); }
 function pktSub(topic,qos,pid){ const body=[pid>>8,pid&255].concat(mstr(topic),[qos]); return new Uint8Array([0x82].concat(vint(body.length),body)); }
 function pktPub(topic,payload,pid){ const body=mstr(topic).concat([pid>>8,pid&255],Array.from(payload)); return new Uint8Array([0x32].concat(vint(body.length),body)); }
 const PKT_PING=new Uint8Array([0xC0,0x00]);
@@ -335,7 +335,7 @@ async function openChat(peerId,peerName){
   live.mqtts=BROKERS.map(u=>{
     const m=new Mqtt({
       urls:[u],
-      clientId:'ic_'+randId(10),
+      clientId:('ic'+room.slice(0,8)+DEV).slice(0,22),
       topic:'ict/'+room,
       onStatus:(st,extra)=>{ m.__st=st; m.__err=extra; updateStatus(); },
       onPayload:p=>{ onWire(p); }
