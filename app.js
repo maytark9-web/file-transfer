@@ -98,44 +98,60 @@ $('send').onclick = async () => {
     entries.push({ path: 'manifest.json', mode: '100644', type: 'blob', sha: mb_.sha });
     const tree = await gh('POST', `/repos/${repo}/git/trees`, { tree: entries });
     const commit = await gh('POST', `/repos/${repo}/git/commits`, { message: 'upload ' + id, tree: tree.sha, parents: [] });
-    await gh('POST', `/repos/${repo}/git/refs`, { ref: 'refs/heads/up/' + id, sha: commit.sha });
-    log('اترفع. بيتجمع على GitHub (دقيقة أو أكتر حسب الحجم)...');
-    const tag = 't-' + id; p.removeAttribute('value');
-    for (let i = 0; i < 360; i++) {
-      await sleep(5000);
-      try { const rel = await gh('GET', `/repos/${repo}/releases/tags/${tag}`); if (rel.assets.length && rel.assets.every(a => a.state === 'uploaded')) { showDone(rel); return; } } catch (e) {}
-    }
-    log('لسه مخلصش. دوس تحديث بعد شوية.');
+    await gh('POST', `/repos/${repo}/git/refs`, { ref: 'refs/heads/f-' + id, sha: commit.sha });
+    const link = location.origin + location.pathname + '?repo=' + repo + '&f=' + id;
+    log('تم. لينك التحميل (أي حد معاه اللينك يقدر ينزّل الملف):\n' + link);
+    try { await navigator.clipboard.writeText(link); log('اتنسخ'); } catch (e) {}
+    refresh();
   } catch (e) { log('فشل: ' + e.message); } finally { $('send').disabled = false; p.hidden = true; }
 };
-const shareLink = rel => location.origin + location.pathname + '?repo=' + R() + '&t=' + rel.tag_name;
-function showDone(rel) {
-  const a = rel.assets[0];
-  log('تم. أي حد معاه اللينك ده يقدر ينزّل:\n' + a.browser_download_url + '\nأو صفحة التحميل:\n' + shareLink(rel)); refresh();
-}
-function rowFor(rel) {
-  const row = document.createElement('div'); row.className = 'row';
-  const label = document.createElement('span'); label.textContent = `${rel.name} (${mb(rel.assets.reduce((s, a) => s + a.size, 0))})`;
-  row.append(label);
-  const dl = document.createElement('a'); dl.href = rel.assets[0].browser_download_url; dl.textContent = 'تحميل'; dl.style.cssText = 'color:#6e6;padding:0 8px';
-  const sh = document.createElement('button'); sh.textContent = 'لينك'; sh.onclick = async () => { const l = rel.assets[0].browser_download_url; try { await navigator.clipboard.writeText(l); } catch (e) {} prompt('لينك التحميل المباشر', l); };
-  row.append(dl, sh); return row;
+const raw = (id, path) => `https://raw.githubusercontent.com/${R()}/f-${id}/${path}`;
+const pageLink = id => location.origin + location.pathname + '?repo=' + R() + '&f=' + id;
+async function getManifest(id) { const r = await fetch(raw(id, 'manifest.json') + '?t=' + Date.now()); if (!r.ok) throw new Error('manifest ' + r.status); return r.json(); }
+async function download(id, btn) {
+  const old = btn.textContent; btn.disabled = true;
+  try {
+    const m = await getManifest(id);
+    const sha = Sha256(), chunks = []; let w = null, total = 0;
+    if (window.showSaveFilePicker) w = await (await window.showSaveFilePicker({ suggestedName: m.original_name || m.name })).createWritable();
+    for (let i = 1; i <= m.parts; i++) {
+      const r = await fetch(raw(id, `parts/part${String(i).padStart(5, '0')}`));
+      if (!r.ok) throw new Error('جزء ' + i + ' ' + r.status);
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        sha.update(value); total += value.length; if (w) await w.write(value); else chunks.push(value);
+        btn.textContent = Math.round(total / m.size * 100) + '%';
+      }
+    }
+    if (total !== m.size || sha.hex() !== m.sha256) { if (w) await w.abort(); throw new Error('الملف تالف (الهاش مش مطابق)'); }
+    if (w) await w.close(); else { const x = document.createElement('a'); x.href = URL.createObjectURL(new Blob(chunks)); x.download = m.original_name || m.name; x.click(); }
+    btn.textContent = 'تم، وتم التحقق من الملف';
+  } catch (e) { alert('فشل: ' + e.message); btn.textContent = old; }
+  btn.disabled = false;
 }
 async function refresh() {
   const list = $('list'); list.textContent = '';
   try {
-    const rels = (await gh('GET', `/repos/${R()}/releases?per_page=30`)).filter(r => r.assets.length && !r.draft);
-    rels.forEach(r => list.append(rowFor(r)));
-    if (!rels.length) list.textContent = 'مفيش ملفات';
+    const br = (await gh('GET', `/repos/${R()}/branches?per_page=100`)).filter(b => b.name.startsWith('f-'));
+    for (const b of br) {
+      const id = b.name.slice(2); let m; try { m = await getManifest(id); } catch (e) { continue; }
+      const row = document.createElement('div'); row.className = 'row';
+      const label = document.createElement('span'); label.textContent = `${m.original_name || m.name} (${mb(m.size)})`;
+      const dl = document.createElement('button'); dl.textContent = 'تحميل'; dl.onclick = () => download(id, dl);
+      const sh = document.createElement('button'); sh.textContent = 'لينك'; sh.onclick = async () => { try { await navigator.clipboard.writeText(pageLink(id)); } catch (e) {} prompt('لينك المشاركة', pageLink(id)); };
+      row.append(label, sh, dl); list.append(row);
+    }
+    if (!list.children.length) list.textContent = 'مفيش ملفات';
   } catch (e) { list.textContent = 'خطأ: ' + e.message; }
 }
 $('refresh').onclick = refresh;
-refresh();
-if (qs.get('t')) {
+if (qs.get('f')) {
   document.querySelectorAll('.card').forEach(c => { if (c.id !== 'one') c.hidden = true; });
   const one = $('one'); one.hidden = false; one.textContent = 'جاري التحميل...';
-  gh('GET', `/repos/${R()}/releases/tags/${encodeURIComponent(qs.get('t'))}`).then(rel => {
-    one.textContent = ''; const t = document.createElement('div'); t.textContent = rel.name + ' (' + mb(rel.assets.reduce((s, a) => s + a.size, 0)) + ')'; one.append(t);
-    rel.assets.forEach(a => { const l = document.createElement('a'); l.href = a.browser_download_url; l.textContent = 'تحميل ' + a.name; l.style.cssText = 'display:block;color:#6e6;padding:10px 0;font-size:18px'; one.append(l); });
+  getManifest(qs.get('f')).then(m => {
+    one.textContent = ''; const t = document.createElement('div'); t.textContent = (m.original_name || m.name) + ' (' + mb(m.size) + ')'; one.append(t);
+    const b = document.createElement('button'); b.textContent = 'تحميل'; b.onclick = () => download(qs.get('f'), b); one.append(b);
+    const s = document.createElement('div'); s.className = 'small'; s.textContent = 'الملف بيتجمّع في المتصفح ويتأكد من SHA-256. على الموبايل الملفات الكبيرة جداً ممكن تحتاج كمبيوتر.'; one.append(s);
   }).catch(e => one.textContent = 'مش لاقي الملف: ' + e.message);
-}
+} else refresh();
