@@ -162,7 +162,7 @@ Mqtt.prototype.stop=function(){ this.dead=true; clearTimeout(this.rt); this.stop
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 
 /* ================= github chunk transport (same as file-transfer page) ================= */
-const PART=40*1024*1024;
+const PART=8*1024*1024;  /* 8 MB parts: small enough for a phone tab to hold in memory */
 const DEFAULT_REPO='maytark9-web/file-transfer';
 const TOK=()=>{ try{ return localStorage.getItem('ft_token')||''; }catch(e){ return ''; } };
 const REPO=()=>{ try{ return localStorage.getItem('ft_repo')||DEFAULT_REPO; }catch(e){ return DEFAULT_REPO; } };
@@ -180,29 +180,65 @@ async function gh(method,path,body){
     await sleep(3000*t);
   }
 }
+function postBlob(repo,blob,onFrac){
+  /* XHR with a Blob body: the old code did JSON.stringify on a 53 MB base64 string,
+     which froze the tab (three copies in memory, three workers). This sends the body
+     as a Blob, reports real upload progress, and aborts a request that stops moving. */
+  return b64blob(blob).then(b64=>new Promise((res,rej)=>{
+    const body=new Blob(['{"encoding":"base64","content":"',b64,'"}'],{type:'application/json'});
+    const x=new XMLHttpRequest(); x.open('POST','https://api.github.com/repos/'+repo+'/git/blobs');
+    x.setRequestHeader('Authorization','Bearer '+TOK()); x.setRequestHeader('Accept','application/vnd.github+json');
+    let last=Date.now(), finished=false;
+    const timer=setInterval(()=>{ if(Date.now()-last>45000){ clearInterval(timer); finished=true; try{ x.abort(); }catch(e){} rej(new Error('الرفع واقف من غير تقدم')); } },2000);
+    x.upload.onprogress=e=>{ last=Date.now(); if(onFrac) onFrac(e.loaded/Math.max(1,e.total)); };
+    x.onload=()=>{ clearInterval(timer); if(finished) return;
+      if(x.status<300){ try{ res(JSON.parse(x.responseText)); }catch(e){ rej(new Error('رد مش مفهوم من GitHub')); } }
+      else rej(new Error('GitHub '+x.status+' '+String(x.responseText).slice(0,120))); };
+    x.onerror=()=>{ clearInterval(timer); if(!finished) rej(new Error('انقطع الاتصال')); };
+    x.onabort=()=>{ clearInterval(timer); if(!finished) rej(new Error('اتلغى')); };
+    x.send(body);
+  }));
+}
 async function uploadFile(f,onProg){
   const repo=REPO(), id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const sha=await hashBlob(f,n=>onProg&&onProg(n*0.15,f.size,'حساب الهاش'));
-  const parts=Math.max(1,Math.ceil(f.size/PART)), CONC=3, done=new Array(parts).fill(0), entries=[];
-  let next=0;
+  const parts=Math.max(1,Math.ceil(f.size/PART)), CONC=3, done=new Array(parts).fill(0), entries=new Array(parts);
+  const rkey='ft_resume_'+[repo,f.name,f.size,f.lastModified,PART].join('|');
+  let cache={}; try{ cache=JSON.parse(localStorage.getItem(rkey)||'{}'); }catch(e){}
+  const saveCache=()=>{ try{ localStorage.setItem(rkey,JSON.stringify(cache)); }catch(e){} };
+  const mb=n=>(n/1048576).toFixed(1)+' MB';
+  const bump=()=>{ if(!onProg) return; const up=done.reduce((s,x)=>s+x,0); onProg(f.size*0.15+up*0.85,f.size,'رفع '+mb(up)+' من '+mb(f.size)); };
+  let next=0, dead=null;
   const worker=async()=>{
     for(;;){
+      if(dead) return;
       const i=next++; if(i>=parts) return;
       const blob=f.slice(i*PART,Math.min(f.size,(i+1)*PART));
-      const content=await b64blob(blob);
-      const r=await gh('POST','/repos/'+repo+'/git/blobs',{content,encoding:'base64'});
-      done[i]=blob.size;
-      onProg&&onProg(f.size*0.15+done.reduce((s,x)=>s+x,0)*0.85,f.size,'رفع الجزء '+(i+1)+' من '+parts);
-      entries[i]={path:'parts/part'+String(i+1).padStart(5,'0'),mode:'100644',type:'blob',sha:r.sha};
+      const path='parts/part'+String(i+1).padStart(5,'0');
+      for(let t=1;;t++){
+        try{
+          if(cache[i]){
+            const hr=await fetch('https://api.github.com/repos/'+repo+'/git/blobs/'+cache[i],{method:'HEAD',headers:GH_H()}).catch(()=>null);
+            if(hr&&hr.ok){ done[i]=blob.size; entries[i]={path,mode:'100644',type:'blob',sha:cache[i]}; bump(); break; }
+          }
+          const r=await postBlob(repo,blob,fr=>{ done[i]=blob.size*fr; bump(); });
+          cache[i]=r.sha; saveCache(); done[i]=blob.size; entries[i]={path,mode:'100644',type:'blob',sha:r.sha}; bump(); break;
+        }catch(e){
+          done[i]=0; bump();
+          if(t>=4){ dead=new Error('الجزء '+(i+1)+' من '+parts+': '+e.message); throw dead; }
+          await sleep(2500*t);
+        }
+      }
     }
   };
   await Promise.all(Array.from({length:Math.min(CONC,parts)},worker));
-  const manifest={version:2,id,name:safe(f.name),original_name:f.name,size:f.size,sha256:sha,mime:f.type||'',parts};
+  const manifest={version:2,id,name:safe(f.name),original_name:f.name,size:f.size,sha256:sha,mime:f.type||'',parts,part_size_hint:PART};
   const mb_=await gh('POST','/repos/'+repo+'/git/blobs',{content:JSON.stringify(manifest),encoding:'utf-8'});
   entries.push({path:'manifest.json',mode:'100644',type:'blob',sha:mb_.sha});
   const tree=await gh('POST','/repos/'+repo+'/git/trees',{tree:entries});
   const commit=await gh('POST','/repos/'+repo+'/git/commits',{message:'chat '+id,tree:tree.sha,parents:[]});
   await gh('POST','/repos/'+repo+'/git/refs',{ref:'refs/heads/f-'+id,sha:commit.sha});
+  try{ localStorage.removeItem(rkey); }catch(e){}
   return {repo,id,name:f.name,size:f.size,mime:f.type||'',sha256:sha};
 }
 const rawUrl=(repo,id,path)=>'https://raw.githubusercontent.com/'+repo+'/f-'+id+'/'+path;
@@ -393,10 +429,11 @@ function screenChat(){
       hideUp();
       const msg={id:uid(),from:ME.id,name:myName(),ts:Date.now(),type:'file',file:info};
       addMsg(msg); await publish(msg);
-    }catch(err){ hideUp(); toast('الرفع فشل: '+err.message); }
+    }catch(err){ upErr('الرفع فشل: '+err.message); toast('الرفع فشل: '+err.message); }
   };
 }
-function showUp(done,total,label){ const u=$('#up'); if(!u) return; u.style.display='block'; $('#upt').textContent=label+' — '+Math.round(done/total*100)+'%'; $('#upb').style.width=Math.round(done/total*100)+'%'; }
+function showUp(done,total,label){ const u=$('#up'); if(!u) return; u.style.display='block'; const t=$('#upt'); t.style.color=''; t.textContent=label+' — '+Math.round(done/total*100)+'%'; $('#upb').style.width=Math.round(done/total*100)+'%'; }
+function upErr(m){ const u=$('#up'); if(!u) return; u.style.display='block'; const t=$('#upt'); t.style.color='#ff9b9b'; t.textContent=m; const b=$('#upb'); if(b) b.style.width='0%'; }
 function hideUp(){ const u=$('#up'); if(u) u.style.display='none'; }
 
 async function publish(msg){
