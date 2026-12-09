@@ -325,36 +325,43 @@ async function openChat(peerId,peerName){
   peerId=String(peerId||'').trim().toUpperCase();
   if(!peerId||peerId===ME.id){ toast('ID مش صالح'); return; }
   if(live&&live.peerId===peerId){ screenChat(); return; }
-  if(live&&live.mqtt) live.mqtt.stop();
+  if(live&&live.mqtts) live.mqtts.forEach(m=>m.stop());
   const {room,key}=await roomFor(peerId);
   const rec=CHATS.find(c=>c.id===peerId);
   live={peerId,name:peerName||(rec&&rec.name)||peerId,room,key,msgs:jget('c_msgs_'+room,[]),status:'connecting',broker:''};
   upsertChat(peerId,live.name,{unread:0});
   if(rec) rec.unread=0;
   saveChats();
-  live.mqtt=new Mqtt({
-    urls:BROKERS,
-    clientId:'ic_'+randId(10),
-    topic:'ict/'+room,
-    onStatus:(s,extra)=>{
-      if(s==='online'){ live.status='online'; live.broker=(extra||'').replace(/^wss:\/\//,'').split('/')[0]; }
-      else if(s==='connecting'){ live.status='connecting'; }
-      else if(s==='offline'){ live.status='offline'; }
-      else if(s==='error'){ live.status='error'; live.err=extra; }
-      paintConn();
-    },
-    onPayload:p=>{ onWire(p); }
+  live.mqtts=BROKERS.map(u=>{
+    const m=new Mqtt({
+      urls:[u],
+      clientId:'ic_'+randId(10),
+      topic:'ict/'+room,
+      onStatus:(st,extra)=>{ m.__st=st; m.__err=extra; updateStatus(); },
+      onPayload:p=>{ onWire(p); }
+    });
+    m.__st='connecting'; m.__broker=u.replace(/^wss:\/\//,'').split('/')[0];
+    return m;
   });
   screenChat();
-  live.mqtt.start();
+  live.mqtts.forEach(m=>m.start());
 }
 
+function updateStatus(){
+  if(!live||!live.mqtts) return;
+  const up=live.mqtts.find(m=>m.__st==='online');
+  if(up){ live.status='online'; live.broker=up.__broker; }
+  else if(live.mqtts.some(m=>m.__st==='connecting')){ live.status='connecting'; }
+  else if(live.mqtts.some(m=>m.__st==='error')){ live.status='error'; }
+  else { live.status='offline'; }
+  paintConn();
+}
 function paintConn(){
   const n=$('#conn'); if(!n||!live) return;
-  const map={online:['on','متصل'],connecting:['mid','بيتصل…'],offline:['off','انقطع، بيحاول تاني'],error:['off',live.err||'مشكلة اتصال']};
+  const map={online:['on','متصل'],connecting:['mid','بيتصل…'],offline:['off','انقطع، بيحاول تاني'],error:['off','مشكلة اتصال']};
   const [cls,txt]=map[live.status]||['mid','…'];
   n.innerHTML='<span class="conn"><span class="dot '+cls+'"></span>'+esc(txt)+(live.status==='online'&&live.broker?' · '+esc(live.broker):'')+'</span>';
-  n.onclick=()=>{ if(live&&live.mqtt&&live.status!=='online'){ live.mqtt.fails=0; live.mqtt.idx=0; clearTimeout(live.mqtt.rt); live.mqtt.open(); } };
+  n.onclick=()=>{ if(live&&live.mqtts&&live.status!=='online'){ live.mqtts.forEach(m=>{ m.fails=0; m.idx=0; clearTimeout(m.rt); m.open(); }); } };
 }
 
 function screenChat(){
@@ -368,7 +375,7 @@ function screenChat(){
    +'<input id="txt" class="in" placeholder="اكتب رسالة" autocomplete="off">'
    +'<button class="send" id="send">➤</button></div>'
    +'<input type="file" id="file" style="display:none">';
-  $('#back').onclick=()=>{ if(live&&live.mqtt) live.mqtt.stop(); live=null; screenHome(); };
+  $('#back').onclick=()=>{ if(live&&live.mqtts) live.mqtts.forEach(m=>m.stop()); live=null; screenHome(); };
   paintConn();
   const box=$('#msgs');
   live.msgs.forEach(m=>box.appendChild(bubble(m)));
@@ -394,7 +401,7 @@ function hideUp(){ const u=$('#up'); if(u) u.style.display='none'; }
 
 async function publish(msg){
   if(!live) return;
-  try{ const s=await seal(live.key,msg); live.mqtt.pub(TE.encode(s)); }
+  try{ const s=await seal(live.key,msg); const b=TE.encode(s); live.mqtts.forEach(m=>m.pub(b)); }
   catch(e){ toast('مش قادر يبعت: '+e.message); }
 }
 function sendText(){
