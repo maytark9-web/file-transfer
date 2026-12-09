@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075E54">
+<title>إجابة أفضل من الكل</title>
+<style>
+:root{--g:#075E54;--g2:#128C7E;--bg:#efeae2;--in:#fff;--line:#e2ddd5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#d9d2c8;color:#111}
+#app{min-height:100dvh;max-width:780px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column}
+.hdr{background:var(--g);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;min-height:58px}
+.hdr .title{font-size:17px;font-weight:600}
+.hdr .sub{font-size:12px;opacity:.85}
+.back{color:#fff;text-decoration:none;font-size:22px;padding:0 6px;line-height:1}
+.pane{flex:1;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
+.lbl{font-size:13px;color:#667781;margin:10px 0 6px}
+.in{width:100%;font-size:16px;padding:11px 12px;border:1px solid #d5d0c8;border-radius:10px;background:#fff;color:#111;outline:none;font-family:inherit}
+.in:focus{border-color:var(--g2)}
+textarea.in{min-height:86px;resize:vertical;line-height:1.6}
+select.in{appearance:none}
+.btn{display:block;width:100%;margin-top:14px;font-size:16px;padding:12px;border:0;border-radius:10px;background:var(--g2);color:#fff;cursor:pointer;font-weight:600}
+.btn:disabled{opacity:.55}
+.btn.ghost{background:#eef0f0;color:var(--g);width:auto;padding:9px 14px;font-size:14px;font-weight:500;display:inline-block;margin:0 0 0 6px}
+.hint{font-size:12.5px;color:#667781;line-height:1.65;margin-top:8px}
+.prov{border:1px solid #e6e1d9;border-radius:12px;padding:10px;margin-top:10px}
+.prov.off{opacity:.55}
+.prow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pdot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.pname{font-weight:600;font-size:14.5px}
+.psub{font-size:11.5px;color:#8a938f}
+.prow .sw{margin-inline-start:auto;font-size:12.5px;color:#54656f;display:flex;align-items:center;gap:5px}
+.prov .in{margin-top:6px;font-size:14px;padding:9px 10px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:12px;padding:5px 10px;border-radius:20px;background:#eef0f0;color:#54656f;display:flex;align-items:center;gap:5px}
+.chip.ok{background:#e3f5e9;color:#0b6b3a}
+.chip.bad{background:#fff1f0;color:#a4282a}
+.chip.work{background:#fff6e0;color:#8a5a00}
+.hero{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.1);margin-bottom:14px;display:none}
+.hero h2{margin:0 0 4px;font-size:15px;color:var(--g)}
+.hero .meta{font-size:11.5px;color:#8a938f;margin-bottom:10px}
+.answer{font-size:17px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.answer.pend{color:#8a938f;font-size:15px}
+.details{margin-top:6px}
+.details summary{cursor:pointer;font-size:14px;color:var(--g);padding:10px 0;font-weight:600;list-style:none}
+.details summary::-webkit-details-marker{display:none}
+.details summary:before{content:"▸ ";color:var(--g2)}
+.details[open] summary:before{content:"▾ "}
+.single{border-top:1px solid #eee9e1;padding:10px 0}
+.single .who{font-size:12.5px;font-weight:700;margin-bottom:5px}
+.single .body{font-size:14px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
+.single.bad .body{color:#a4282a}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;max-width:86%;text-align:center}
+.tag{font-size:11.5px;color:#8a938f;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hdr">
+    <a class="back" href="../">›</a>
+    <div><div class="title">إجابة أفضل من الكل</div><div class="sub">بنسأل كل الموديلات ونطلع إجابة خامسة أحسن منهم</div></div>
+  </div>
+  <div class="pane">
+    <div class="card">
+      <div class="lbl" style="margin-top:0">السؤال</div>
+      <textarea id="q" class="in" placeholder="اكتب سؤالك هنا. مثال: إزاي أتعلم البرمجة من الصفر في ٣ شهور؟"></textarea>
+      <div class="lbl">مين يدمج الإجابات ويطلع الإجابة النهائية</div>
+      <select id="agg" class="in"></select>
+    </div>
+    <div class="card">
+      <b>مفاتيح الموديلات</b>
+      <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها.</div>
+      <div id="provs"></div>
+      <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (ردود وهمية، من غير أي مفاتيح)</label>
+      <button class="btn" id="go">اسأل الكل</button>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="hero" id="hero">
+      <h2>الإجابة النهائية</h2>
+      <div class="meta" id="herometa"></div>
+      <div class="answer pend" id="answer">…</div>
+      <div class="btns" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px">
+        <button class="btn ghost" id="cp">نسخ</button>
+        <button class="btn ghost" id="dlmd">تحميل .md</button>
+        <button class="btn ghost" id="dltxt">تحميل .txt</button>
+        <button class="btn ghost" id="again">اسأل تاني</button>
+      </div>
+    </div>
+    <div class="card" id="singlecard" style="display:none">
+      <details class="details" id="details">
+        <summary>إجابات كل موديل لوحده (اتفحصها)</summary>
+        <div id="singles"></div>
+      </details>
+    </div>
+    <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص.</div>
+  </div>
+</div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
