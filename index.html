@@ -16,14 +16,14 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <input id="repo" placeholder="المستودع: owner/repo" value="maytark9-web/file-transfer">
 <input id="token" type="password" placeholder="التوكن (بيتحفظ في المتصفح بس)">
 <button id="save">حفظ</button>
-<div class="small">التوكن للرفع بس: fine-grained على المستودع ده فقط، صلاحية Contents: Read and write. التحميل مش محتاج توكن.</div>
+<div class="small">التوكن للرفع بس (classic، صلاحية repo). التحميل مش محتاج توكن.</div>
 </div>
 <div class="card">
 <b>إرسال ملف</b>
 <div class="small" style="color:#e96">تنبيه: أي حد معاه اللينك يقدر ينزّل الملف. المستودع عام.</div>
 <input id="file" type="file">
 <button id="send">ارفع</button>
-<progress id="p" value="0" max="1" hidden></progress>
+<progress id="p" max="1" hidden></progress>
 <div id="log"></div>
 </div>
 <div class="card">
