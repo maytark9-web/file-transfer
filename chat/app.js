@@ -24,6 +24,7 @@ let ME = jget('c_me',null);
 if (TEMP) { ME = { id:String(qs.get('id')).toUpperCase(), name: qs.get('name')||String(qs.get('id')) }; jset('c_me',ME); }
 else if (!ME || !ME.id) { ME = { id: randId(3)+'-'+randId(3), name:'' }; jset('c_me',ME); }
 let DEV = localStorage.getItem('c_dev'); if(!DEV){ DEV=randId(6); try{localStorage.setItem('c_dev',DEV);}catch(e){} }
+let TABID = null; try{ TABID = sessionStorage.getItem('c_tab'); if(!TABID){ TABID=randId(4); sessionStorage.setItem('c_tab',TABID); } }catch(e){ TABID=randId(4); }
 let CHATS = jget('c_chats',[]);
 const saveChats = () => jset('c_chats',CHATS);
 
@@ -137,7 +138,7 @@ Mqtt.prototype.feed=function(chunk){
 Mqtt.prototype.dispatch=function(t,flags,body){
   if(t===2){
     const rc=body[1];
-    if(rc===0){ this.on=true; this.fails=0; this.startPing(); this.send(pktSub(this.o.topic,1,this.nextPid())); this.o.onStatus('online'); this.flush(); }
+    if(rc===0){ this.on=true; this.fails=0; this.startPing(); this.send(pktSub(this.o.topic,1,this.nextPid())); this.o.onStatus('online',this.o.urls[this.idx%this.o.urls.length]); this.flush(); }
     else { this.o.onStatus('error','رفض الاتصال ('+rc+')'); try{ this.ws.close(); }catch(e){} }
     return;
   }
@@ -332,7 +333,7 @@ async function openChat(peerId,peerName){
   saveChats();
   live.mqtt=new Mqtt({
     urls:BROKERS,
-    clientId:'ic_'+DEV+'_'+room.slice(0,10),
+    clientId:'ic_'+DEV+TABID+'_'+room.slice(0,8),
     topic:'ict/'+room,
     onStatus:(s,extra)=>{
       if(s==='online'){ live.status='online'; live.broker=(extra||'').replace(/^wss:\/\//,'').split('/')[0]; }
