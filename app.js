@@ -1,14 +1,14 @@
-const PART = 500 * 1024 * 1024;
+const PART = 40 * 1024 * 1024;
 const $ = id => document.getElementById(id);
 const log = m => { $('log').textContent += m + '\n'; };
-$('repo').value = localStorage.getItem('ft_repo') || DEFAULT_REPO;
-$('token').value = localStorage.getItem('ft_token') || '';
-$('save').onclick = () => { localStorage.setItem('ft_repo', $('repo').value.trim()); localStorage.setItem('ft_token', $('token').value.trim()); alert('اتحفظ'); refresh(); };
-const H = () => { const t = localStorage.getItem('ft_token'); const o = { Accept: 'application/vnd.github+json' }; if (t) o.Authorization = 'Bearer ' + t; return o; };
 const DEFAULT_REPO = 'maytark9-web/file-transfer';
 const qs = new URLSearchParams(location.search);
+const TOK = () => localStorage.getItem('ft_token');
 const R = () => qs.get('repo') || localStorage.getItem('ft_repo') || DEFAULT_REPO;
-
+const H = () => { const o = { Accept: 'application/vnd.github+json' }; if (TOK()) o.Authorization = 'Bearer ' + TOK(); return o; };
+$('repo').value = localStorage.getItem('ft_repo') || DEFAULT_REPO;
+$('token').value = TOK() || '';
+$('save').onclick = () => { localStorage.setItem('ft_repo', $('repo').value.trim()); localStorage.setItem('ft_token', $('token').value.trim()); alert('اتحفظ'); refresh(); };
 // incremental SHA-256
 function Sha256() {
   const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
@@ -53,113 +53,89 @@ async function hashBlob(blob, onProgress) {
   for (;;) { const { done, value } = await r.read(); if (done) break; s.update(value); n += value.length; onProgress && onProgress(n); }
   return s.hex();
 }
-const mb = n => (n / 1048576).toFixed(1) + ' MB';
 
-function xhrUpload(url, blob, onP) {
-  return new Promise((res, rej) => {
-    const x = new XMLHttpRequest(); x.open('POST', url);
-    x.setRequestHeader('Authorization', 'Bearer ' + localStorage.getItem('ft_token'));
-    x.setRequestHeader('Accept', 'application/vnd.github+json');
-    x.setRequestHeader('Content-Type', 'application/octet-stream');
-    x.upload.onprogress = e => onP(e.loaded);
-    x.onload = () => x.status < 300 ? res(JSON.parse(x.responseText)) : rej(new Error('upload ' + x.status + ' ' + x.responseText));
-    x.onerror = () => rej(new Error('network error')); x.send(blob);
-  });
+const mb = n => (n / 1048576).toFixed(1) + ' MB';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const b64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(',') + 1)); fr.onerror = rej; fr.readAsDataURL(blob); });
+async function gh(method, path, body) {
+  for (let t = 1; ; t++) {
+    try {
+      const r = await fetch('https://api.github.com' + path, { method, headers: H(), body: body ? JSON.stringify(body) : undefined });
+      if (r.ok) return r.status === 204 ? null : r.json();
+      if (t >= 4 || r.status < 500 && r.status !== 403 && r.status !== 429) throw new Error(method + ' ' + path.split('?')[0] + ' ' + r.status + ' ' + (await r.text()).slice(0, 150));
+    } catch (e) { if (t >= 4 || /^(GET|POST|PUT|PATCH|DELETE) /.test(e.message)) throw e; }
+    await sleep(3000 * t);
+  }
 }
+const safe = n => n.replace(/[^\w.\-]+/g, '_').replace(/^\.+/, '') || 'file';
 
 $('send').onclick = async () => {
   const f = $('file').files[0]; if (!f) return alert('اختار ملف');
-  if (!localStorage.getItem('ft_token')) return alert('احفظ التوكن الأول');
+  if (!TOK()) return alert('احفظ التوكن الأول');
   $('send').disabled = true; $('log').textContent = ''; const p = $('p'); p.hidden = false;
   try {
-    log('حساب SHA-256...'); p.max = f.size; 
+    const repo = R();
+    log('حساب SHA-256...'); p.max = f.size; p.value = 0;
     const sha = await hashBlob(f, n => p.value = n); log('SHA-256: ' + sha);
-    const parts = Math.max(1, Math.ceil(f.size / PART));
-    const tag = 't-' + Date.now().toString(36);
-    let r = await fetch(`https://api.github.com/repos/${R()}/releases`, { method: 'POST', headers: H(), body: JSON.stringify({ tag_name: tag, name: f.name, body: 'file transfer', target_commitish: undefined }) });
-    if (!r.ok) throw new Error('create release ' + r.status + ' ' + await r.text());
-    const rel = await r.json(); const up = rel.upload_url.replace(/\{.*$/, '');
-    const manifest = { version: 1, name: f.name, size: f.size, sha256: sha, part_size: PART, parts: [] };
-    const CONC = 3, loaded = new Array(parts).fill(0); let next = 0, doneN = 0;
-    const tick = () => { p.max = f.size; p.value = loaded.reduce((s, x) => s + x, 0); };
-    log(`رفع ${parts} جزء، ${Math.min(CONC, parts)} في نفس الوقت`);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const parts = Math.max(1, Math.ceil(f.size / PART)), CONC = 3, done = new Array(parts).fill(0);
+    const entries = []; let next = 0, n = 0;
+    log(`رفع ${parts} جزء (${Math.min(CONC, parts)} في نفس الوقت)`);
     const worker = async () => {
       for (;;) {
         const i = next++; if (i >= parts) return;
         const blob = f.slice(i * PART, Math.min(f.size, (i + 1) * PART));
-        const name = parts === 1 ? f.name.replace(/[^\w.\-]+/g, '_') : `part${String(i + 1).padStart(4, '0')}`;
-        for (let t = 1; ; t++) {
-          try { await xhrUpload(`${up}?name=${encodeURIComponent(name)}`, blob, n => { loaded[i] = n; tick(); }); break; }
-          catch (e) { loaded[i] = 0; if (t >= 3) throw e; log('إعادة محاولة جزء ' + (i + 1)); await new Promise(r => setTimeout(r, 2000 * t)); }
-        }
-        manifest.parts[i] = { index: i + 1, asset: name, size: blob.size }; log(`خلص جزء ${i + 1} (${++doneN}/${parts})`);
+        const content = await b64(blob);
+        const r = await gh('POST', `/repos/${repo}/git/blobs`, { content, encoding: 'base64' });
+        done[i] = blob.size; p.max = f.size; p.value = done.reduce((s, x) => s + x, 0);
+        entries[i] = { path: `parts/part${String(i + 1).padStart(5, '0')}`, mode: '100644', type: 'blob', sha: r.sha };
+        log(`خلص جزء ${i + 1} (${++n}/${parts})`);
       }
     };
-    p.max = f.size; p.value = 0;
     await Promise.all(Array.from({ length: Math.min(CONC, parts) }, worker));
-    await xhrUpload(`${up}?name=manifest.json`, new Blob([JSON.stringify(manifest, null, 1)], { type: 'application/json' }), () => {});
-    const link = location.origin + location.pathname + '?repo=' + R() + '&t=' + tag;
-    log('تم. لينك المشاركة (أي حد يقدر ينزّل منه):\n' + link); try { await navigator.clipboard.writeText(link); log('اتنسخ'); } catch (e) {} refresh();
-  } catch (e) { log('فشل: ' + e.message); } finally { $('send').disabled = false; }
+    const manifest = { version: 2, id, name: safe(f.name), original_name: f.name, size: f.size, sha256: sha, parts };
+    const mb_ = await gh('POST', `/repos/${repo}/git/blobs`, { content: JSON.stringify(manifest), encoding: 'utf-8' });
+    entries.push({ path: 'manifest.json', mode: '100644', type: 'blob', sha: mb_.sha });
+    const tree = await gh('POST', `/repos/${repo}/git/trees`, { tree: entries });
+    const commit = await gh('POST', `/repos/${repo}/git/commits`, { message: 'upload ' + id, tree: tree.sha, parents: [] });
+    await gh('POST', `/repos/${repo}/git/refs`, { ref: 'refs/heads/up/' + id, sha: commit.sha });
+    log('اترفع. بيتجمع على GitHub (دقيقة أو أكتر حسب الحجم)...');
+    const tag = 't-' + id; p.removeAttribute('value');
+    for (let i = 0; i < 360; i++) {
+      await sleep(5000);
+      try { const rel = await gh('GET', `/repos/${repo}/releases/tags/${tag}`); if (rel.assets.length && rel.assets.every(a => a.state === 'uploaded')) { showDone(rel); return; } } catch (e) {}
+    }
+    log('لسه مخلصش. دوس تحديث بعد شوية.');
+  } catch (e) { log('فشل: ' + e.message); } finally { $('send').disabled = false; p.hidden = true; }
 };
-
-async function api(path) { const r = await fetch('https://api.github.com' + path, { headers: H() }); if (!r.ok) throw new Error(r.status); return r.json(); }
-async function getAsset(id) {
-  const r = await fetch(`https://api.github.com/repos/${R()}/releases/assets/${id}`, { headers: { ...H(), Accept: 'application/octet-stream' } });
-  if (!r.ok) throw new Error('asset ' + r.status); return r;
+const shareLink = rel => location.origin + location.pathname + '?repo=' + R() + '&t=' + rel.tag_name;
+function showDone(rel) {
+  const a = rel.assets[0];
+  log('تم. أي حد معاه اللينك ده يقدر ينزّل:\n' + a.browser_download_url + '\nأو صفحة التحميل:\n' + shareLink(rel)); refresh();
+}
+function rowFor(rel) {
+  const row = document.createElement('div'); row.className = 'row';
+  const label = document.createElement('span'); label.textContent = `${rel.name} (${mb(rel.assets.reduce((s, a) => s + a.size, 0))})`;
+  row.append(label);
+  const dl = document.createElement('a'); dl.href = rel.assets[0].browser_download_url; dl.textContent = 'تحميل'; dl.style.cssText = 'color:#6e6;padding:0 8px';
+  const sh = document.createElement('button'); sh.textContent = 'لينك'; sh.onclick = async () => { const l = rel.assets[0].browser_download_url; try { await navigator.clipboard.writeText(l); } catch (e) {} prompt('لينك التحميل المباشر', l); };
+  row.append(dl, sh); return row;
 }
 async function refresh() {
   const list = $('list'); list.textContent = '';
   try {
-    const rels = await api(`/repos/${R()}/releases?per_page=30`);
-    for (const rel of rels) {
-      const m = rel.assets.find(a => a.name === 'manifest.json'); if (!m) continue;
-      const row = document.createElement('div'); row.className = 'row';
-      const label = document.createElement('span'); label.textContent = `${rel.name} (${mb(rel.assets.filter(a => a !== m).reduce((s, a) => s + a.size, 0))})`;
-      const b = document.createElement('button'); b.textContent = 'تحميل';
-      b.onclick = () => download(rel, b);
-      const sh = document.createElement('button'); sh.textContent = 'لينك'; sh.onclick = async () => { const l = location.origin + location.pathname + '?repo=' + R() + '&t=' + rel.tag_name; try { await navigator.clipboard.writeText(l); } catch (e) {} prompt('لينك المشاركة', l); };
-      row.append(label, sh, b); list.append(row);
-    }
-    if (!list.children.length) list.textContent = 'مفيش ملفات';
+    const rels = (await gh('GET', `/repos/${R()}/releases?per_page=30`)).filter(r => r.assets.length && !r.draft);
+    rels.forEach(r => list.append(rowFor(r)));
+    if (!rels.length) list.textContent = 'مفيش ملفات';
   } catch (e) { list.textContent = 'خطأ: ' + e.message; }
 }
 $('refresh').onclick = refresh;
-
-async function download(rel, btn) {
-  btn.disabled = true; const old = btn.textContent;
-  try {
-    const m = await (await getAsset(rel.assets.find(a => a.name === 'manifest.json').id)).json();
-    const sha = Sha256(); const chunks = []; let w = null, total = 0;
-    if (window.showSaveFilePicker) w = await (await window.showSaveFilePicker({ suggestedName: m.name })).createWritable();
-    for (const part of m.parts) {
-      const asset = rel.assets.find(a => a.name === part.asset); if (!asset) throw new Error('جزء ناقص ' + part.asset);
-      const r = await getAsset(asset.id), rd = r.body.getReader(); let got = 0;
-      for (;;) {
-        const { done, value } = await rd.read(); if (done) break;
-        sha.update(value); got += value.length; total += value.length;
-        if (w) await w.write(value); else chunks.push(value);
-        btn.textContent = `${Math.round(total / m.size * 100)}%`;
-      }
-      if (got !== part.size) throw new Error('حجم الجزء غلط ' + part.asset);
-    }
-    if (total !== m.size || sha.hex() !== m.sha256) { if (w) await w.abort(); throw new Error('الهاش مش مطابق، الملف تالف'); }
-    if (w) await w.close(); else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks)); a.download = m.name; a.click();
-    }
-    btn.textContent = 'تم وتم التحقق';
-  } catch (e) { alert('فشل: ' + e.message); btn.textContent = old; }
-  btn.disabled = false;
-}
 refresh();
-
 if (qs.get('t')) {
-  $('setup').hidden = true; document.querySelectorAll('.card').forEach(c => { if (c.id !== 'one') c.hidden = true; });
+  document.querySelectorAll('.card').forEach(c => { if (c.id !== 'one') c.hidden = true; });
   const one = $('one'); one.hidden = false; one.textContent = 'جاري التحميل...';
-  api(`/repos/${R()}/releases/tags/${encodeURIComponent(qs.get('t'))}`).then(rel => {
-    one.textContent = ''; const m = rel.assets.find(a => a.name === 'manifest.json');
-    const t = document.createElement('div'); t.textContent = rel.name; one.append(t);
-    const b = document.createElement('button'); b.textContent = 'تحميل'; b.onclick = () => download(rel, b); one.append(b);
-    if (!m) { const s = document.createElement('div'); s.className = 'small'; s.textContent = 'الرفع لسه شغال أو ناقص'; one.append(s); }
+  gh('GET', `/repos/${R()}/releases/tags/${encodeURIComponent(qs.get('t'))}`).then(rel => {
+    one.textContent = ''; const t = document.createElement('div'); t.textContent = rel.name + ' (' + mb(rel.assets.reduce((s, a) => s + a.size, 0)) + ')'; one.append(t);
+    rel.assets.forEach(a => { const l = document.createElement('a'); l.href = a.browser_download_url; l.textContent = 'تحميل ' + a.name; l.style.cssText = 'display:block;color:#6e6;padding:10px 0;font-size:18px'; one.append(l); });
   }).catch(e => one.textContent = 'مش لاقي الملف: ' + e.message);
 }
