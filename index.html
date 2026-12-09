@@ -10,6 +10,14 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 .row button{width:auto}#log{white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:start;font-size:13px;color:#9c9}
 </style></head><body>
 <h2>نقل الملفات</h2>
+<div class="card">
+<b>ابحث في الموقع</b>
+<div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+<input id="q" placeholder="اكتب: تدريب ذكاء اصطناعي" style="flex:1;margin:0">
+<button id="qgo" style="width:auto;padding:10px 16px;margin:0">افتح</button>
+</div>
+<div class="small" id="qhint">مثال: <a href="train/" style="color:#2b6">تدريب ذكاء اصطناعي</a></div>
+</div>
 <div id="one" class="card" hidden></div>
 <div class="card" id="setup">
 <b>الإعداد (مرة واحدة)</b>
@@ -37,4 +45,18 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <div id="list"></div>
 </div>
 <script src="app.js"></script>
+<script>
+(function(){
+  var q=document.getElementById('q'), hint=document.getElementById('qhint'), go=document.getElementById('qgo');
+  function norm(v){return String(v||'').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[\u0623\u0625\u0622\u0671]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').replace(/[^\w\u0600-\u06FF\s]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();}
+  function hit(v){var n=norm(v); if(!n) return false;
+    if(n.indexOf('\u062A\u062F\u0631\u064A\u0628')>=0 && (n.indexOf('\u0630\u0643\u0627\u0621')>=0||n.indexOf('\u0630\u0643\u0627')>=0) && (n.indexOf('\u0627\u0635\u0637\u0646\u0627\u0639')>=0||n.indexOf('ai')>=0)) return true;
+    if(n.indexOf('\u0630\u0643\u0627\u0621 \u0627\u0635\u0637\u0646\u0627\u0639')>=0) return true;
+    if(/ai\s*training|train\w*\s+ai/.test(n)) return true;
+    return false;}
+  function upd(){ if(!q||!hint) return; hint.innerHTML = hit(q.value) ? '&#1575;&#1590;&#1594;&#1591; &#171;افتح&#187; &#1593;&#1588;&#1575;&#1606; &#1578;&#1585;&#1608;&#1581; &#1604;&#1589;&#1601;&#1581;&#1577; &#1578;&#1583;&#1585;&#1610;&#1576; &#1575;&#1604;&#1584;&#1603;&#1575;&#1569; &#1575;&#1604;&#1575;&#1589;&#1591;&#1606;&#1575;&#1593;&#1610;' : '&#1605;&#1579;&#1575;&#1604;: <a href="train/" style="color:#2b6">&#1578;&#1583;&#1585;&#1610;&#1576; &#1584;&#1603;&#1575;&#1569; &#1575;&#1589;&#1591;&#1606;&#1575;&#1593;&#1610;</a>'; }
+  if(q){ q.addEventListener('input',upd); q.addEventListener('keydown',function(e){ if(e.key==='Enter'&&hit(q.value)) location.href='train/'; }); }
+  if(go){ go.addEventListener('click',function(){ if(hit(q.value)) location.href='train/'; else hint.textContent='\u0645\u0641\u064A\u0634 \u0635\u0641\u062D\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u062F\u0647. \u062C\u0631\u0651\u0628: \u062A\u062F\u0631\u064A\u0628 \u0630\u0643\u0627\u0621 \u0627\u0635\u0637\u0646\u0627\u0639\u064A'; }); }
+})();
+</script>
 </body></html>
