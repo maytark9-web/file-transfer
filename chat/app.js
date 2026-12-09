@@ -431,7 +431,7 @@ function addMsg(m){
 
 function bubble(m){
   const out=m.from===ME.id;
-  const d=document.createElement('div'); d.className='row '+(out?'out':'in');
+  const d=document.createElement('div'); d.className='row '+(out?'rout':'rin');
   const b=document.createElement('div'); b.className='bubble';
   if(m.type==='file'&&m.file){ b.appendChild(fileCard(m.file)); }
   else { const t=document.createElement('div'); t.className='txt'; t.textContent=m.text||''; b.appendChild(t); }
