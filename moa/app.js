@@ -57,6 +57,11 @@ function buildAgg(){
 }
 
 /* ---------- provider calls ---------- */
+function errMsg(j,r){
+  const e=j&&j.error;
+  const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
+  return m||('HTTP '+r.status);
+}
 async function gemini(key,model,system,user,maxTokens){
   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -64,7 +69,7 @@ async function gemini(key,model,system,user,maxTokens){
     contents:[{role:'user',parts:[{text:user}]}],
     generationConfig:{temperature:0.8,maxOutputTokens:maxTokens||900}})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw new Error(errMsg(j,r));
   const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
   const t=parts.map(x=>x.text||'').join('').trim();
   if(!t) throw new Error('رد فاضي');
@@ -75,7 +80,7 @@ async function anthropic(key,model,system,user,maxTokens){
     'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'
   },body:JSON.stringify({model:model,max_tokens:maxTokens||900,system:system,messages:[{role:'user',content:user}]})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw new Error(errMsg(j,r));
   const t=((j.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
   if(!t) throw new Error('رد فاضي');
   return t;
@@ -91,7 +96,7 @@ async function openaiish(p,key,model,system,user,maxTokens){
     model:model,temperature:0.8,max_tokens:maxTokens||900,
     messages:[{role:'system',content:system},{role:'user',content:user}]})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw new Error(errMsg(j,r));
   const t=(((j.choices||[])[0]||{}).message||{}).content||'';
   if(!String(t).trim()) throw new Error('رد فاضي');
   return String(t).trim();
