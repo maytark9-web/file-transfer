@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نقل الملفات</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:20px auto;padding:0 14px;background:#111;color:#eee}
+input,button,select{font-size:16px;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #444;background:#222;color:#eee;width:100%;box-sizing:border-box}
+button{background:#2b6;border:0;color:#fff;cursor:pointer}button:disabled{opacity:.5}
+.card{background:#1b1b1b;border-radius:12px;padding:14px;margin:14px 0}
+progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #333;padding:8px 0}
+.row button{width:auto}#log{white-space:pre-wrap;font-size:13px;color:#9c9}
+</style></head><body>
+<h2>نقل الملفات</h2>
+<div id="one" class="card" hidden></div>
+<div class="card" id="setup">
+<b>الإعداد (مرة واحدة)</b>
+<input id="repo" placeholder="المستودع: owner/repo" value="maytark9-web/file-transfer">
+<input id="token" type="password" placeholder="التوكن (بيتحفظ في المتصفح بس)">
+<button id="save">حفظ</button>
+<div class="small">التوكن للرفع بس: fine-grained على المستودع ده فقط، صلاحية Contents: Read and write. التحميل مش محتاج توكن.</div>
+</div>
+<div class="card">
+<b>إرسال ملف</b>
+<div class="small" style="color:#e96">تنبيه: أي حد معاه اللينك يقدر ينزّل الملف. المستودع عام.</div>
+<input id="file" type="file">
+<button id="send">ارفع</button>
+<progress id="p" value="0" max="1" hidden></progress>
+<div id="log"></div>
+</div>
+<div class="card">
+<b>الملفات</b>
+<button id="refresh">تحديث</button>
+<div id="list"></div>
+</div>
+<script src="app.js"></script>
+</body></html>
