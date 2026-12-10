@@ -7,6 +7,7 @@ const AR=n=>Number(n).toLocaleString('ar-EG');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 const PROVIDERS=[
+ {id:'hf',name:'Hugging Face',sub:'مفتاح واحد للمحادثة والكود والصور · مجاني',color:'#FFB400',model:'Qwen/Qwen2.5-72B-Instruct',fallbacks:['meta-llama/Llama-3.1-70B-Instruct','Qwen/Qwen2.5-Coder-32B-Instruct','meta-llama/Llama-3.1-8B-Instruct','meta-llama/Llama-3.2-3B-Instruct']},
  {id:'gemini',name:'Gemini',sub:'Google AI Studio',color:'#4285F4',model:'gemini-2.5-flash',fallbacks:['gemini-2.0-flash','gemini-1.5-flash']},
  {id:'groq',name:'Groq',sub:'Groq Cloud',color:'#F55036',model:'llama-3.3-70b-versatile',fallbacks:['llama-3.1-8b-instant','openai/gpt-oss-20b']},
  {id:'openrouter',name:'OpenRouter',sub:'openrouter.ai',color:'#6E56CF',model:'openrouter/auto',fallbacks:['meta-llama/llama-3.3-70b-instruct']},
@@ -14,11 +15,13 @@ const PROVIDERS=[
  {id:'openai',name:'OpenAI',sub:'ChatGPT',color:'#10A37F',model:'gpt-4o-mini',fallbacks:['gpt-4.1-mini']},
  {id:'xai',name:'xAI',sub:'Grok',color:'#1f2937',model:'grok-4',fallbacks:['grok-3','grok-3-mini','grok-2-1212']}
 ];
-const RANK=['anthropic','openai','gemini','xai','openrouter','groq'];
+const RANK=['hf','anthropic','openai','gemini','xai','openrouter','groq'];
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
+const pkey=id=>String((id==='hf'?(LS.get('hf_key','')||''):(keys[id]||''))||'').trim();
 
 let keys=LS.get('ai_keys',{});
-let enabled=LS.get('ai_on',{gemini:true,groq:false,openrouter:false,anthropic:false,openai:false,xai:false});
+let enabled=LS.get('ai_on',{hf:true,gemini:false,groq:false,openrouter:false,anthropic:false,openai:false,xai:false});
+if(!LS.get('ai_on_v2',false)){ enabled={hf:true,gemini:false,groq:false,openrouter:false,anthropic:false,openai:false,xai:false}; LS.set('ai_on',enabled); LS.set('ai_on_v2',true); }
 let busy=false,lastText='',lastTopic='',lastHtml='',lastImage='',mode='text',demoRepairs=0;
 
 /* ---------- provider UI ---------- */
@@ -61,7 +64,7 @@ function buildProvs(){
     d.innerHTML='<div class="prow"><span class="pdot" style="background:'+p.color+'"></span>'
       +'<span class="pname">'+esc(p.name)+'</span><span class="psub">'+esc(p.sub)+'</span>'
       +'<label class="sw"><input type="checkbox" class="use"'+(enabled[p.id]?' checked':'')+'> استخدم</label></div>'
-      +'<input class="in key" type="password" autocomplete="off" placeholder="API key" value="'+esc(keys[p.id]||'')+'">'
+      +'<input class="in key" type="password" autocomplete="off" placeholder="API key" value="'+esc(pkey(p.id))+'">'
       +'<input class="in mdl" placeholder="الموديل" dir="ltr" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">'
       +'<div class="ktest"><button class="btn ghost tbtn">اختبر المفتاح</button><span class="kstat"></span></div>';
     box.appendChild(d);
@@ -69,8 +72,9 @@ function buildProvs(){
     const stat=d.querySelector('.kstat');
     const btn=d.querySelector('.tbtn');
     d.querySelector('.use').onchange=e=>{ enabled[p.id]=e.target.checked; LS.set('ai_on',enabled); d.classList.toggle('off',!e.target.checked); paintWillUse(); };
-    keyIn.oninput=()=>{ const v=keyIn.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); paintWillUse(); };
-    keyIn.onblur=()=>{ const v=keyIn.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); };
+    const setKey=()=>{ const v=keyIn.value.trim(); if(p.id==='hf'){ LS.set('hf_key',v); } else { if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); } paintWillUse(); };
+    keyIn.oninput=setKey;
+    keyIn.onblur=setKey;
     d.querySelector('.mdl').oninput=e=>{ const v=e.target.value.trim(); if(v) LS.set('ai_model_'+p.id,v); };
     btn.onclick=()=>testProviderKey(p,stat,btn);
   });
@@ -83,14 +87,14 @@ function paintWillUse(){
     el.textContent='الصورة هتتعمل بـ: '+(keys.gemini?'Gemini (أحسن جودة)':(hfk?'Hugging Face · FLUX.1-schnell (من غير علامة)':'Pollinations (مجاني · بعلامة مائية صغيرة)'));
     return;
   }
-  const act=PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]);
+  const act=PROVIDERS.filter(p=>enabled[p.id]&&pkey(p.id));
   const sel=PROVIDERS.filter(p=>enabled[p.id]);
   if(act.length) el.textContent='هيشتغل بـ: '+act.map(p=>p.name).join(' · ');
   else if(sel.length) el.textContent='مفيش مفتاح متسجل لـ: '+sel.map(p=>p.name).join(' · ')+' — دوس "اختبر المفتاح" جنب الخانة عشان تتأكد.';
-  else el.textContent='مفيش موديل متشغّل. شغّل Gemini (الافتراضي) وحط مفتاحه.';
+  else el.textContent='مفيش موديل متشغّل. شغّل Hugging Face (الافتراضي) وحط مفتاحه المجاني.';
 }
 async function testProviderKey(p,statEl,btn){
-  const key=(keys[p.id]||'').trim();
+  const key=pkey(p.id);
   if(!key){ statEl.className='kstat bad'; statEl.textContent='مفيش مفتاح في الخانة — الزقه الأول'; return; }
   statEl.className='kstat work'; statEl.textContent='بختبر المفتاح…'; btn.disabled=true;
   try{
@@ -178,7 +182,8 @@ async function anthropicStream(key,model,system,user,maxTokens,temp,onText){
   return full;
 }
 function oaBase(p){
-  return p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
+  return p.id==='hf'?'https://router.huggingface.co/v1/chat/completions'
+    :p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
     :p.id==='openai'?'https://api.openai.com/v1/chat/completions'
     :p.id==='xai'?'https://api.x.ai/v1/chat/completions'
     :'https://openrouter.ai/api/v1/chat/completions';
@@ -230,7 +235,7 @@ async function callStream(p,key,model,system,user,maxTokens,temp,onText){
   }
 }
 async function ask(p,system,user,maxTokens,temp,onText){
-  const key=keys[p.id];
+  const key=pkey(p.id);
   const models=[LS.get('ai_model_'+p.id,p.model)].concat(p.fallbacks||[]).filter(Boolean);
   let last=null;
   for(const m of models){
@@ -643,10 +648,10 @@ function addMsg(p,note){
 }
 
 /* ---------- modes ---------- */
-function activesFor(demo){ return demo?PROVIDERS.slice(0,3):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]); }
+function activesFor(demo){ return demo?PROVIDERS.slice(0,3):PROVIDERS.filter(p=>enabled[p.id]&&pkey(p.id)); }
 function noKeyMessage(){
   const sel=PROVIDERS.filter(p=>enabled[p.id]);
-  const missing=sel.filter(p=>!keys[p.id]).map(p=>p.name);
+  const missing=sel.filter(p=>!pkey(p.id)).map(p=>p.name);
   if(!sel.length) return 'مفيش موديل متشغّل. شغّل Gemini من "مفاتيح الموديلات" وحط المفتاح بتاعه — Gemini هو الافتراضي.';
   if(missing.length===sel.length) return 'مفيش مفتاح متسجل للموديلات اللي مختارها: '+missing.join(' · ')+'. حط مفتاح Gemini من Google AI Studio (aistudio.google.com/apikey) في خانة Gemini تحت، أو شغّل وضع التجربة.';
   return 'المفاتيح الناقصة: '+missing.join(' · ')+'. كمّل المفتاح أو اقفل الموديل ده.';
@@ -669,7 +674,6 @@ function setMode(m){
   $('#roundswrap').style.display=m==='text'?'block':'none';
   $('#go').textContent=m==='text'?'ابدأ':(m==='code'?'ابني اللعبة':'اعمل الصورة');
   $('#topic').placeholder=m==='text'?'مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح':(m==='code'?'مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط':'مثال: صورة سينمائية لشخص واقف على رصيف محطة الساعة 7 الصبح');
-  const hb=$('#hfbox'); if(hb) hb.style.display=m==='image'?'block':'none';
   paintWillUse();
 }
 function logLine(st,cls,txt){
