@@ -1435,8 +1435,31 @@ $('#buildBtn').addEventListener('click', buildProgram);
 $('#runCanvasBtn').addEventListener('click', runCanvas);
 $('#sampleGameBtn').addEventListener('click', () => { editor.value = SAMPLE_GAME; runCanvas(); });
 $('#copyCanvasBtn').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(editor.value); toast('اتنسخ'); }
-  catch (e) { toast('النسخ مرفوض من المتصفح'); }
+  const text = editor.value || '';
+  if (!text.trim()) { toast('مفيش كود تنسخه'); return; }
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await Promise.race([
+        navigator.clipboard.writeText(text).then(() => { ok = true; }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('clipboard timeout')), 1200))
+      ]);
+    }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch (e) { ok = false; }
+  }
+  toast(ok ? 'اتنسخ' : 'النسخ مرفوض من المتصفح — علّم على الكود وانسخه بإيدك');
 });
 $('#genImgBtn').addEventListener('click', genBatch);
 $('#dlImgBtn').addEventListener('click', downloadImage);
