@@ -341,11 +341,16 @@ function problemsOf(r){
   return out;
 }
 function cleanQuery(q){
-  let t=String(q||'');
-  t=t.replace(/خطأ في الصفحة:|Uncaught|\bUnhandled\b/gi,' ');
-  const latin=(t.match(/[A-Za-z][A-Za-z0-9_$.:'"()\- ]{2,}/g)||[]).join(' ').replace(/\s+/g,' ').trim();
-  const src=latin||t;
-  return src.split(/\s+/).slice(0,12).join(' ');
+  const t=String(q||'');
+  const m=t.match(/\b(ReferenceError|TypeError|SyntaxError|RangeError|URIError|EvalError|DOMException|QuotaExceededError|SecurityError)\b[^.!?\n]{0,90}/);
+  if(m){
+    let s=m[0].replace(/[()"'\.:]/g,' ').replace(/\s+/g,' ').trim();
+    s=s.replace(/\b[A-Za-z_$][\w$]{2,}(?=\s+is not (defined|a function))/,'');
+    s=s.replace(/[^\x00-\x7F]/g,' ').replace(/\s+/g,' ').trim();
+    return (s+' javascript').split(/\s+/).slice(0,10).join(' ');
+  }
+  const latin=(t.match(/[A-Za-z][A-Za-z0-9_$\- ]{2,}/g)||[]).join(' ').replace(/\s+/g,' ').trim();
+  return (latin||t).split(/\s+/).slice(0,12).join(' ');
 }
 function unent(t){
   return String(t||'').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
@@ -545,8 +550,10 @@ async function runCode(){
   try{
     monStep('بيدور في المتصفح على أفكار للطلب…');
     logLine('⌕','work','المتصفح بيدور على أفكار للطلب…');
-    const ideaSrcs=await webSearch(topic);
-    browseRender([cleanQuery(topic)||topic],ideaSrcs);
+    const lq=(cleanQuery(topic)||'').replace(/[^\x00-\x7F]/g,' ').replace(/\s+/g,' ').trim();
+    const ideaQ=lq||'javascript simple app example code';
+    const ideaSrcs=await webSearch(ideaQ);
+    browseRender([ideaQ],ideaSrcs);
     logLine('↗','work','المتصفح جاب '+AR(ideaSrcs.length)+' نتيجة');
     const notes=ideaSrcs.length?('\n\nمصادر من المتصفح (استخدمها كأفكار):\n'+ideaSrcs.map(x=>'- '+x.t).join('\n')):'';
     logLine('١','work','الموديلات بتكتب الكود، كل واحد لوحده…');
