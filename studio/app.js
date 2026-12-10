@@ -666,6 +666,7 @@ async function buildProgram() {
 
 /* ---------- image studio: batch generate, then edit ---------- */
 const MAX_SIDE = 511;           /* the edit route takes nothing 512 or bigger */
+const EDIT_MAX = 480;           /* what we actually send: a margin below the route's 512 limit */
 const MAX_BATCH = 4;
 let currentImage = '';
 let currentMeta = '';
@@ -914,6 +915,34 @@ async function genBatch() {
   renderGrid();
 }
 
+/* the one gate every edit source passes through: anything that reaches /api/edit is
+   already a data URL with its long side under 512, whatever path handed it over
+   (a generated picture, a batch tile, a previous edit, the camera or the gallery). */
+async function fitForEdit(src) {
+  let dataUrl = src;
+  if (!dataUrl) return '';
+  if (!dataUrl.startsWith('data:')) {
+    try {
+      const r = await fetch(dataUrl);
+      const b = await r.blob();
+      dataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ''));
+        fr.onerror = () => reject(new Error('مش قادر أقرا الصورة'));
+        fr.readAsDataURL(b);
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+  let out = await shrink(dataUrl, EDIT_MAX, 0.9);
+  let im = await loadImage(out);
+  if (Math.max(im.naturalWidth, im.naturalHeight) >= 512) out = await shrink(dataUrl, 400, 0.85);
+  im = await loadImage(out);
+  if (Math.max(im.naturalWidth, im.naturalHeight) >= 512) return '';
+  return out;
+}
+
 async function editImage(srcUrl) {
   const source = srcUrl || currentImage;
   if (!source) { toast('مفيش صورة تعدّلها'); return; }
@@ -929,7 +958,12 @@ async function editImage(srcUrl) {
   st.textContent = 'بنصغّر الصورة لأصغر من 512 وبنبعتها للسيرفر...';
 
   try {
-    const small = await shrink(source, MAX_SIDE);
+    const small = await fitForEdit(source);
+    if (!small) {
+      st.style.color = 'var(--bad)';
+      st.textContent = 'مش قادر أصغّر الصورة لأصغر من 512. جرّب صورة تانية أو صوّرها من بعيد شوية.';
+      return;
+    }
     const res = await fetch(API_EDIT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
