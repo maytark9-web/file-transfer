@@ -78,6 +78,11 @@ function buildProvs(){
 }
 function paintWillUse(){
   const el=$('#willuse'); if(!el) return;
+  if(mode==='image'){
+    const hfk=(LS.get('hf_key','')||'').trim();
+    el.textContent='الصورة هتتعمل بـ: '+(keys.gemini?'Gemini (أحسن جودة)':(hfk?'Hugging Face · FLUX.1-schnell (من غير علامة)':'Pollinations (مجاني · بعلامة مائية صغيرة)'));
+    return;
+  }
   const act=PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]);
   const sel=PROVIDERS.filter(p=>enabled[p.id]);
   if(act.length) el.textContent='هيشتغل بـ: '+act.map(p=>p.name).join(' · ');
@@ -664,6 +669,8 @@ function setMode(m){
   $('#roundswrap').style.display=m==='text'?'block':'none';
   $('#go').textContent=m==='text'?'ابدأ':(m==='code'?'ابني اللعبة':'اعمل الصورة');
   $('#topic').placeholder=m==='text'?'مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح':(m==='code'?'مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط':'مثال: صورة سينمائية لشخص واقف على رصيف محطة الساعة 7 الصبح');
+  const hb=$('#hfbox'); if(hb) hb.style.display=m==='image'?'block':'none';
+  paintWillUse();
 }
 function logLine(st,cls,txt){
   if(cur){ cur.log.push({st:st,cls:cls,txt:txt}); touch(); }
@@ -964,7 +971,23 @@ async function runCode(){
 
 function pollinationsUrl(prompt){
   const seed=Math.floor(Math.random()*1000000);
-  return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(String(prompt).slice(0,900))+'?width=1024&height=640&nologo=true&seed='+seed;
+  return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(String(prompt).slice(0,900))+'?width=1024&height=640&nologo=true&referrer=maytark9-web.github.io&seed='+seed;
+}
+async function hfImage(prompt){
+  const t=(LS.get('hf_key','')||'').trim();
+  if(!t) throw new Error('مفيش مفتاح Hugging Face');
+  const r=await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',{
+    method:'POST',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'},
+    body:JSON.stringify({inputs:String(prompt).slice(0,900),parameters:{width:1024,height:640}})});
+  const ct=(r.headers.get('content-type')||'');
+  if(!r.ok || ct.indexOf('image/')!==0){
+    const txt=await r.text().catch(()=> '');
+    let m=txt; try{ const j=JSON.parse(txt); m=(j.error&&(j.error.message||j.error))||j.message||txt; }catch(e){}
+    throw new Error('Hugging Face '+r.status+' · '+String(m).slice(0,120));
+  }
+  const b=await r.blob();
+  const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+  return {url:url,model:'Hugging Face · FLUX.1-schnell'};
 }
 async function runImage(){
   const topic=$('#topic').value.trim();
@@ -973,32 +996,35 @@ async function runImage(){
   $('#final').style.display='none'; $('#codestage').style.display='none'; $('#chat').style.display='none';
   $('#imgout').style.display='block'; $('#imgslot').innerHTML=''; $('#imgtag').textContent='بيولّد الصورة…';
   monOpen(); monClear(); monStep('بيولّد الصورة…');
-  const useGemini=!!keys.gemini;
-  monRow('img',(useGemini?'Gemini · بيرسم…':'Pollinations · بيرسم…'));
+  const hfk=(LS.get('hf_key','')||'').trim();
+  const plan=keys.gemini?'Gemini':(hfk?'Hugging Face':'Pollinations');
+  monRow('img',plan+' · بيرسم…');
   try{
     let url,model,note='';
     if(demo){ await sleep(900); url=demoImage(topic); model='وضع التجربة'; }
-    else if(useGemini){
+    else if(keys.gemini){
       try{ const r=await genImage(topic); url=r.url; model='Gemini · '+r.model; }
       catch(e){
-        note='Gemini مردش ('+String(e&&e.message||e).slice(0,70)+') · جربت Pollinations المجاني';
-        url=pollinationsUrl(topic); model='Pollinations (مجاني)';
+        note='Gemini مردش ('+String(e&&e.message||e).slice(0,70)+')';
+        if(hfk){
+          try{ const r2=await hfImage(topic); url=r2.url; model=r2.model; }
+          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,80)+') · جربت Pollinations'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
+        } else { note+=' · جربت Pollinations المجاني'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
       }
-    } else {
-      url=pollinationsUrl(topic); model='Pollinations (مجاني)';
-    }
+    } else if(hfk){
+      try{ const r=await hfImage(topic); url=r.url; model=r.model; }
+      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,90)+') · جربت Pollinations'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
+    } else { url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
     lastImage=url;
     if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
     const img=document.createElement('img'); img.alt=topic;
-    let loaded=false;
-    img.onload=function(){ loaded=true; $('#imgtag').textContent='اتعملت بـ '+model+(note?' · '+note:'')+' · '+topic; monDone('img','الصورة جاهزة ('+model+')',false); };
-    img.onerror=function(){ if(!loaded){ $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+' · جرّب تاني، أو حط مفتاح Gemini لصورة أحسن'; monDone('img','فشل',true); } };
+    let done=false;
+    img.onload=function(){ if(done) return; done=true; $('#imgtag').textContent='اتعملت بـ '+model+(note?' · '+note:'')+' · '+topic; monDone('img','الصورة جاهزة ('+model+')',false); monStep('خلص · الصورة جاهزة'); logLine('✓','ok','الصورة اتعملت بـ '+model); };
+    img.onerror=function(){ if(done) return; done=true; $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+(note?' · '+note:'')+' · جرّب تاني'; monDone('img','فشل',true); monStep('فشل'); };
     img.src=url;
     $('#imgslot').appendChild(img);
-    setTimeout(function(){ if(!loaded && img.complete===false){ $('#imgtag').textContent='الصورة بتتعمل لسه ('+model+')… استنى شوية أو جرّب تاني'; } }, 15000);
     $('#imgtag').textContent='بتتعمل بـ '+model+(note?' · '+note:'')+'…';
-    monDone('img','الصورة جاهزة ('+model+')',false); monStep('خلص · الصورة جاهزة');
-    logLine('✓','ok','الصورة اتعملت بـ '+model);
+    setTimeout(function(){ if(!done){ $('#imgtag').textContent='الصورة بتتعمل لسه ('+model+')… استنى شوية أو جرّب تاني'; } },15000);
     $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){
     $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,200);
@@ -1222,7 +1248,27 @@ function download(name,text,mime){ const a=document.createElement('a'); a.href=U
 function stamp(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 /* ---------- wire ---------- */
-buildProvs(); setMode('text');
+buildProvs();
+(function wireHF(){
+  const inp=$('#hfkey'), btn=$('#hftest'), stat=$('#hfstat');
+  if(!inp||!btn) return;
+  inp.value=LS.get('hf_key','')||'';
+  const save=()=>{ const v=inp.value.trim(); LS.set('hf_key',v); paintWillUse(); };
+  inp.oninput=save; inp.onblur=save;
+  btn.onclick=async()=>{
+    const t=(LS.get('hf_key','')||'').trim();
+    if(!t){ stat.className='kstat bad'; stat.textContent='مفيش مفتاح في الخانة — الزقه الأول'; return; }
+    stat.className='kstat work'; stat.textContent='بختبر المفتاح…'; btn.disabled=true;
+    try{
+      const r=await fetch('https://huggingface.co/api/whoami-v2',{headers:{'Authorization':'Bearer '+t}});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok && (j.name||j.id)){ stat.className='kstat ok'; stat.textContent='شغال ✓ ('+(j.name||j.id)+')'; }
+      else { stat.className='kstat bad'; stat.textContent='مفتاح غلط أو مش متفعّل · '+(j.error||('HTTP '+r.status)); }
+    }catch(e){ stat.className='kstat bad'; stat.textContent='مش عارف أتأكد · '+String(e&&e.message||e).slice(0,60); }
+    btn.disabled=false; paintWillUse();
+  };
+})();
+setMode('text');
 document.querySelectorAll('.tab').forEach(t=>{ t.onclick=()=>setMode(t.dataset.mode); });
 $('#monshow').onclick=()=>{ monOpen(); $('#monwrap').scrollIntoView({behavior:'smooth',block:'start'}); };
 $('#monhide').onclick=monClose;
