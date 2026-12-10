@@ -387,18 +387,132 @@ async function lookupSources(q){
   }
   return out.slice(0,4);
 }
+let srcKeys=LS.get('src_keys',{});
+let consulted=[];
+const SRC_DEFS=[
+ {id:'tavily',name:'Tavily',ph:'tvly-…',note:'بحث ويب'},
+ {id:'serper',name:'Serper',ph:'serper key',note:'بحث جوجل'},
+ {id:'wolfram',name:'WolframAlpha',ph:'APPID',note:'حساب ومعلومات'},
+ {id:'sketchfab',name:'Sketchfab',ph:'token',note:'موديلات 3D'},
+ {id:'meshy',name:'Meshy/Tripo',ph:'key',note:'توليد 3D'},
+ {id:'replicate',name:'Replicate/Flux',ph:'r8_…',note:'توليد صور'},
+ {id:'runway',name:'Runway/Kling',ph:'key',note:'فيديو'},
+ {id:'huggingface',name:'Hugging Face',ph:'hf_… (اختياري)',note:'موديلات مفتوحة'}
+];
+function srcStatus(name,st,count){
+  const ex=consulted.find(x=>x.name===name);
+  if(ex){ ex.status=st; ex.count=count||ex.count||0; return; }
+  consulted.push({name:name,status:st,count:count||0});
+}
+async function trySrc(name,fn){
+  try{
+    const r=await fn();
+    if(r===null){ srcStatus(name,'nokey'); return []; }
+    if(!r||!r.length){ srcStatus(name,'empty'); return []; }
+    srcStatus(name,'ok',r.length); return r;
+  }catch(e){ srcStatus(name,'fail'); return []; }
+}
+function mk(src,title,url){ const t=String(title||'').replace(/\s+/g,' ').trim(); return t?{s:src,t:t.slice(0,170),u:url||''}:null; }
+
+async function wikiSearch(q,lang){
+  const host=lang+'.wikipedia.org';
+  const r=await fetch('https://'+host+'/w/api.php?action=query&list=search&srlimit=2&format=json&origin=*&srsearch='+encodeURIComponent(q));
+  if(!r.ok) return [];
+  const j=await r.json();
+  const out=[];
+  for(const x of ((j.query&&j.query.search)||[])){
+    const url='https://'+host+'/wiki/'+encodeURIComponent(String(x.title).replace(/ /g,'_'));
+    let snip=String(x.snippet||'').replace(/<[^>]+>/g,'');
+    try{
+      const s=await fetch('https://'+host+'/api/rest_v1/page/summary/'+encodeURIComponent(x.title));
+      if(s.ok){ const sj=await s.json(); if(sj&&sj.extract) snip=sj.extract.slice(0,220); }
+    }catch(e){}
+    const it=mk(lang==='ar'?'ويكيبيديا':'Wikipedia',snip,url);
+    if(it) out.push(it);
+  }
+  return out;
+}
+async function ghSearch(q){
+  const out=[];
+  const r=await fetch('https://api.github.com/search/repositories?per_page=3&q='+encodeURIComponent(q),{headers:{'Accept':'application/vnd.github+json'}});
+  if(r.ok){ const j=await r.json(); ((j.items)||[]).forEach(it=>{ const x=mk('GitHub',it.full_name+' · '+(it.description||''),it.html_url); if(x) out.push(x); }); }
+  const r2=await fetch('https://api.github.com/search/issues?per_page=2&q='+encodeURIComponent(q),{headers:{'Accept':'application/vnd.github+json'}});
+  if(r2.ok){ const j=await r2.json(); ((j.items)||[]).forEach(it=>{ const x=mk('GitHub',it.title,it.html_url); if(x) out.push(x); }); }
+  return out;
+}
+async function seSearch(q){
+  const r=await fetch('https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q='+encodeURIComponent(q));
+  if(!r.ok) return [];
+  const j=await r.json();
+  return ((j.items)||[]).map(it=>mk('Stack Overflow',unent(it.title),it.link)).filter(Boolean);
+}
+function looksWeather(t){ return /(طقس|جو\b|الجو|حرارة|مطر|رياح|رطوبة|weather|forecast|temperature)/i.test(String(t||'')); }
+async function weatherSearch(topic){
+  const m=String(topic||'').match(/(?:في|ب|at|in)\s+([\p{L}\s]{3,30})/u);
+  const place=(m?m[1]:String(topic||'')).replace(/(الطقس|الجو|النهارده|دلوقتي|بكرة|weather|forecast)/gi,'').trim().slice(0,40)||'Cairo';
+  const g=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ar&name='+encodeURIComponent(place));
+  if(!g.ok) return [];
+  const gj=await g.json();
+  const hit=(gj.results||[])[0];
+  if(!hit) return [];
+  const w=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+hit.latitude+'&longitude='+hit.longitude+'&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto');
+  if(!w.ok) return [];
+  const wj=await w.json();
+  const c=wj.current||{};
+  const txt='الطقس دلوقتي في '+hit.name+': '+c.temperature_2m+'° · رطوبة '+c.relative_humidity_2m+'% · رياح '+c.wind_speed_10m+' كم/س';
+  return [mk('Open-Meteo',txt,'https://open-meteo.com/')].filter(Boolean);
+}
+async function tavilySearch(q){
+  const k=srcKeys.tavily; if(!k) return null;
+  const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:k,query:q,max_results:3,include_answer:true})});
+  if(!r.ok) throw new Error('tavily '+r.status);
+  const j=await r.json();
+  const out=[];
+  if(j.answer) out.push(mk('Tavily',j.answer,''));
+  (j.results||[]).forEach(x=>{ const it=mk('Tavily',x.title,x.url); if(it) out.push(it); });
+  return out;
+}
+async function serperSearch(q){
+  const k=srcKeys.serper; if(!k) return null;
+  const r=await fetch('https://google.serper.dev/search',{method:'POST',headers:{'Content-Type':'application/json','X-API-KEY':k},body:JSON.stringify({q:q,num:4})});
+  if(!r.ok) throw new Error('serper '+r.status);
+  const j=await r.json();
+  return ((j.organic)||[]).map(x=>mk('Serper',x.title,x.link)).filter(Boolean);
+}
+async function wolframAsk(q){
+  const k=srcKeys.wolfram; if(!k) return null;
+  const r=await fetch('https://api.wolframalpha.com/v1/result?appid='+encodeURIComponent(k)+'&i='+encodeURIComponent(q));
+  if(!r.ok) throw new Error('wolfram '+r.status);
+  const t=await r.text();
+  return [mk('WolframAlpha',t,'https://www.wolframalpha.com/input?i='+encodeURIComponent(q))].filter(Boolean);
+}
+async function hfSearch(q){
+  const k=srcKeys.huggingface;
+  const h=k?{'Authorization':'Bearer '+k}:{};
+  const r=await fetch('https://huggingface.co/api/models?limit=3&search='+encodeURIComponent(q),{headers:h});
+  if(!r.ok) return [];
+  const j=await r.json();
+  return (j||[]).map(x=>mk('Hugging Face',x.id+' · '+(x.pipeline_tag||''),'https://huggingface.co/'+x.id)).filter(Boolean);
+}
+function sketchfabSearch(q){ return srcKeys.sketchfab?null:null; }
+
 async function webSearch(q){
   const query=cleanQuery(q)||String(q||'').slice(0,80);
-  const out=[];
-  const push=(src,title,url)=>{ const t=String(title||'').replace(/\s+/g,' ').trim(); if(t) out.push({s:src,t:t.slice(0,170),u:url||''}); };
-  await Promise.all([
-    (async()=>{ try{ const r=await fetch('https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.items||[]).slice(0,3).forEach(it=>push('Stack Overflow',unent(it.title),it.link)); }catch(e){} })(),
-    (async()=>{ try{ const r=await fetch('https://api.github.com/search/issues?per_page=3&q='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.items||[]).slice(0,3).forEach(it=>push('GitHub',it.title,it.html_url)); }catch(e){} })(),
-    (async()=>{ try{ const r=await fetch('https://hn.algolia.com/api/v1/search?hitsPerPage=3&query='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.hits||[]).slice(0,3).forEach(it=>push('Hacker News',it.title||it.story_title,it.url||('https://news.ycombinator.com/item?id='+it.objectID))); }catch(e){} })(),
-    (async()=>{ try{ const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=2&format=json&origin=*&srsearch='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); ((j.query&&j.query.search)||[]).forEach(x=>push('Wikipedia',String(x.snippet||'').replace(/<[^>]+>/g,''),'https://en.wikipedia.org/wiki/'+encodeURIComponent(x.title))); }catch(e){} })()
+  consulted=[];
+  const [ar,en,gh,se,tv,sp,wf,hf,wt]=await Promise.all([
+    trySrc('ويكيبيديا',()=>wikiSearch(query,'ar')),
+    trySrc('Wikipedia',()=>wikiSearch(query,'en')),
+    trySrc('GitHub',()=>ghSearch(query)),
+    trySrc('Stack Overflow',()=>seSearch(query)),
+    trySrc('Tavily',()=>tavilySearch(query)),
+    trySrc('Serper',()=>serperSearch(query)),
+    trySrc('WolframAlpha',()=>wolframAsk(query)),
+    trySrc('Hugging Face',()=>hfSearch(query)),
+    looksWeather(q)?trySrc('Open-Meteo',()=>weatherSearch(q)):Promise.resolve([])
   ]);
+  const out=[].concat(ar,en,tv,sp,wf,gh,se,hf,wt);
   const seen={};
-  return out.filter(x=>{ const k=x.t.toLowerCase(); if(seen[k]) return false; seen[k]=1; return true; }).slice(0,8);
+  return out.filter(x=>{ const k=String(x.t).toLowerCase(); if(seen[k]) return false; seen[k]=1; return true; }).slice(0,10);
 }
 function browseRender(queries,results){
   $('#browsecard').style.display='block';
@@ -417,6 +531,15 @@ function browseRender(queries,results){
   });
   const srcs=[]; results.forEach(x=>{ if(srcs.indexOf(x.s)<0) srcs.push(x.s); });
   $('#browsesub').textContent=results.length+' نتيجة من '+srcs.join(' · ');
+  const cb=document.createElement('div'); cb.className='cons';
+  const ttl=document.createElement('div'); ttl.className='consT'; ttl.textContent='المصادر اللي اتفتحت في اللفة دي:';
+  cb.appendChild(ttl);
+  (consulted||[]).forEach(c=>{
+    const ch=document.createElement('span'); ch.className='chip '+(c.status==='ok'?'ok':(c.status==='nokey'?'nokey':(c.status==='fail'?'fail':'empty')));
+    ch.textContent=c.name+(c.status==='ok'?(' · '+c.count):(c.status==='nokey'?' · مفيش مفتاح':(c.status==='fail'?' · فشل':' · مفيش نتايج')));
+    cb.appendChild(ch);
+  });
+  box.appendChild(cb);
 }
 async function consensus(problem,sources,actives){
   const sys='أنت مهندس برمجيات خبير. عندك مشكلة في صفحة HTML/JS ومصادر من الويب. قول الحل التقني الصح بخطوات قصيرة ومحددة.';
@@ -1033,6 +1156,20 @@ $('#ghpush').onclick=()=>{ ghPush(); };
 $('#ghpull').onclick=()=>{ ghPull(); };
 $('#ghtok').value=localStorage.getItem('studio_gh_tok')||'';
 $('#ghrepo').value=localStorage.getItem('studio_gh_repo')||'maytark9-web/file-transfer';
+function buildSrcUI(){
+  const box=$('#srcprovs'); if(!box) return;
+  box.innerHTML='';
+  SRC_DEFS.forEach(s=>{
+    const d=document.createElement('div'); d.className='srcrow';
+    const n=document.createElement('div'); n.className='srcname'; n.textContent=s.name;
+    const note=document.createElement('div'); note.className='srcnote'; note.textContent=s.note+(srcKeys[s.id]?' · متوصل':' · مش متوصل');
+    const inp=document.createElement('input'); inp.className='in'; inp.type='password'; inp.placeholder=s.ph; inp.value=srcKeys[s.id]||'';
+    inp.oninput=()=>{ const v=inp.value.trim(); if(v) srcKeys[s.id]=v; else delete srcKeys[s.id]; LS.set('src_keys',srcKeys); note.textContent=s.note+(v?' · متوصل':' · مش متوصل'); };
+    const head=document.createElement('div'); head.className='srchead'; head.append(n,note);
+    d.append(head,inp); box.appendChild(d);
+  });
+}
+buildSrcUI();
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
 if(location.search.indexOf('code')>=0){ setMode('code'); }
 sessBoot();
