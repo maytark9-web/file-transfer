@@ -40,6 +40,81 @@ let usedModel='',modelNote='';
 function paintModel(p){
   try{ const el=document.getElementById('modelline'); if(el) el.textContent='آخر رد جه من: '+p.name+' · '+usedModel+(modelNote?' · '+modelNote:''); }catch(e){}
 }
+
+/* ---------- auto model picking (no typing) ---------- */
+const BADMODEL=/embed|aqa|tts|whisper|dall|moderation|rerank|guard|vision-encoder|audio|live|native-audio|deprecated/i;
+const MODEL_PREF={
+  gemini:[/3\.5-flash-lite/i,/3\.6-flash/i,/3\.8-flash-lite/i,/flash-lite/i,/flash/i,/pro/i],
+  groq:[/llama-3\.3-70b/i,/70b/i,/llama/i,/qwen/i,/mixtral/i],
+  openrouter:[/auto/i,/llama-3\.3-70b/i],
+  openai:[/^gpt-6$/i,/^gpt-6/i,/^gpt-5/i,/gpt/i],
+  anthropic:[/haiku-5/i,/haiku/i,/sonnet-5/i,/sonnet/i],
+  xai:[/grok-4\.7/i,/grok-4/i,/grok/i],
+  hf:[/Qwen2\.5-72B-Instruct/i,/Llama-3\.1-70B-Instruct/i,/Qwen2\.5-Coder-32B/i,/Llama-3\.1-8B/i,/3B-Instruct/i],
+  hfl:[/Llama-3\.1-70B-Instruct/i,/Llama-3\.1-8B/i,/3B-Instruct/i]
+};
+function listUrl(p){
+  return p.id==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models?key='
+    :p.id==='anthropic'?'https://api.anthropic.com/v1/models'
+    :p.id==='hf'||p.id==='hfl'?'https://router.huggingface.co/v1/models'
+    :p.id==='groq'?'https://api.groq.com/openai/v1/models'
+    :p.id==='openai'?'https://api.openai.com/v1/models'
+    :p.id==='xai'?'https://api.x.ai/v1/models'
+    :'https://openrouter.ai/api/v1/models';
+}
+function listHeaders(p,key){
+  if(p.id==='gemini') return {};
+  const h={'Authorization':'Bearer '+key};
+  if(p.id==='anthropic'){ delete h.Authorization; h['x-api-key']=key; h['anthropic-version']='2023-06-01'; h['anthropic-dangerous-direct-browser-access']='true'; }
+  return h;
+}
+async function fetchModelIds(p,key){
+  const r=await fetch(listUrl(p)+(p.id==='gemini'?encodeURIComponent(key):''),{headers:listHeaders(p,key)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(errMsg(j,r));
+  const arr=(j.data||j.models||[]);
+  return arr.map(m=>String(m.id||m.name||'').replace(/^models\//,'')).filter(Boolean);
+}
+function pickBest(ids,prefs){
+  let best='',bs=-1;
+  ids.forEach(id=>{
+    let s=0;
+    for(let i=0;i<prefs.length;i++){ if(prefs[i].test(id)){ s=prefs.length-i; break; } }
+    if(s>bs){ bs=s; best=id; }
+  });
+  return best;
+}
+async function autoModel(p,statEl){
+  const key=pkey(p.id);
+  if(!key){ const d=migrateModel(p.model); LS.set('ai_model_'+p.id,d); paintChosen(p,d); return d; }
+  try{
+    const ids=(await fetchModelIds(p,key)).filter(id=>!BADMODEL.test(id));
+    const best=pickBest(ids,MODEL_PREF[p.id]||[])||migrateModel(p.model);
+    LS.set('ai_model_'+p.id,best); paintChosen(p,best);
+    return best;
+  }catch(e){
+    const d=migrateModel(p.model);
+    LS.set('ai_model_'+p.id,d);
+    paintChosen(p,d,' · مش قدرت أجيب قايمة الموديلات، استخدمت الافتراضي');
+    return d;
+  }
+}
+async function autoImageModel(){
+  const key=keys.gemini||'';
+  if(!key){ const d=migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')); LS.set('ai_model_img',d); return d; }
+  try{
+    const ids=(await fetchModelIds({id:'gemini'},key)).filter(id=>/-image/i.test(id)&&!/deprecated/i.test(id));
+    const best=pickBest(ids,[/3\.1-flash-image/i,/3-pro-image/i,/image/i])||migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image'));
+    LS.set('ai_model_img',best);
+    return best;
+  }catch(e){ return migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')); }
+}
+function paintChosen(p,model,extra){
+  try{
+    const el=document.getElementById('mchosen-'+p.id);
+    if(el) el.textContent=model?('الموديل اللي هيشتغل: '+model+(extra||'')):'';
+  }catch(e){}
+}
 function errMsg(j,r){
   const e=j&&j.error;
   const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
@@ -597,8 +672,10 @@ function buildProvs(){
     row.append(dot,nm,sb,sw);
     const inp=document.createElement('input'); inp.className='in'; inp.type='password'; inp.placeholder='API key';
     inp.value=pkey(p.id);
-    inp.oninput=()=>{ const v=inp.value.trim(); if(isHF(p.id)){ LS.set('hf_key',v); } else { keys[p.id]=v; LS.set('r2_keys',keys); } paintWho(); };
-    d.append(row,inp); box.appendChild(d);
+    inp.oninput=()=>{ const v=inp.value.trim(); if(isHF(p.id)){ LS.set('hf_key',v); } else { keys[p.id]=v; LS.set('r2_keys',keys); } paintWho(); if(v) autoModel(p); };
+    const ch=document.createElement('div'); ch.className='hint'; ch.id='mchosen-'+p.id; ch.style.fontSize='11px'; ch.style.textAlign='right'; ch.style.opacity='.8';
+    d.append(row,inp,ch); box.appendChild(d);
+    if(pkey(p.id)) autoModel(p);
   });
 }
 function paintWho(){
