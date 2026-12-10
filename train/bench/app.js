@@ -7,6 +7,17 @@ const LS = {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pad3 = n => String(n).padStart(3, '0');
+async function timedFetch(url, opt, ms){
+  ms = ms || 120000;
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try{ return await fetch(url, Object.assign({}, opt || {}, { signal: ac.signal })); }
+  catch(e){
+    if (e && (e.name === 'AbortError' || /abort/i.test(String(e.message)))) throw new Error('انتهى الوقت · ' + Math.round(ms/1000) + ' ثانية ومفيش رد من السيرفر');
+    throw e;
+  }
+  finally{ clearTimeout(t); }
+}
 
 /* ---------- providers (order = run order; Gemini never first) ---------- */
 const PROVS = [
@@ -88,7 +99,7 @@ function parseList(text){
 async function genHF(prompt){
   const t = (LS.get('hf_key','') || '').trim();
   if (!t) throw new Error('مفيش مفتاح Hugging Face — حطه في الخانة فوق');
-  const r = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+  const r = await timedFetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
     method:'POST', headers:{ 'Authorization':'Bearer ' + t, 'Content-Type':'application/json' },
     body: JSON.stringify({ inputs: String(prompt).slice(0,900), parameters:{ width:1024, height:640 } })
   });
@@ -110,7 +121,7 @@ async function genPoll(prompt){
   const seed = Math.floor(Math.random() * 1000000);
   const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(String(prompt).slice(0,900)) +
     '?width=1024&height=640&nologo=true&referrer=maytark9-web.github.io&seed=' + seed;
-  const r = await fetch(u, { cache:'no-store' });
+  const r = await timedFetch(u, { cache:'no-store' }, 150000);
   const ct = r.headers.get('content-type') || '';
   if (ct.indexOf('image/') !== 0){
     const txt = await r.text().catch(() => '');
@@ -127,7 +138,7 @@ async function genGem(prompt){
   let last = null;
   for (const m of models){
     try{
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
+      const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent?key=' + encodeURIComponent(key), {
         method:'POST', headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({ contents:[{ role:'user', parts:[{ text:String(prompt) }] }], generationConfig:{ responseModalities:['TEXT','IMAGE'] } })
       });
@@ -340,6 +351,7 @@ async function run(){
   $('start').disabled = true;
   $('stop').style.display = 'inline-block';
   await saveS();
+  try{
   while (S.running){
     const job = nextJob();
     if (!job) break;
@@ -348,6 +360,7 @@ async function run(){
     await saveS();
     try{
       if (job.pid === 'poll') await pollGate();
+      $('etaline').textContent = 'بيرسم #' + job.p.n + ' على ' + P(job.pid).tag + '…';
       const out = await one(job.pid, job.p.text);
       if (job.pid === 'poll') S.lastPoll = Date.now();
       await iput(key, { blob: out.blob, n: job.p.n, prov: job.pid, model: out.model, ts: Date.now() });
@@ -359,6 +372,9 @@ async function run(){
     paintProg();
     renderGridSoon();
     if (S.running) await sleep(S.gap);
+  }
+  }catch(e){
+    $('parseinfo').textContent = 'الاختبار وقف بسبب خطأ: ' + String(e && e.message || e).slice(0,160) + ' · اضغط ابدأ تاني وهيكمّل من اللي خلص.';
   }
   S.running = false;
   $('start').disabled = false;
@@ -545,7 +561,7 @@ async function testHF(){
   if (!t){ $('hfstat').innerHTML = '<span class="bad">مفيش مفتاح</span>'; return; }
   $('hfstat').textContent = 'بختبر…';
   try{
-    const r = await fetch('https://huggingface.co/api/whoami-v2', { headers:{ Authorization:'Bearer ' + t } });
+    const r = await timedFetch('https://huggingface.co/api/whoami-v2', { headers:{ Authorization:'Bearer ' + t } }, 20000);
     if (r.ok){ const j = await r.json(); $('hfstat').innerHTML = '<span class="ok">شغال · ' + esc(j.name || '') + '</span>'; }
     else $('hfstat').innerHTML = '<span class="bad">' + r.status + ' · مفتاح مرفوض</span>';
   }catch(e){ $('hfstat').innerHTML = '<span class="bad">' + esc(String(e.message || e).slice(0,60)) + '</span>'; }
@@ -556,7 +572,7 @@ async function testGem(){
   if (!k){ $('gstat').innerHTML = '<span class="bad">مفيش مفتاح</span>'; return; }
   $('gstat').textContent = 'بختبر…';
   try{
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(k));
+    const r = await timedFetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(k), {}, 20000);
     const j = await r.json().catch(() => ({}));
     if (r.ok) $('gstat').innerHTML = '<span class="ok">شغال · ' + ((j.models || []).length) + ' موديل</span>';
     else $('gstat').innerHTML = '<span class="bad">' + r.status + ' · ' + esc((((j.error || {}).message) || 'مرفوض').slice(0,70)) + '</span>';
