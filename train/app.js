@@ -516,10 +516,19 @@ const HARNESS=`
   if(document.readyState==='complete') go(); else window.addEventListener('load',go);
 })();
 `;
+
+const RUN_CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'">';
+function withCSP(html){
+  const h=String(html==null?'':html);
+  if(/<head[^>]*>/i.test(h)) return h.replace(/<head[^>]*>/i, m=>m+RUN_CSP);
+  if(/<html[^>]*>/i.test(h)) return h.replace(/<html[^>]*>/i, m=>m+'<head>'+RUN_CSP+'</head>');
+  return RUN_CSP+h;
+}
 function withHarness(html){
   const tag='<script>'+HARNESS+'<\/script>';
-  if(/<\/body>/i.test(html)) return html.replace(/<\/body>/i,tag+'</body>');
-  return html+tag;
+  const doc=withCSP(html);
+  if(/<\/body>/i.test(doc)) return doc.replace(/<\/body>/i,tag+'</body>');
+  return doc+tag;
 }
 function runSandbox(html,ms){
   return new Promise(res=>{
@@ -1465,7 +1474,7 @@ async function loadSession(id){
     lastHtml=s.code; $('#codebox').textContent=s.code; $('#codestage').style.display='block';
     $('#codetitle').textContent='محفوظ · '+s.topic; $('#codetag').textContent='الكود المحفوظ من المحادثة دي';
     const slot=$('#frameslot'); slot.innerHTML='';
-    const f=document.createElement('iframe'); f.className='frame'; f.setAttribute('sandbox','allow-scripts'); f.srcdoc=s.code; slot.appendChild(f);
+    const f=document.createElement('iframe'); f.className='frame'; f.setAttribute('sandbox','allow-scripts'); f.srcdoc=withCSP(s.code); slot.appendChild(f);
   } else $('#codestage').style.display='none';
   if(s.image){
     lastImage=s.image; $('#imgout').style.display='block'; $('#imgtag').textContent='محفوظ · '+s.topic;
