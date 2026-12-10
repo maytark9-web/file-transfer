@@ -1,13 +1,16 @@
 'use strict';
 /* Model proxy for the AI studio pages.
-   Holds provider keys server-side (env vars). The page never sees a key.
+   Holds one provider key per provider server-side (env vars). The page never sees a key.
+
    POST /api/chat
-     { provider?: 'gemini'|'groq'|'openrouter', model, system, user,
-       maxTokens?, temp?, stream?: bool }
-     -> { text } (json)  or  SSE: data: {"text":"..."} ... data: {"done":true}
-   POST /api/chat  { image: true, prompt, model? }
-     -> { image: 'data:image/...;base64,...' }
-   GET /api/chat  -> { ok, providers: {gemini:true, groq:false, ...} }
+     { provider: 'gemini'|'hf'|'groq'|'openrouter'|'anthropic'|'openai'|'xai',
+       model, system, user, maxTokens?, temp?, stream?: bool }
+     -> { text }  (json)   or   SSE: data: {"text":"..."} ... data: {"done":true,"text":"..."}
+   POST /api/chat  { image: true, prompt, model? }  -> { image: 'data:image/...;base64,...' }
+   GET  /api/chat  -> { ok, providers: { gemini: true, groq: false, ... } }
+
+   /api/gemini/* is a transparent passthrough to generativelanguage.googleapis.com with
+   the server key injected, so a Gemini-shaped page only has to change its host.
 */
 
 const ALLOWED_ORIGINS = [
@@ -18,8 +21,22 @@ const ALLOWED_ORIGINS = [
 
 const ENV = {
   gemini: 'GEMINI_API_KEY',
+  hf: 'HF_TOKEN',
   groq: 'GROQ_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY'
+  openrouter: 'OPENROUTER_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  xai: 'XAI_API_KEY'
+};
+
+const DEFAULT_MODEL = {
+  gemini: 'gemini-3.5-flash-lite',
+  hf: 'Qwen/Qwen2.5-72B-Instruct',
+  groq: 'llama-3.3-70b-versatile',
+  openrouter: 'openrouter/auto',
+  anthropic: 'claude-3-5-haiku-latest',
+  openai: 'gpt-4o-mini',
+  xai: 'grok-4'
 };
 
 function cors(req, res) {
@@ -49,7 +66,8 @@ const WINDOW_MS = 60 * 1000;
 const MAX_PER_WINDOW = 30;
 
 function rateLimited(req) {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket && req.socket.remoteAddress || 'unknown';
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+    (req.socket && req.socket.remoteAddress) || 'unknown';
   const now = Date.now();
   const cur = HITS.get(ip);
   if (!cur || now - cur.start > WINDOW_MS) { HITS.set(ip, { start: now, n: 1 }); return false; }
@@ -73,7 +91,6 @@ function readBody(req) {
   });
 }
 
-/* --- SSE reader over a fetch response body, yields parsed json per event --- */
 async function eachEvent(r, onData) {
   const reader = r.body.getReader();
   const dec = new TextDecoder();
@@ -90,30 +107,57 @@ async function eachEvent(r, onData) {
       if (line.indexOf('event:') === 0) continue;
       const data = line.indexOf('data:') === 0 ? line.slice(5).trim() : line;
       if (!data || data === '[DONE]') continue;
-      try { onData(JSON.parse(data)); } catch (e) { /* ignore keep-alive junk */ }
+      try { onData(JSON.parse(data)); } catch (e) { /* keep-alive junk */ }
     }
   }
 }
 
+function upstreamError(j, r) {
+  const e = j && j.error;
+  const m = (e && e.message) || (typeof e === 'string' ? e : null) || (j && j.message) || ('HTTP ' + r.status);
+  const err = new Error(m);
+  err.status = r.status;
+  return err;
+}
+
 /* ------------------------------ Gemini ------------------------------ */
-function geminiBody(body) {
+function geminiBody(body, model, withThinking) {
+  const gen = {
+    temperature: body.temp == null ? 0.8 : body.temp,
+    maxOutputTokens: body.maxTokens || 900
+  };
+  // Some gemini 3.x models spend the whole output budget on thinking, which
+  // starves the small budgets these pages use. Ask for no thinking where the
+  // model accepts it; models that reject the field are retried without it.
+  if (withThinking && /^gemini-3/.test(model || '')) gen.thinkingConfig = { thinkingBudget: 0 };
   return JSON.stringify({
     systemInstruction: { parts: [{ text: body.system || '' }] },
     contents: [{ role: 'user', parts: [{ text: body.user || '' }] }],
-    generationConfig: {
-      temperature: body.temp == null ? 0.8 : body.temp,
-      maxOutputTokens: body.maxTokens || 900
-    }
+    generationConfig: gen
   });
 }
 
+function rejectsThinking(status, message) {
+  return status === 400 && /invalid argument|thinking/i.test(String(message || ''));
+}
+
+function geminiUrl(model, kind) {
+  return 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(model) + ':' + kind + '?key=' + encodeURIComponent(keyFor('gemini'));
+}
+
 async function geminiCall(body) {
-  const key = keyFor('gemini');
-  const model = body.model || 'gemini-3.5-flash-lite';
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body) });
-  const j = await r.json().catch(function () { return {}; });
+  const model = body.model || DEFAULT_MODEL.gemini;
+  const url = geminiUrl(model, 'generateContent');
+  const send = function (withThinking) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body, model, withThinking) });
+  };
+  let r = await send(true);
+  let j = await r.json().catch(function () { return {}; });
+  if (!r.ok && rejectsThinking(r.status, (j.error && j.error.message) || j.message)) {
+    r = await send(false);
+    j = await r.json().catch(function () { return {}; });
+  }
   if (!r.ok) throw upstreamError(j, r);
   const parts = ((j.candidates || [])[0] || {}).content ? j.candidates[0].content.parts || [] : [];
   const text = parts.map(function (p) { return p.text || ''; }).join('').trim();
@@ -122,12 +166,20 @@ async function geminiCall(body) {
 }
 
 async function geminiStream(body, res) {
-  const key = keyFor('gemini');
-  const model = body.model || 'gemini-3.5-flash-lite';
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(key);
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body) });
-  if (!r.ok) { const j = await r.json().catch(function () { return {}; }); throw upstreamError(j, r); }
+  const model = body.model || DEFAULT_MODEL.gemini;
+  const url = geminiUrl(model, 'streamGenerateContent') + '&alt=sse';
+  const send = function (withThinking) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body, model, withThinking) });
+  };
+  let r = await send(true);
+  if (!r.ok) {
+    let j = await r.json().catch(function () { return {}; });
+    if (rejectsThinking(r.status, (j.error && j.error.message) || j.message)) {
+      r = await send(false);
+      if (!r.ok) j = await r.json().catch(function () { return {}; });
+    }
+    if (!r.ok) throw upstreamError(j, r);
+  }
   let full = '';
   await eachEvent(r, function (obj) {
     const parts = (((obj.candidates || [])[0] || {}).content || {}).parts || [];
@@ -140,16 +192,10 @@ async function geminiStream(body, res) {
 }
 
 async function geminiImage(body) {
-  const key = keyFor('gemini');
-  const models = body.model ? [body.model] : [
-    'gemini-3.1-flash-image',
-    'gemini-3-pro-image',
-    'gemini-2.5-flash-image'
-  ];
+  const models = body.model ? [body.model] : ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-2.5-flash-image'];
   let last = null;
   for (const model of models) {
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-      encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
+    const url = geminiUrl(model, 'generateContent');
     const r = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -168,32 +214,37 @@ async function geminiImage(body) {
   throw last || new Error('مفيش صورة');
 }
 
-/* --------------------------- OpenAI-style --------------------------- */
-function oaBase(provider) {
-  if (provider === 'groq') return 'https://api.groq.com/openai/v1/chat/completions';
-  return 'https://openrouter.ai/api/v1/chat/completions';
+/* --------------------------- OpenAI-compatible --------------------------- */
+const OA_BASE = {
+  hf: 'https://router.huggingface.co/v1/chat/completions',
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  openai: 'https://api.openai.com/v1/chat/completions',
+  xai: 'https://api.x.ai/v1/chat/completions'
+};
+
+function oaHeaders(provider) {
+  const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + keyFor(provider) };
+  if (provider === 'openrouter') h['X-Title'] = 'AI studio';
+  return h;
 }
 
-function oaBody(body) {
-  return JSON.stringify({
-    model: body.model,
+function oaBody(body, provider, stream) {
+  const out = {
+    model: body.model || DEFAULT_MODEL[provider],
     temperature: body.temp == null ? 0.8 : body.temp,
     max_tokens: body.maxTokens || 900,
     messages: [
       { role: 'system', content: body.system || '' },
       { role: 'user', content: body.user || '' }
     ]
-  });
-}
-
-function oaHeaders(provider) {
-  const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + keyFor(provider) };
-  if (provider === 'openrouter') { h['X-Title'] = 'AI studio'; }
-  return h;
+  };
+  if (stream) out.stream = true;
+  return JSON.stringify(out);
 }
 
 async function oaCall(provider, body) {
-  const r = await fetch(oaBase(provider), { method: 'POST', headers: oaHeaders(provider), body: oaBody(body) });
+  const r = await fetch(OA_BASE[provider], { method: 'POST', headers: oaHeaders(provider), body: oaBody(body, provider, false) });
   const j = await r.json().catch(function () { return {}; });
   if (!r.ok) throw upstreamError(j, r);
   const text = (((j.choices || [])[0] || {}).message || {}).content || '';
@@ -202,9 +253,7 @@ async function oaCall(provider, body) {
 }
 
 async function oaStream(provider, body, res) {
-  const payload = JSON.parse(oaBody(body));
-  payload.stream = true;
-  const r = await fetch(oaBase(provider), { method: 'POST', headers: oaHeaders(provider), body: JSON.stringify(payload) });
+  const r = await fetch(OA_BASE[provider], { method: 'POST', headers: oaHeaders(provider), body: oaBody(body, provider, true) });
   if (!r.ok) { const j = await r.json().catch(function () { return {}; }); throw upstreamError(j, r); }
   let full = '';
   await eachEvent(r, function (obj) {
@@ -215,30 +264,60 @@ async function oaStream(provider, body, res) {
   return full;
 }
 
-function upstreamError(j, r) {
-  const e = j && j.error;
-  const m = (e && e.message) || (typeof e === 'string' ? e : null) || (j && j.message) || ('HTTP ' + r.status);
-  const err = new Error(m);
-  err.status = r.status;
-  return err;
+/* ------------------------------ Anthropic ------------------------------ */
+function anthropicHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'x-api-key': keyFor('anthropic'),
+    'anthropic-version': '2023-06-01'
+  };
 }
 
-module.exports = async function handler(req, res) {
-  cors(req, res);
-  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
-  if (req.method === 'GET') {
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.statusCode = 200;
-    return res.end(JSON.stringify({ ok: true, providers: available() }));
-  }
-  if (req.method !== 'POST') { res.statusCode = 405; return res.end(JSON.stringify({ error: 'method not allowed' })); }
+function anthropicBody(body, stream) {
+  const out = {
+    model: body.model || DEFAULT_MODEL.anthropic,
+    max_tokens: body.maxTokens || 900,
+    temperature: body.temp == null ? 0.8 : body.temp,
+    system: body.system || '',
+    messages: [{ role: 'user', content: body.user || '' }]
+  };
+  if (stream) out.stream = true;
+  return JSON.stringify(out);
+}
 
+async function anthropicCall(body) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', headers: anthropicHeaders(), body: anthropicBody(body, false)
+  });
+  const j = await r.json().catch(function () { return {}; });
+  if (!r.ok) throw upstreamError(j, r);
+  const text = ((j.content) || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('').trim();
+  if (!text) throw new Error('رد فاضي');
+  return text;
+}
+
+async function anthropicStream(body, res) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', headers: anthropicHeaders(), body: anthropicBody(body, true)
+  });
+  if (!r.ok) { const j = await r.json().catch(function () { return {}; }); throw upstreamError(j, r); }
+  let full = '';
+  await eachEvent(r, function (obj) {
+    if (obj.type === 'content_block_delta' && obj.delta && obj.delta.text) {
+      full += obj.delta.text;
+      sseWrite(res, { text: obj.delta.text });
+    }
+  });
+  if (!full.trim()) throw new Error('رد فاضي');
+  return full;
+}
+
+/* ------------------------------- handler ------------------------------- */
+async function handleChat(req, res) {
   let body;
   try { body = await readBody(req); } catch (e) { res.statusCode = 400; return res.end(JSON.stringify({ error: e.message })); }
 
-  if (rateLimited(req)) { res.statusCode = 429; return res.end(JSON.stringify({ error: 'طلبات كتير في وقت قصير، استنى شوية' })); }
-
-  if (body.maxTokens && body.maxTokens > 4000) body.maxTokens = 4000;
+  if (body.maxTokens && body.maxTokens > 8000) body.maxTokens = 8000;
 
   const provider = body.provider || 'gemini';
   if (!ENV[provider]) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'مزوّد غير مدعوم: ' + provider })); }
@@ -261,20 +340,44 @@ module.exports = async function handler(req, res) {
       res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
-      const text = provider === 'gemini' ? await geminiStream(body, res) : await oaStream(provider, body, res);
+      let text;
+      if (provider === 'gemini') text = await geminiStream(body, res);
+      else if (provider === 'anthropic') text = await anthropicStream(body, res);
+      else text = await oaStream(provider, body, res);
       sseWrite(res, { done: true, text: text });
       return res.end();
     }
 
-    const text = provider === 'gemini' ? await geminiCall(body) : await oaCall(provider, body);
+    let text;
+    if (provider === 'gemini') text = await geminiCall(body);
+    else if (provider === 'anthropic') text = await anthropicCall(body);
+    else text = await oaCall(provider, body);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.end(JSON.stringify({ text: text }));
   } catch (e) {
-    const status = e && e.status ? (e.status >= 400 && e.status < 600 ? e.status : 502) : 502;
+    const status = e && e.status && e.status >= 400 && e.status < 600 ? e.status : 502;
     if (res.headersSent) { try { sseWrite(res, { error: String((e && e.message) || e) }); } catch (x) {} return res.end(); }
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.end(JSON.stringify({ error: String((e && e.message) || e) }));
   }
+}
+
+module.exports = async function handler(req, res) {
+  cors(req, res);
+  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
+  if (req.method === 'GET') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, providers: available() }));
+  }
+  if (req.method !== 'POST') { res.statusCode = 405; return res.end(JSON.stringify({ error: 'method not allowed' })); }
+  if (rateLimited(req)) { res.statusCode = 429; return res.end(JSON.stringify({ error: 'طلبات كتير في وقت قصير، استنى شوية' })); }
+  return handleChat(req, res);
 };
+
+module.exports.handleChat = handleChat;
+module.exports.cors = cors;
+module.exports.keyFor = keyFor;
+module.exports.rateLimited = rateLimited;
