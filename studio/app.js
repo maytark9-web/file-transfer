@@ -368,7 +368,7 @@ async function onPhotoPicked(ev) {
       r.onerror = () => reject(new Error('مش قادر أقرا الصورة'));
       r.readAsDataURL(f);
     });
-    chatPhoto = await shrink(dataUrl, CAM_MAX, CAM_QUALITY);
+    chatPhoto = await compressOutbound(dataUrl, CAM_MAX, CAM_QUALITY);
     renderAttach();
     $('#chatInput').focus();
   } catch (e) {
@@ -854,6 +854,32 @@ function loadImage(dataUrl) {
   });
 }
 
+/* ---------- one gate for every image that leaves the page ----------
+   Whatever the user attaches (chat photo, a gallery pick, a camera shot) is re-encoded here
+   before it goes anywhere: longest side capped, then quality stepped down until the payload
+   is under a soft byte budget. The user sees the same picture; nobody sees a size. */
+const OUT_MAX = 1280;            /* longest side for a photo that leaves the page */
+const OUT_BYTES = 240 * 1024;    /* soft ceiling for one outbound image */
+const OUT_FLOOR_Q = 0.45;
+
+function dataUrlBytes(u) {
+  const i = String(u || '').indexOf(',');
+  if (i < 0) return 0;
+  return Math.max(0, Math.round(((u.length - i - 1) * 3) / 4));
+}
+
+async function compressOutbound(dataUrl, maxSide, quality) {
+  let side = maxSide || OUT_MAX;
+  let q = quality || 0.8;
+  let out = await shrink(dataUrl, side, q);
+  for (let i = 0; i < 6 && dataUrlBytes(out) > OUT_BYTES; i++) {
+    if (side > 720) side = Math.max(720, Math.round(side * 0.8));
+    else q = Math.max(OUT_FLOOR_Q, q - 0.1);
+    out = await shrink(dataUrl, side, q);
+  }
+  return out;
+}
+
 /* every source goes through this before it is sent, even one the page just generated */
 async function shrink(dataUrl, maxSide, quality) {
   const im = await loadImage(dataUrl);
@@ -1034,7 +1060,7 @@ async function fitForEdit(src) {
       return '';
     }
   }
-  let out = await shrink(dataUrl, EDIT_MAX, 0.9);
+  let out = await compressOutbound(dataUrl, EDIT_MAX, 0.9);
   let im = await loadImage(out);
   if (Math.max(im.naturalWidth, im.naturalHeight) >= 512) out = await shrink(dataUrl, 400, 0.85);
   im = await loadImage(out);
@@ -1096,8 +1122,7 @@ async function editImage(srcUrl) {
     }
     bump('edits');
     imgPush();
-    let meta = 'الموديل: ' + ((j && (j.model || j.provider)) || 'السيرفر');
-    if (j && j.width && j.height) meta += ' · ' + j.width + '×' + j.height;
+    const meta = 'الموديل: ' + ((j && (j.model || j.provider)) || 'السيرفر');
     imgShow(url, meta);
     st.style.color = 'var(--ok)';
     st.textContent = 'اتعدّلت. اضغط تراجع لو عايز ترجع للصورة اللي قبلها.';
