@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075E54">
+<title>اختبار الموديلات · مقارنة الصور</title>
+<link rel="stylesheet" href="bench.css">
+</head>
+<body>
+<div id="app">
+  <div class="hdr">
+    <a class="back" href="../" title="رجوع للاستوديو">‹</a>
+    <div>
+      <div class="title">اختبار الموديلات على الصور</div>
+      <div class="sub">نفس الوصف · كل الموديلات · صورة جنب صورة</div>
+    </div>
+  </div>
+
+  <div class="pane">
+
+    <div class="card">
+      <b>١. المفاتيح</b>
+      <div class="hint">بتتقرأ من نفس مكان مفاتيح الاستوديو في المتصفح، فمش هتحتاج تلصقها تاني لو حطيتها هناك. بتتحفظ في المتصفح بس.</div>
+      <div class="lbl">Hugging Face</div>
+      <input class="in" id="hfkey" type="password" autocomplete="off" placeholder="hf_… (مجاني من huggingface.co/settings/tokens)">
+      <div class="ktest"><button class="btn ghost" id="hftest">اختبر المفتاح</button><span class="kstat" id="hfstat"></span></div>
+      <div class="lbl">Gemini (اختياري)</div>
+      <input class="in" id="gkey" type="password" autocomplete="off" placeholder="مفتاح Google AI Studio">
+      <div class="ktest"><button class="btn ghost" id="gtest">اختبر المفتاح</button><span class="kstat" id="gstat"></span></div>
+      <div class="hint" id="keystate"></div>
+    </div>
+
+    <div class="card">
+      <b>٢. القايمة</b>
+      <div class="hint">الصق القايمة المرقّمة زي ما هي. كل سطر بيبدأ برقم = وصف. سطور العناوين (القسم …) بتتقرأ كأقسام، وأي سطر مش مرقّم بيتجاهل.</div>
+      <textarea class="in" id="list" placeholder="1. A close-up portrait of a young man laughing…&#10;2. A person holding a hot ceramic coffee mug…&#10;&#10;القسم 2: النصوص واللافتات (21 - 35)&#10;21. A vintage wooden sign…"></textarea>
+      <div class="btns">
+        <button class="btn ghost" id="parse">اقرا القايمة</button>
+        <button class="btn ghost" id="load100">حمّل قايمة الـ100</button>
+        <button class="btn ghost" id="clearlist">فضّي</button>
+      </div>
+      <div class="hint" id="parseinfo"></div>
+      <div id="secs" class="chips"></div>
+    </div>
+
+    <div class="card">
+      <b>٣. الموديلات</b>
+      <div class="hint">الترتيب من فوق لتحت هو ترتيب التجربة. Gemini مش أول واحد عن قصد: رصيد الصور المجاني على مفتاحك خلص.</div>
+      <div id="provs"></div>
+      <div class="lbl">المسافة بين الطلبات</div>
+      <select class="in" id="gap">
+        <option value="1500">سريع (١.٥ ثانية)</option>
+        <option value="3000" selected>متوسط (٣ ثواني)</option>
+        <option value="6000">حذر (٦ ثواني)</option>
+      </select>
+      <div class="hint">Pollinations المجاني بيسمح بصورة كل ٤٥ ثانية من نفس الشبكة، فالصفحة بتحجز مكانها لوحدها وبتستنى بدل ما الطلب يفشل.</div>
+      <button class="btn" id="start">ابدأ الاختبار</button>
+      <button class="btn ghost" id="stop" style="display:none">وقّف</button>
+    </div>
+
+    <div class="card" id="progcard">
+      <b>٤. التقدّم</b>
+      <div class="bar"><div class="barin" id="barin"></div></div>
+      <div class="hint" id="progline">لسه مبدأش.</div>
+      <div class="hint" id="etaline"></div>
+      <div id="fails"></div>
+    </div>
+
+    <div class="card">
+      <b>٥. النتائج</b>
+      <div id="secfilter" class="chips"></div>
+      <div class="hint" id="gridinfo"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="card">
+      <b>٦. مقارنة وصف واحد</b>
+      <div class="hint">اكتب رقم الوصف، تشوف كل الموديلات جنب بعض على نفس الكلام بالظبط.</div>
+      <div class="row">
+        <input class="in num" id="cmpn" type="number" min="1" max="999" placeholder="رقم الوصف">
+        <button class="btn ghost" id="cmpgo">قارن</button>
+      </div>
+      <div class="cmp" id="cmp"></div>
+    </div>
+
+    <div class="card">
+      <b>٧. تصدير</b>
+      <div class="hint">لوحة واحدة فيها كل النتائج (صورة واحدة لكل موديل)، أو ملف zip فيه الصور باسم مرقّم + manifest بالرقم والموديل.</div>
+      <div class="btns">
+        <button class="btn ghost" id="sheetall">لوحة كل النتائج</button>
+        <button class="btn ghost" id="zip">zip + manifest</button>
+        <button class="btn ghost" id="csv">manifest.csv</button>
+        <button class="btn ghost" id="wipe">امسح النتائج</button>
+      </div>
+      <div class="hint" id="expinfo"></div>
+    </div>
+
+    <div class="hint" style="text-align:center;padding-bottom:24px">الصفحة بتكلم سيرفر كل شركة مباشرة من المتصفح، ومفيش سيرفر بتاعنا في النص. النتائج بتتحفظ في المتصفح فالتحديث مش بيضيّع الشغل.</div>
+  </div>
+</div>
+
+<div class="lb" id="lb"><img id="lbimg" alt=""><div class="lbt" id="lbt"></div></div>
+
+<script src="prompts.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
