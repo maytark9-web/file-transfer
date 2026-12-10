@@ -442,7 +442,7 @@ function extractHtml(text){
 
 /* ---------- chat rendering ---------- */
 function clearChat(){ $('#msgs').innerHTML=''; }
-function roundHeader(txt){ const d=document.createElement('div'); d.className='round'; d.innerHTML='<span>'+esc(txt)+'</span>'; $('#msgs').appendChild(d); }
+function roundHeader(txt){ const d=document.createElement('div'); d.className='round'; d.innerHTML='<span>'+esc(txt)+'</span>'; $('#msgs').appendChild(d); rec('round','','',txt); }
 function addMsg(p,note){
   const row=document.createElement('div'); row.className='msg';
   const av=document.createElement('div'); av.className='av'; av.style.background=p.color; av.textContent=p.name.slice(0,2);
@@ -466,6 +466,7 @@ function setMode(m){
   $('#topic').placeholder=m==='text'?'مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح':(m==='code'?'مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط':'مثال: صورة سينمائية لشخص واقف على رصيف محطة الساعة 7 الصبح');
 }
 function logLine(st,cls,txt){
+  if(cur){ cur.log.push({st:st,cls:cls,txt:txt}); touch(); }
   const d=document.createElement('div'); d.className='line';
   const s=document.createElement('span'); s.className='st '+cls; s.textContent=st;
   const t=document.createElement('span'); t.textContent=txt;
@@ -504,8 +505,8 @@ async function runText(){
         const txt=demo
           ? await demoAnswer(p,topic,r,i,c=>monText(rid,c))
           : await ask(p,SYS(topic), r===1?P1(topic):P2(topic,prevBlock),900,0.8,c=>monText(rid,c));
-        tr[p.id]=txt; box.set(txt); monDone(rid,p.name+' خلص',false);
-      }catch(e){ box.err(String(e&&e.message||e)); monDone(rid,p.name+': '+String(e&&e.message||e).slice(0,60),true); }
+        tr[p.id]=txt; box.set(txt); rec('ai',p.id,p.name,txt); monDone(rid,p.name+' خلص',false);
+      }catch(e){ box.err(String(e&&e.message||e)); rec('ai',p.id,p.name,String(e&&e.message||e),true); monDone(rid,p.name+': '+String(e&&e.message||e).slice(0,60),true); }
     }));
   }
   const answered=Object.keys(tr);
@@ -519,7 +520,7 @@ async function runText(){
   try{
     const all=answered.map(id=>'— '+byId(id).name+':\n'+tr[id]).join('\n\n');
     finalText=demo?await demoFinal(c=>monText('final',c)):await ask(synth,SYS(topic),PF(topic,all),900,0.6,c=>monText('final',c));
-    box.set(finalText); monDone('final','المخرج جاهز',false);
+    box.set(finalText); rec('ai',synth.id,synth.name,finalText); monDone('final','المخرج جاهز',false);
   }catch(e){
     box.err(String(e&&e.message||e));
     finalText=answered.map(id=>tr[id]).join('\n');
@@ -528,6 +529,7 @@ async function runText(){
   monStep('خلص');
   if(!String(finalText||'').trim()){ toast('المخرج فاضي، جرّب تاني'); return; }
   showFinal(finalText,topic);
+  if(cur){ cur.final=finalText; cur.topic=topic||cur.topic; cur.mode='text'; touch(); renderSessions(); }
 }
 
 let liveBuf={};
@@ -632,6 +634,7 @@ async function runCode(){
       monDone('fix'+attempt,'نسخة مصلّحة جاهزة للاختبار',false);
     }
     lastHtml=html;
+    if(cur){ cur.code=html; cur.topic=topic||cur.topic; cur.mode='code'; touch(); renderSessions(); }
     $('#codebox').textContent=html;
     monStep(ok?'خلص · اللعبة جاهزة':'خلص · فيه مشاكل لسه');
     $('#codetitle').textContent=ok?'اللعبة جاهزة ومتجرّبة':'اللعبة فيها مشاكل لسه';
@@ -658,6 +661,7 @@ async function runImage(){
     if(demo){ await sleep(900); url=demoImage(topic); model='وضع التجربة'; }
     else{ const r=await genImage(topic); url=r.url; model=r.model; }
     lastImage=url;
+    if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
     const img=document.createElement('img'); img.src=url; img.alt=topic;
     $('#imgslot').appendChild(img);
     $('#imgtag').textContent='اتعملت بـ '+model+' · '+topic;
@@ -702,6 +706,183 @@ function demoImage(topic){
   return c.toDataURL('image/png');
 }
 
+
+/* ---------- sessions: real store (IndexedDB) ---------- */
+const DB='studio_db', ST='sessions';
+let dbp=null, cur=null, saveT=null;
+function dbOpen(){
+  if(dbp) return dbp;
+  dbp=new Promise((res,rej)=>{
+    let r; try{ r=indexedDB.open(DB,1); }catch(e){ rej(e); return; }
+    r.onupgradeneeded=()=>{ const d=r.result; if(!d.objectStoreNames.contains(ST)){ const s=d.createObjectStore(ST,{keyPath:'id'}); s.createIndex('updated','updated'); } };
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+  return dbp;
+}
+async function dbAll(){
+  const d=await dbOpen();
+  return new Promise((res,rej)=>{ const tx=d.transaction(ST,'readonly'); const q=tx.objectStore(ST).getAll(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>rej(q.error); });
+}
+async function dbPut(s){
+  const d=await dbOpen();
+  return new Promise((res,rej)=>{ const tx=d.transaction(ST,'readwrite'); tx.objectStore(ST).put(s); tx.oncomplete=()=>res(1); tx.onerror=()=>rej(tx.error); });
+}
+async function dbDel(id){
+  const d=await dbOpen();
+  return new Promise((res,rej)=>{ const tx=d.transaction(ST,'readwrite'); tx.objectStore(ST).delete(id); tx.oncomplete=()=>res(1); tx.onerror=()=>rej(tx.error); });
+}
+function newId(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function startSession(topic,m){
+  cur={id:newId(),topic:(topic||'').trim()||'(من غير عنوان)',mode:m||mode,created:Date.now(),updated:Date.now(),msgs:[],final:'',code:'',image:'',log:[],secs:0};
+  touch(); return cur;
+}
+function touch(){
+  if(!cur) return;
+  cur.updated=Date.now();
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{ const s=JSON.parse(JSON.stringify(cur)); dbPut(s).then(renderSessions).catch(()=>{}); },350);
+}
+function rec(role,pid,name,text,isErr){
+  if(!cur) return;
+  cur.msgs.push({role:role,pid:pid||'',name:name||'',text:String(text==null?'':text),err:!!isErr,t:Date.now()});
+  touch();
+}
+function fmtT(n){ n=Math.max(0,Math.round(n||0)); const m=Math.floor(n/60),s=n%60; return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+function when(t){
+  const d=new Date(t), now=new Date(), diff=(now-d)/1000;
+  if(diff<60) return 'دلوقتي';
+  if(diff<3600) return 'من '+Math.round(diff/60)+' دقيقة';
+  if(d.toDateString()===now.toDateString()) return d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
+  return d.toLocaleDateString('ar-EG',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
+}
+function modeAr(m){ return m==='code'?'لعبة أو برنامج':(m==='image'?'صورة':'نص أو برومبت'); }
+async function renderSessions(){
+  let list=[];
+  try{ list=await dbAll(); }catch(e){ $('#sessnote').textContent='المتصفح مش سامح بالتخزين في الوضع ده'; return; }
+  list.sort((a,b)=>b.updated-a.updated);
+  const el=$('#sesslist'); if(!el) return;
+  $('#sesscount').textContent=AR(list.length);
+  if(!list.length){ el.innerHTML='<div class="hint">لسه مفيش محادثات محفوظة</div>'; return; }
+  el.innerHTML='';
+  list.forEach(s=>{
+    const row=document.createElement('div'); row.className='sessrow'+(cur&&cur.id===s.id?' on':'');
+    const t=document.createElement('div'); t.className='st1'; t.textContent=s.topic;
+    const m=document.createElement('div'); m.className='st2'; m.textContent=when(s.updated)+' · '+AR((s.msgs||[]).length)+' رسالة';
+    const x=document.createElement('button'); x.className='sdel'; x.textContent='×'; x.title='امسح المحادثة';
+    x.onclick=async ev=>{ ev.stopPropagation(); if(!confirm('تمسح المحادثة دي؟')) return; await dbDel(s.id).catch(()=>{}); if(cur&&cur.id===s.id) cur=null; renderSessions(); };
+    row.append(t,m,x);
+    row.onclick=()=>loadSession(s.id);
+    el.appendChild(row);
+  });
+}
+async function loadSession(id){
+  const all=await dbAll().catch(()=>[]);
+  const s=all.find(x=>x.id===id); if(!s) return;
+  cur=JSON.parse(JSON.stringify(s));
+  setMode(s.mode||'text');
+  $('#topic').value=(s.topic==='(من غير عنوان)'?'':s.topic);
+  clearChat();
+  $('#chat').style.display=(s.msgs&&s.msgs.length)?'block':'none';
+  (s.msgs||[]).forEach(m=>{
+    if(m.role==='round'){ roundHeader(m.text); return; }
+    const p=byId(m.pid)||{name:m.name||'مساعد',color:'#128C7E'};
+    const box=addMsg(p,''); if(m.err) box.err(m.text); else box.set(m.text);
+  });
+  if(s.final){ lastText=s.final; lastTopic=s.topic; $('#out').textContent=s.final; $('#finaltag').textContent='محفوظ · '+s.topic; $('#final').style.display='block'; }
+  else $('#final').style.display='none';
+  if(s.code){
+    lastHtml=s.code; $('#codebox').textContent=s.code; $('#codestage').style.display='block';
+    $('#codetitle').textContent='محفوظ · '+s.topic; $('#codetag').textContent='الكود المحفوظ من المحادثة دي';
+    const slot=$('#frameslot'); slot.innerHTML='';
+    const f=document.createElement('iframe'); f.className='frame'; f.setAttribute('sandbox','allow-scripts'); f.srcdoc=s.code; slot.appendChild(f);
+  } else $('#codestage').style.display='none';
+  if(s.image){
+    lastImage=s.image; $('#imgout').style.display='block'; $('#imgtag').textContent='محفوظ · '+s.topic;
+    $('#imgslot').innerHTML=''; const im=document.createElement('img'); im.src=s.image; im.alt=s.topic; $('#imgslot').appendChild(im);
+  } else $('#imgout').style.display='none';
+  $('#testlog').innerHTML=''; (s.log||[]).forEach(l=>{ const d=document.createElement('div'); d.className='line'; const st=document.createElement('span'); st.className='st '+l.cls; st.textContent=l.st; const tt=document.createElement('span'); tt.textContent=l.txt; d.append(st,tt); $('#testlog').appendChild(d); });
+  $('#wtime').textContent=fmtT(s.secs||0);
+  renderSessions();
+  $('#sesslist').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+let t0=0,tId=null;
+function timerStart(){
+  t0=Date.now(); clearInterval(tId);
+  $('#wtimer').classList.add('on');
+  $('#wtime').textContent='00:00';
+  tId=setInterval(()=>{ $('#wtime').textContent=fmtT((Date.now()-t0)/1000); },250);
+}
+function timerStop(){
+  clearInterval(tId); tId=null;
+  const s=Math.round((Date.now()-t0)/1000);
+  $('#wtime').textContent=fmtT(s);
+  $('#wtimer').classList.remove('on');
+  if(cur){ cur.secs=(cur.secs||0)+s; touch(); }
+  return s;
+}
+async function sessBoot(){
+  renderSessions();
+  const all=await dbAll().catch(()=>[]);
+  if(!all.length) return;
+  all.sort((a,b)=>b.updated-a.updated);
+  loadSession(all[0].id);
+}
+/* ---- optional: push/pull sessions to the user's own repo ---- */
+function b64u(s){ const b=new TextEncoder().encode(s); let x=''; for(let i=0;i<b.length;i++) x+=String.fromCharCode(b[i]); return btoa(x); }
+function ghCreds(){
+  const tok=($('#ghtok').value||localStorage.getItem('studio_gh_tok')||'').trim();
+  const repo=($('#ghrepo').value||localStorage.getItem('studio_gh_repo')||'').trim();
+  return {tok:tok,repo:repo};
+}
+async function ghPush(){
+  const {tok,repo}=ghCreds();
+  if(!tok||!repo){ $('#ghstat').textContent='حط التوكن واسم الريبو الأول'; return; }
+  localStorage.setItem('studio_gh_tok',tok); localStorage.setItem('studio_gh_repo',repo);
+  const all=await dbAll().catch(()=>[]);
+  $('#ghstat').textContent='بيرفع '+AR(all.length)+' محادثة…';
+  const h={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json'};
+  let ok=0,bad=0;
+  for(const s of all){
+    const path='sessions/'+s.id+'.json';
+    const body=JSON.stringify({id:s.id,topic:s.topic,mode:s.mode,created:s.created,updated:s.updated,msgs:s.msgs,final:s.final,code:s.code,secs:s.secs},null,1);
+    try{
+      let sha=null;
+      const g=await fetch('https://api.github.com/repos/'+repo+'/contents/'+path,{headers:h});
+      if(g.ok){ const j=await g.json(); sha=j.sha; }
+      const put=await fetch('https://api.github.com/repos/'+repo+'/contents/'+path,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(Object.assign({message:'session '+s.id+' · '+s.topic.slice(0,50),content:b64u(body),branch:'main'},sha?{sha:sha}:{}))});
+      if(put.ok) ok++; else bad++;
+    }catch(e){ bad++; }
+  }
+  $('#ghstat').textContent='اترفع '+AR(ok)+' محادثة'+(bad?' · فشل '+AR(bad):'')+' · موجودين في مجلد sessions في الريبو';
+}
+async function ghPull(){
+  const {tok,repo}=ghCreds();
+  if(!tok||!repo){ $('#ghstat').textContent='حط التوكن واسم الريبو الأول'; return; }
+  localStorage.setItem('studio_gh_tok',tok); localStorage.setItem('studio_gh_repo',repo);
+  const h={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json'};
+  $('#ghstat').textContent='بينزّل من السيرفر…';
+  try{
+    const r=await fetch('https://api.github.com/repos/'+repo+'/contents/sessions?ref=main',{headers:h});
+    if(!r.ok){ $('#ghstat').textContent='مفيش مجلد sessions في الريبو لسه (ارفع الأول)'; return; }
+    const files=(await r.json()).filter(f=>/\.json$/.test(f.name));
+    const local=await dbAll().catch(()=>[]);
+    const byIdL={}; local.forEach(s=>byIdL[s.id]=s);
+    let got=0;
+    for(const f of files){
+      const g=await fetch('https://api.github.com/repos/'+repo+'/contents/'+f.path,{headers:h});
+      if(!g.ok) continue;
+      const j=await g.json();
+      const txt=new TextDecoder().decode(Uint8Array.from(atob((j.content||'').replace(/\s/g,'')),c=>c.charCodeAt(0)));
+      let s; try{ s=JSON.parse(txt); }catch(e){ continue; }
+      if(!s||!s.id) continue;
+      const old=byIdL[s.id];
+      if(!old||(s.updated||0)>(old.updated||0)){ await dbPut(s).catch(()=>{}); got++; }
+    }
+    $('#ghstat').textContent='نزّلت '+AR(got)+' محادثة · الإجمالي عندك '+AR((await dbAll()).length);
+    renderSessions();
+  }catch(e){ $('#ghstat').textContent='فشل: '+String(e&&e.message||e).slice(0,120); }
+}
+
 /* ---------- misc ---------- */
 function toast(msg){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),2800); }
 function download(name,text,mime){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime||'text/plain;charset=utf-8'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000); }
@@ -717,12 +898,15 @@ $('#go').onclick=async()=>{
   const topic=$('#topic').value.trim();
   if(!topic){ toast('اكتب الطلب الأول'); $('#topic').focus(); return; }
   busy=true; $('#go').disabled=true; const label=$('#go').textContent; $('#go').textContent='شغال…';
+  if(!cur || cur.final || (cur.topic && cur.topic!==topic)) startSession(topic,mode);
+  else { cur.topic=topic; cur.mode=mode; touch(); }
+  timerStart();
   try{
     if(mode==='text') await runText();
     else if(mode==='code') await runCode();
     else await runImage();
   }catch(e){ toast(String(e&&e.message||e).slice(0,120)); }
-  finally{ busy=false; $('#go').disabled=false; $('#go').textContent=label; }
+  finally{ busy=false; $('#go').disabled=false; $('#go').textContent=label; timerStop(); renderSessions(); }
 };
 $('#cp').onclick=async()=>{
   const t=lastText||$('#out').textContent;
@@ -737,7 +921,20 @@ $('#dlimg').onclick=()=>{ if(!lastImage) return; const a=document.createElement(
 const again=document.createElement('button'); again.className='btn ghost'; again.textContent='جرب تاني';
 again.onclick=()=>{ $('#final').style.display='none'; $('#chat').style.display='none'; $('#codestage').style.display='none'; $('#imgout').style.display='none'; $('#topic').scrollIntoView({block:'center'}); };
 $('#final').querySelector('.btns').appendChild(again);
+$('#newsess').onclick=()=>{
+  cur=null; clearChat(); $('#topic').value=''; $('#chat').style.display='none';
+  $('#final').style.display='none'; $('#codestage').style.display='none'; $('#imgout').style.display='none';
+  $('#testlog').innerHTML=''; $('#wtime').textContent='00:00'; $('#frameslot').innerHTML='';
+  renderSessions(); $('#topic').focus(); toast('محادثة جديدة · اكتب الطلب');
+};
+$('#ghpush').onclick=()=>{ ghPush(); };
+$('#ghpull').onclick=()=>{ ghPull(); };
+$('#ghtok').value=localStorage.getItem('studio_gh_tok')||'';
+$('#ghrepo').value=localStorage.getItem('studio_gh_repo')||'maytark9-web/file-transfer';
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
 if(location.search.indexOf('code')>=0){ setMode('code'); }
-window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox};
+sessBoot();
+window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox,
+ sessions:()=>dbAll(),session:()=>cur,newSession:t=>startSession(t,mode),loadSession:id=>loadSession(id),
+ timer:()=>$('#wtime').textContent,ghPush:()=>ghPush(),ghPull:()=>ghPull()};
 })();
