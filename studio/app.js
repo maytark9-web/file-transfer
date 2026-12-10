@@ -323,7 +323,7 @@ async function sendChat() {
     if (news) {
       reply.intent = 'أخبار';
       reply.sources = [];
-      await streamNews(text, (t) => paintStream(t), (srcs) => {
+      await streamNews(text, (t) => { reply.text = t; paintStream(t); }, (srcs) => {
         reply.sources = srcs.filter((s) => s && safeHref(s.url));
       }, abortCtl.signal);
       if (!reply.text) paintStream('');
