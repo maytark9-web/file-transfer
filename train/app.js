@@ -76,7 +76,7 @@ function buildProvs(){
     keyIn.oninput=setKey;
     keyIn.onblur=setKey;
     d.querySelector('.mchosen').id='mchosen-'+p.id;
-    if(pkey(p.id)) autoModel(p);
+    autoModel(p);
     btn.onclick=()=>testProviderKey(p,stat,btn);
   });
   paintWillUse();
@@ -115,10 +115,10 @@ const MODEL_MIGRATE={"gemini-2.5-flash": "gemini-3.5-flash-lite", "gemini-2.0-fl
 const migrateModel=v=>(!v?v:(MODEL_MIGRATE[v]||v));
 function suggestedModel(msg){
   const m=String(msg||'');
-  let x=m.match(/models\/([A-Za-z0-9._\-]+)/);
-  if(x) return x[1];
-  x=m.match(/(?:update your code to use|use|switch to|try)\s+[`"']?([A-Za-z0-9][A-Za-z0-9._\-\/]{2,60})/i);
-  return x?String(x[1]).replace(/[`"'.,)]+$/,''):'';
+  let x=m.match(/(?:update your code to use|switch to|use|try)\s+[`"']?(?:models\/)?([A-Za-z0-9][A-Za-z0-9._\-]{2,60})/i);
+  if(x) return String(x[1]).replace(/[`"'.,)]+$/,'');
+  x=m.match(/models\/([A-Za-z0-9._\-]+)/);
+  return x?x[1]:'';
 }
 function isRetiredMsg(msg){ return /no longer available|not available to new users|retired|decommission|deprecat|not found|does not exist|unsupported model|invalid model|unknown model/i.test(String(msg||'')); }
 let usedModel='',modelNote='';
