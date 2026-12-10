@@ -389,6 +389,27 @@ async function lookupSources(q){
 }
 let srcKeys=LS.get('src_keys',{});
 let consulted=[];
+let srcLog=[];
+function logSrc(name,status,count){
+  const e=srcLog.find(x=>x.name===name);
+  if(e){ if(status==='ok'||e.status!=='ok'){ e.status=status; e.count=Math.max(e.count||0,count||0); } }
+  else srcLog.push({name:name,status:status,count:count||0});
+  renderSrcLog();
+}
+function renderSrcLog(){
+  const el=$('#srclog'); if(!el) return;
+  el.innerHTML='';
+  if(!srcLog.length){ el.style.display='none'; return; }
+  el.style.display='block';
+  const t=document.createElement('div'); t.className='consT'; t.textContent='المصادر اللي اتفتحت في الرن ده:';
+  el.appendChild(t);
+  srcLog.forEach(c=>{
+    const ch=document.createElement('span');
+    ch.className='chip '+(c.status==='ok'?'ok':(c.status==='nokey'?'nokey':(c.status==='fail'?'fail':'empty')));
+    ch.textContent=c.name+(c.status==='ok'?(' · '+c.count):(c.status==='nokey'?' · مفيش مفتاح':(c.status==='fail'?' · فشل':' · مفيش نتايج')));
+    el.appendChild(ch);
+  });
+}
 const SRC_DEFS=[
  {id:'tavily',name:'Tavily',ph:'tvly-…',note:'بحث ويب'},
  {id:'serper',name:'Serper',ph:'serper key',note:'بحث جوجل'},
@@ -401,8 +422,8 @@ const SRC_DEFS=[
 ];
 function srcStatus(name,st,count){
   const ex=consulted.find(x=>x.name===name);
-  if(ex){ ex.status=st; ex.count=count||ex.count||0; return; }
-  consulted.push({name:name,status:st,count:count||0});
+  if(ex){ ex.status=st; ex.count=count||ex.count||0; } else { consulted.push({name:name,status:st,count:count||0}); }
+  logSrc(name,st,count);
 }
 async function trySrc(name,fn){
   try{
@@ -414,6 +435,10 @@ async function trySrc(name,fn){
 }
 function mk(src,title,url){ const t=String(title||'').replace(/\s+/g,' ').trim(); return t?{s:src,t:t.slice(0,170),u:url||''}:null; }
 
+function arq(t){
+  const stop=/(اعمل|اعمللي|اكتب|لي|عايز|محتاج|تطبيق|برنامج|لعبة|صفحة|موقع|من فضلك|لو سمحت|بتاع|بتاعة|النهارده|دلوقتي)/g;
+  return String(t||'').replace(stop,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,6).join(' ');
+}
 async function wikiSearch(q,lang){
   const host=lang+'.wikipedia.org';
   const r=await fetch('https://'+host+'/w/api.php?action=query&list=search&srlimit=2&format=json&origin=*&srsearch='+encodeURIComponent(q));
@@ -501,7 +526,7 @@ async function webSearch(q,latinQ){
   const query=(latinQ!==undefined?String(latinQ||''):cleanQuery(q))||raw;
   consulted=[];
   const [ar,en,gh,se,tv,sp,wf,hf,wt]=await Promise.all([
-    trySrc('ويكيبيديا',()=>wikiSearch(raw||query,'ar')),
+    trySrc('ويكيبيديا',()=>wikiSearch(arq(raw)||raw||query,'ar')),
     trySrc('Wikipedia',()=>wikiSearch(query,'en')),
     trySrc('GitHub',()=>ghSearch(query)),
     trySrc('Stack Overflow',()=>seSearch(query)),
@@ -719,7 +744,7 @@ async function runCode(){
   $('#codestage').style.display='block'; $('#testlog').innerHTML=''; $('#codebox').textContent='…'; $('#frameslot').innerHTML='';
   $('#codetitle').textContent='بيبني…'; $('#codetag').textContent='';
   $('#scopecard').style.display='none'; $('#scope').textContent=''; $('#contract').innerHTML=''; $('#gaps').style.display='none'; $('#gaps').textContent='';
-  lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={};
+  lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={}; srcLog=[]; renderSrcLog();
   monOpen(); monClear(); monStep('الموديلات بتكتب الكود…');
   try{
     monStep('بيدور بره على الطلب ده معناه إيه…');
