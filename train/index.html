@@ -46,6 +46,7 @@ select.in{appearance:none}
 .bub.err{background:#fff1f0;color:#a4282a}
 .bub.err .who{color:#a4282a}
 .final{display:none}
+.answer{font-size:15.5px;line-height:1.85;white-space:pre-wrap;word-break:break-word;margin-top:10px;user-select:text}
 .final ol{margin:10px 0 0;padding-inline-start:22px}
 .final li{margin-bottom:9px;line-height:1.65;font-size:15px}
 .btns{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
@@ -57,12 +58,12 @@ select.in{appearance:none}
 <div id="app">
   <div class="hdr">
     <a class="back" href="../">›</a>
-    <div><div class="title">تدريب ذكاء اصطناعي</div><div class="sub">الموديلات تتناقش وتطلع قائمة تعليمات</div></div>
+    <div><div class="title">تدريب ذكاء اصطناعي</div><div class="sub">الموديلات بتتناقش وتطلع المخرج النهائي جاهز للنسخ</div></div>
   </div>
   <div class="pane">
     <div class="card">
-      <div class="lbl" style="margin-top:0">الموضوع اللي هيتكلموا فيه</div>
-      <input id="topic" class="in" placeholder="مثال: إزاي أكتب برومبت كويس">
+      <div class="lbl" style="margin-top:0">الطلب بتاعك</div>
+      <input id="topic" class="in" placeholder="مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح">
       <div class="lbl">عدد جولات النقاش</div>
       <select id="rounds" class="in">
         <option value="1">جولة واحدة</option>
@@ -79,9 +80,9 @@ select.in{appearance:none}
     </div>
     <div class="chat" id="chat"><div class="msgs" id="msgs"></div></div>
     <div class="card final" id="final">
-      <b>التعليمات اللي اتفقوا عليها</b>
+      <b>المخرج النهائي</b>
       <div class="tag" id="finaltag"></div>
-      <ol id="list"></ol>
+      <div class="answer" id="out"></div>
       <div class="btns">
         <button class="btn ghost" id="cp">نسخ</button>
         <button class="btn ghost" id="dlmd">تحميل .md</button>
@@ -91,6 +92,6 @@ select.in{appearance:none}
     <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص.</div>
   </div>
 </div>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
