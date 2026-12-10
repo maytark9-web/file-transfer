@@ -149,3 +149,4 @@ textarea.preset-edit{font-size:12px;line-height:1.7;min-height:220px;font-family
 .local-note{font-size:11px;line-height:1.7;margin:4px 0 0}
 .chip.via{background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.35)}
 .reply-img{max-width:100%;border-radius:12px;margin-top:8px;display:block}
+.dl-reply{margin-top:8px}

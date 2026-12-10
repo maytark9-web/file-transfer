@@ -213,6 +213,9 @@ function messageNode(m) {
     im.alt = 'صورة من الرد';
     im.className = 'reply-img';
     card.appendChild(im);
+    const dl = el('button', 'btn small dl-reply', 'تنزيل الصورة');
+    dl.addEventListener('click', () => downloadUrl(m.image, 'kino-reply'));
+    card.appendChild(dl);
   }
   if (m.intent || m.model || m.via) {
     const meta = el('div', 'msg-meta');
@@ -1158,15 +1161,25 @@ async function pickLocalImage(ev) {
   }
 }
 
-function downloadImage() {
-  if (!currentImage) return;
+/* saves the exact bytes we were handed: the data URL straight into the link, no canvas,
+   no re-encode, and an extension that matches the real mime type */
+function downloadUrl(url, prefix) {
+  if (!url) return;
+  const m = /^data:image\/([a-z0-9.+-]+)/i.exec(url);
+  let ext = m ? m[1].toLowerCase() : 'png';
+  if (ext === 'jpeg') ext = 'jpg';
   const a = document.createElement('a');
-  a.href = currentImage;
-  a.download = 'kino-studio-' + Date.now() + '.png';
+  a.href = url;
+  a.download = (prefix || 'kino') + '-' + Date.now() + '.' + ext;
   a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+function downloadImage() {
+  if (!currentImage) return;
+  downloadUrl(currentImage, 'kino-studio');
 }
 
 /* ---------- presets: two ready-made rule sets, each switched on with one tap ---------- */
