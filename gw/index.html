@@ -880,6 +880,7 @@
     /* ---------- where the calls go: his own key, or the server ---------- */
     const PROXY_BASE = 'https://maytark-ai.maytark.workers.dev/api/gemini';
     const PROXY_HEALTH = 'https://maytark-ai.maytark.workers.dev/api/chat';
+    const IMAGE_ROUTE = 'https://maytark-ai.maytark.workers.dev/api/image';
     const DIRECT_BASE = 'https://generativelanguage.googleapis.com';
     function apiBase() { return state.apiKey ? DIRECT_BASE : PROXY_BASE; }
     function keyTag() { return state.apiKey ? state.apiKey.slice(-6) : 'srv'; }
@@ -905,7 +906,6 @@
 
     /* ---------- intent: Kino reads the message and decides, he never picks a mode ---------- */
     const INTENT_LABELS = { code: 'كود', image: 'صورة', explain: 'شرح', chat: 'محادثة', news: 'أخبار' };
-    const IMAGE_MODEL = 'gemini-3.1-flash-image';
 
     function normalizeAr(t) {
       return String(t || '')
@@ -992,38 +992,45 @@
       return { prompt: text, translated: false };
     }
 
+    function pickImageUrl(j) {
+      if (!j) return '';
+      const cand = [j.image, j.dataUrl, j.data_url, j.url, j.b64, j.base64,
+        j.result && (j.result.image || j.result.dataUrl || j.result.url || j.result.b64)];
+      for (const c of cand) {
+        if (typeof c !== 'string' || !c) continue;
+        if (c.indexOf('data:') === 0) return c;
+        if (/^https?:\/\//i.test(c)) return c;
+        if (c.length > 200 && /^[A-Za-z0-9+/=\s]+$/.test(c.slice(0, 200))) return 'data:image/png;base64,' + c.replace(/\s+/g, '');
+      }
+      return '';
+    }
+
     async function generateImage(text) {
       const tr = await translateForImage(text);
-      const url = `${apiBase()}/v1beta/models/${IMAGE_MODEL}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
       let res;
       try {
-        res = await fetch(url, {
+        res = await fetch(IMAGE_ROUTE, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: tr.prompt }] }],
-            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
-          })
+          body: JSON.stringify({ prompt: tr.prompt })
         });
       } catch (e) {
-        throw new Error('مش قادر أوصل لموديل الصور ' + IMAGE_MODEL + ' — ' + (e.message || 'خطأ شبكة'));
+        throw new Error('مش قادر أوصل لسيرفر الصور — ' + (e.message || 'خطأ شبكة'));
       }
-      if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        let msg = body;
-        try { const j = JSON.parse(body); msg = (j.error && j.error.message) || body; } catch (e) {}
-        throw new Error('موديل الصور ' + IMAGE_MODEL + ' رفض الطلب: ' + String(msg || ('HTTP ' + res.status)).slice(0, 240));
+      const raw = await res.text().catch(() => '');
+      let j = null;
+      try { j = JSON.parse(raw); } catch (e) {}
+      if (!res.ok || (j && j.error)) {
+        const msg = (j && (j.error || j.message)) || raw || ('HTTP ' + res.status);
+        throw new Error(String(msg).trim().slice(0, 240));
       }
-      const j = await res.json();
-      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
-      const imgPart = parts.filter(p => p && (p.inlineData || p.inline_data))[0];
-      const inline = imgPart ? (imgPart.inlineData || imgPart.inline_data) : null;
-      const caption = parts.map(p => (p && p.text) || '').join(' ').trim();
-      if (!inline || !inline.data) {
-        throw new Error('موديل الصور ' + IMAGE_MODEL + ' رجّع نص من غير صورة' + (caption ? ': ' + caption.slice(0, 160) : '.'));
+      const dataUrl = pickImageUrl(j);
+      if (!dataUrl) {
+        throw new Error('سيرفر الصور رجّع رد من غير صورة' + (raw ? ': ' + String(raw).slice(0, 160) : '.'));
       }
-      const mime = inline.mimeType || inline.mime_type || 'image/png';
-      return { dataUrl: 'data:' + mime + ';base64,' + inline.data, prompt: tr.prompt, translated: tr.translated, caption };
+      const provider = String((j && (j.provider || j.model)) || 'السيرفر');
+      const caption = String((j && j.text) || '');
+      return { dataUrl, prompt: tr.prompt, translated: tr.translated, caption, provider };
     }
 
     function systemInstructionFor(intent) {
@@ -1266,6 +1273,12 @@ function withCSP(html){
             dl.download = 'kino-' + Date.now() + '.png';
             dl.textContent = 'تنزيل الصورة';
             col.appendChild(dl);
+            if (m.image.provider) {
+              const prov = document.createElement('div');
+              prov.className = 'img-meta';
+              prov.textContent = 'الموديل: ' + m.image.provider;
+              col.appendChild(prov);
+            }
             if (m.image.prompt) {
               const meta = document.createElement('div');
               meta.className = 'img-meta';
@@ -1738,7 +1751,7 @@ function withCSP(html){
 
         if (intent === 'image') {
           const r = await generateImage(text);
-          assistantMsg.image = { dataUrl: r.dataUrl, prompt: r.prompt, translated: r.translated };
+          assistantMsg.image = { dataUrl: r.dataUrl, prompt: r.prompt, translated: r.translated, provider: r.provider };
           if (r.caption) assistantMsg.text = r.caption;
         } else if (intent === 'chat' && looksLikeNews(text)) {
           assistantMsg.intent = 'news';
