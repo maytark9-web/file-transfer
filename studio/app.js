@@ -5,7 +5,7 @@ const WORKER = 'https://maytark-ai.maytark.workers.dev';
 const API_GEMINI = WORKER + '/api/gemini/v1beta/models/';
 const API_CHAT = WORKER + '/api/chat';
 const API_IMAGE = WORKER + '/api/image';
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 const KEY = 'kino_studio_v2';
 
 const $ = (s) => document.querySelector(s);
@@ -117,7 +117,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 
 /* ---------- instructions: the saved rules ride on every call ---------- */
 function instructions(extra) {
-  const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر.';
+  const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر. لو حد سألك مين انت، قول Kino وبس.';
   const rules = store.rules.filter((r) => r && r.trim());
   const block = rules.length
     ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
@@ -125,8 +125,8 @@ function instructions(extra) {
   return base + block + (extra ? '\n\n' + extra : '');
 }
 
-function pickModel() {
-  return store.model && MODELS.indexOf(store.model) >= 0 ? store.model : MODELS[0];
+function modelOrder() {
+  return MODELS.slice();
 }
 
 function errText(e) {
@@ -244,10 +244,10 @@ function historyContents() {
 async function streamAnswer(onText, signal) {
   const contents = historyContents();
   let lastErr = null;
-  for (const model of [pickModel()].concat(MODELS).filter((m, i, a) => a.indexOf(m) === i)) {
+  for (const model of modelOrder()) {
     try {
       const tmo = new AbortController();
-      const kill = setTimeout(() => tmo.abort(), 75000);
+      const kill = setTimeout(() => tmo.abort(), 30000);
       const signal2 = signal ? anySignal([signal, tmo.signal]) : tmo.signal;
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', {
         method: 'POST',
@@ -271,7 +271,7 @@ async function streamAnswer(onText, signal) {
     } catch (e) {
       if (e && e.name === 'AbortError') {
         if (signal && signal.aborted) throw e;
-        lastErr = new Error('الموديل اتأخر أكتر من ' + Math.round(75000 / 1000) + ' ثانية ومردّش');
+        lastErr = new Error('موديل ' + model + ' اتأخر أكتر من ٣٠ ثانية ومردّش');
         continue;
       }
       lastErr = e;
@@ -419,7 +419,7 @@ const SAMPLE_GAME = [
 /* one non-streaming model call, used by the code loop */
 async function callModel(prompt, extra) {
   let lastErr = null;
-  for (const model of [pickModel()].concat(MODELS).filter((m, i, a) => a.indexOf(m) === i)) {
+  for (const model of modelOrder()) {
     try {
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':generateContent', {
         method: 'POST',
@@ -428,7 +428,8 @@ async function callModel(prompt, extra) {
           systemInstruction: { parts: [{ text: instructions(extra) }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.4 }
-        })
+        }),
+        signal: AbortSignal.timeout(40000)
       });
       if (!res.ok) {
         const raw = await res.text().catch(() => '');
