@@ -328,7 +328,7 @@ async function streamNews(question, onText, onSources, signal) {
 
 /* ---------- a photo with the message ---------- */
 let chatPhoto = '';
-const CAM_MAX = 1024;
+const CAM_MAX = 1280;
 const CAM_QUALITY = 0.8;
 
 function renderAttach() {
