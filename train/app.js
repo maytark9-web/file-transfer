@@ -961,19 +961,9 @@ async function runCode(){
   }
 }
 
-async function pollinationsImage(prompt){
+function pollinationsUrl(prompt){
   const seed=Math.floor(Math.random()*1000000);
-  const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(String(prompt).slice(0,900))+'?width=1024&height=640&nologo=true&seed='+seed;
-  try{
-    const r=await fetch(url,{mode:'cors'});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    const b=await r.blob();
-    if(!b.size) throw new Error('صورة فاضية');
-    const data=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(b); });
-    return {url:data,model:'Pollinations (مجاني)'};
-  }catch(e){
-    return {url:url,model:'Pollinations (مجاني)'};
-  }
+  return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(String(prompt).slice(0,900))+'?width=1024&height=640&nologo=true&seed='+seed;
 }
 async function runImage(){
   const topic=$('#topic').value.trim();
@@ -991,17 +981,21 @@ async function runImage(){
       try{ const r=await genImage(topic); url=r.url; model='Gemini · '+r.model; }
       catch(e){
         note='Gemini مردش ('+String(e&&e.message||e).slice(0,70)+') · جربت Pollinations المجاني';
-        const p=await pollinationsImage(topic); url=p.url; model=p.model;
+        url=pollinationsUrl(topic); model='Pollinations (مجاني)';
       }
     } else {
-      const p=await pollinationsImage(topic); url=p.url; model=p.model;
+      url=pollinationsUrl(topic); model='Pollinations (مجاني)';
     }
     lastImage=url;
     if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
-    const img=document.createElement('img'); img.src=url; img.alt=topic;
-    img.onerror=function(){ $('#imgtag').textContent='مقدرتش أجيب الصورة · جرّب تاني بعد شوية'; };
+    const img=document.createElement('img'); img.alt=topic;
+    let loaded=false;
+    img.onload=function(){ loaded=true; $('#imgtag').textContent='اتعملت بـ '+model+(note?' · '+note:'')+' · '+topic; monDone('img','الصورة جاهزة ('+model+')',false); };
+    img.onerror=function(){ if(!loaded){ $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+' · جرّب تاني، أو حط مفتاح Gemini لصورة أحسن'; monDone('img','فشل',true); } };
+    img.src=url;
     $('#imgslot').appendChild(img);
-    $('#imgtag').textContent='اتعملت بـ '+model+(note?' · '+note:'')+' · '+topic;
+    setTimeout(function(){ if(!loaded && img.complete===false){ $('#imgtag').textContent='الصورة بتتعمل لسه ('+model+')… استنى شوية أو جرّب تاني'; } }, 15000);
+    $('#imgtag').textContent='بتتعمل بـ '+model+(note?' · '+note:'')+'…';
     monDone('img','الصورة جاهزة ('+model+')',false); monStep('خلص · الصورة جاهزة');
     logLine('✓','ok','الصورة اتعملت بـ '+model);
     $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
