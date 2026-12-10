@@ -638,7 +638,9 @@ async function generateImage() {
     $('#imgEmpty').hidden = true;
     const provider = (j && (j.provider || j.model || j.engine)) ||
       (j && j.result && (j.result.provider || j.result.model)) || 'السيرفر';
-    $('#imgMeta').textContent = 'الموديل: ' + provider + (j && j.model && j.provider ? ' · ' + j.model : '');
+    let metaTxt = 'الموديل: ' + provider;
+    if (j && j.translated && j.promptUsed) metaTxt += '\nالوصف اللي اتبعت للإنجليزي: ' + j.promptUsed;
+    $('#imgMeta').textContent = metaTxt;
     $('#dlImgBtn').disabled = false;
   } catch (e) {
     setImgState('error', 'مش قادر أوصل للسيرفر: ' + errText(e));
