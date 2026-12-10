@@ -5,6 +5,7 @@ const WORKER = 'https://maytark-ai.maytark.workers.dev';
 const API_GEMINI = WORKER + '/api/gemini/v1beta/models/';
 const API_CHAT = WORKER + '/api/chat';
 const API_IMAGE = WORKER + '/api/image';
+const API_EDIT = WORKER + '/api/edit';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 const KEY = 'kino_studio_v2';
 
@@ -565,23 +566,48 @@ async function buildProgram() {
   }
 }
 
-/* ---------- image studio ---------- */
-let lastImageUrl = '';
+/* ---------- image studio: generate, then edit the picture you have ---------- */
+const MAX_SIDE = 511;           /* the edit route takes nothing 512 or bigger */
+let currentImage = '';
+let currentMeta = '';
+let imgHistory = [];
 
-function setImgState(kind, text) {
-  const empty = $('#imgEmpty');
+function imgShow(url, meta) {
   const img = $('#imgOut');
-  const meta = $('#imgMeta');
-  if (kind === 'pending' || kind === 'error') {
-    img.hidden = true;
-    img.removeAttribute('src');
-    empty.hidden = false;
-    empty.textContent = text;
-    empty.style.color = kind === 'error' ? 'var(--bad)' : 'var(--muted)';
-    $('#dlImgBtn').disabled = true;
-    lastImageUrl = '';
-  }
-  if (meta) meta.textContent = kind === 'ok' ? meta.textContent : '';
+  img.src = url;
+  img.hidden = false;
+  $('#imgEmpty').hidden = true;
+  $('#imgMeta').textContent = meta || '';
+  $('#dlImgBtn').disabled = false;
+  $('#undoImgBtn').disabled = imgHistory.length === 0;
+  currentImage = url;
+  currentMeta = meta || '';
+}
+
+function imgPush() {
+  if (currentImage) imgHistory.push({ url: currentImage, meta: currentMeta });
+  if (imgHistory.length > 12) imgHistory.shift();
+}
+
+function imgUndo() {
+  const prev = imgHistory.pop();
+  if (!prev) { toast('مفيش صورة قبلها'); return; }
+  imgShow(prev.url, prev.meta);
+  $('#editStatus').textContent = 'رجعت للصورة اللي قبلها.';
+  $('#editStatus').style.color = 'var(--muted)';
+}
+
+function imgState(text, bad) {
+  const img = $('#imgOut');
+  img.hidden = true;
+  img.removeAttribute('src');
+  const empty = $('#imgEmpty');
+  empty.hidden = false;
+  empty.textContent = text;
+  empty.style.color = bad ? 'var(--bad)' : 'var(--muted)';
+  $('#dlImgBtn').disabled = true;
+  currentImage = '';
+  $('#undoImgBtn').disabled = imgHistory.length === 0;
 }
 
 function pickImageUrl(j) {
@@ -597,6 +623,34 @@ function pickImageUrl(j) {
   return '';
 }
 
+function loadImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('الصورة مش مقروءة'));
+    im.src = dataUrl;
+  });
+}
+
+/* every source goes through this before it is sent, even one the page just generated */
+async function shrink(dataUrl, maxSide) {
+  const im = await loadImage(dataUrl);
+  const w = im.naturalWidth || im.width;
+  const h = im.naturalHeight || im.height;
+  if (!w || !h) throw new Error('الصورة مش مقروءة');
+  const scale = Math.min(1, (maxSide || MAX_SIDE) / Math.max(w, h));
+  const tw = Math.max(1, Math.round(w * scale));
+  const th = Math.max(1, Math.round(h * scale));
+  const c = document.createElement('canvas');
+  c.width = tw;
+  c.height = th;
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#ffffff';
+  cx.fillRect(0, 0, tw, th);
+  cx.drawImage(im, 0, 0, tw, th);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
 async function generateImage() {
   const prompt = $('#imgPrompt').value.trim();
   if (!prompt) { toast('اكتب وصف الصورة'); return; }
@@ -605,7 +659,8 @@ async function generateImage() {
   btn.disabled = true;
   const old = btn.textContent;
   btn.textContent = 'بيتولد...';
-  setImgState('pending', 'بنولّد الصورة على السيرفر...');
+  imgState('بنولّد الصورة على السيرفر...', false);
+  $('#editStatus').textContent = '';
 
   try {
     const res = await fetch(API_IMAGE, {
@@ -618,42 +673,116 @@ async function generateImage() {
     try { j = JSON.parse(raw); } catch (e) {}
 
     if (res.status === 404 || (j && Array.isArray(j.routes) && !pickImageUrl(j))) {
-      setImgState('pending', 'مسار الصور لسه قيد التركيب على السيرفر. مش هتطلعلك صورة وهمية — أول ما المسار يرد، الصورة الحقيقية هتظهر هنا.');
+      imgState('مسار الصور لسه قيد التركيب على السيرفر. مش هتطلعلك صورة وهمية — أول ما المسار يرد، الصورة الحقيقية هتظهر هنا.', false);
       return;
     }
     if (!res.ok) {
-      const m = (j && ((j.error && j.error.message) || j.message)) || raw;
-      setImgState('error', 'السيرفر رفض الطلب: ' + String(m || ('HTTP ' + res.status)).slice(0, 240));
+      const m = (j && ((j.error && j.error.message) || j.error || j.message)) || raw;
+      imgState('السيرفر رفض الطلب: ' + String(m || ('HTTP ' + res.status)).slice(0, 240), true);
       return;
     }
     const url = pickImageUrl(j);
     if (!url) {
-      setImgState('error', 'السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 200));
+      imgState('السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 200), true);
       return;
     }
-    lastImageUrl = url;
-    const img = $('#imgOut');
-    img.src = url;
-    img.hidden = false;
-    $('#imgEmpty').hidden = true;
-    const provider = (j && (j.provider || j.model || j.engine)) ||
-      (j && j.result && (j.result.provider || j.result.model)) || 'السيرفر';
-    let metaTxt = 'الموديل: ' + provider;
-    if (j && j.translated && j.promptUsed) metaTxt += '\nالوصف اللي اتبعت للإنجليزي: ' + j.promptUsed;
-    $('#imgMeta').textContent = metaTxt;
-    $('#dlImgBtn').disabled = false;
+    imgPush();
+    let meta = 'الموديل: ' + ((j && (j.provider || j.model)) || 'السيرفر');
+    if (j && j.translated && j.promptUsed) meta += '\nالوصف اللي اتبعت للإنجليزي: ' + j.promptUsed;
+    imgShow(url, meta);
+    $('#editStatus').textContent = 'لو عايز تعدّلها: اكتب التعديل تحت واضغط عدّل الصورة.';
+    $('#editStatus').style.color = 'var(--muted)';
   } catch (e) {
-    setImgState('error', 'مش قادر أوصل للسيرفر: ' + errText(e));
+    imgState('مش قادر أوصل للسيرفر: ' + errText(e), true);
   } finally {
     btn.disabled = false;
     btn.textContent = old;
   }
 }
 
+async function editImage() {
+  if (!currentImage) { toast('مفيش صورة تعدّلها'); return; }
+  const prompt = $('#editPrompt').value.trim();
+  if (!prompt) { toast('اكتب التعديل المطلوب'); return; }
+  const btn = $('#editBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = 'بيتعدّل...';
+  const st = $('#editStatus');
+  st.style.color = 'var(--muted)';
+  st.textContent = 'بنصغّر الصورة لأصغر من 512 وبنبعتها للسيرفر...';
+
+  try {
+    const src = await shrink(currentImage, MAX_SIDE);
+    const res = await fetch(API_EDIT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, image: src })
+    });
+    const raw = await res.text().catch(() => '');
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+    const code = j && j.code;
+
+    if (res.status === 413 || code === 'INPUT_TOO_LARGE') {
+      st.style.color = 'var(--bad)';
+      st.textContent = 'الصورة لسه أكبر من المسموح على السيرفر (لازم أصغر من 512×512). جرّب صورة أصغر أو صوّرها من بعيد شوية.';
+      return;
+    }
+    if (!res.ok) {
+      st.style.color = 'var(--bad)';
+      st.textContent = 'السيرفر رفض التعديل: ' + String((j && (j.error || j.message)) || raw || ('HTTP ' + res.status)).slice(0, 240);
+      return;
+    }
+    const url = pickImageUrl(j);
+    if (!url) {
+      st.style.color = 'var(--bad)';
+      st.textContent = 'السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 180);
+      return;
+    }
+    imgPush();
+    let meta = 'الموديل: ' + ((j && (j.model || j.provider)) || 'السيرفر');
+    if (j && j.width && j.height) meta += ' · ' + j.width + '×' + j.height;
+    imgShow(url, meta);
+    st.style.color = 'var(--ok)';
+    st.textContent = 'اتعدّلت. اضغط تراجع لو عايز ترجع للصورة اللي قبلها.';
+  } catch (e) {
+    st.style.color = 'var(--bad)';
+    st.textContent = 'مش قادر أوصل للسيرفر: ' + errText(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+async function pickLocalImage(ev) {
+  const f = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  const st = $('#editStatus');
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ''));
+      r.onerror = () => reject(new Error('مش قادر أقرا الملف'));
+      r.readAsDataURL(f);
+    });
+    const shown = await shrink(dataUrl, 1024);
+    imgPush();
+    imgShow(shown, 'صورة من جهازك: ' + String(f.name || '').slice(0, 40));
+    st.style.color = 'var(--muted)';
+    st.textContent = 'الصورة جاهزة. اكتب التعديل واضغط عدّل الصورة.';
+  } catch (e) {
+    st.style.color = 'var(--bad)';
+    st.textContent = 'مش قادر أفتح الصورة: ' + errText(e);
+  }
+}
+
 function downloadImage() {
-  if (!lastImageUrl) return;
+  if (!currentImage) return;
   const a = document.createElement('a');
-  a.href = lastImageUrl;
+  a.href = currentImage;
   a.download = 'kino-studio-' + Date.now() + '.png';
   a.rel = 'noopener';
   document.body.appendChild(a);
@@ -772,6 +901,10 @@ $('#copyCanvasBtn').addEventListener('click', async () => {
 });
 $('#genImgBtn').addEventListener('click', generateImage);
 $('#dlImgBtn').addEventListener('click', downloadImage);
+$('#editBtn').addEventListener('click', editImage);
+$('#undoImgBtn').addEventListener('click', imgUndo);
+$('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
+$('#imgFile').addEventListener('change', pickLocalImage);
 $('#addRuleBtn').addEventListener('click', addRule);
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 

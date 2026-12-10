@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=9" defer></script>
+  <script src="app.js?v=10" defer></script>
 </head>
 <body>
   <header class="top">
@@ -56,7 +56,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=7" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=10" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -67,17 +67,29 @@
       <div class="container">
         <div class="box">
           <h3>استوديو الصور</h3>
-          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية.</p>
+          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية. وبعد ما تطلع، تقدر تعدّلها بكلام.</p>
           <input type="text" id="imgPrompt" placeholder="اكتب وصف الصورة... مثال: قطة رائد فضاء على القمر" />
           <div class="row">
             <button class="btn primary" id="genImgBtn">توليد الصورة</button>
+            <button class="btn" id="pickImgBtn">اختار صورة من جهازك</button>
             <button class="btn" id="dlImgBtn" disabled>تحميل الصورة</button>
           </div>
+          <input type="file" id="imgFile" accept="image/*" hidden />
         </div>
         <div class="img-frame" id="imgFrame">
           <div class="img-empty" id="imgEmpty">مفيش صورة لسه. اكتب وصف واضغط توليد.</div>
           <img id="imgOut" alt="" hidden />
           <div class="img-meta" id="imgMeta"></div>
+        </div>
+        <div class="box">
+          <h3>عدّل الصورة</h3>
+          <p class="hint">التعديل بيوصف <b>الصورة كلها</b> كوحدة واحدة. مفيش تحديد جزء معيّن ولا mask في النسخة دي، فأي حاجة مش في وصفك ممكن تتغير. الصورة بتتصغّر تلقائياً قبل ما تتبعت.</p>
+          <input type="text" id="editPrompt" placeholder="مثال: خلي الجو ليلي، أو حوّلها لألوان مائية" />
+          <div class="row">
+            <button class="btn primary" id="editBtn">عدّل الصورة</button>
+            <button class="btn" id="undoImgBtn" disabled>تراجع</button>
+          </div>
+          <div class="hint" id="editStatus"></div>
         </div>
       </div>
     </section>
