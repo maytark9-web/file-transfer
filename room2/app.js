@@ -30,10 +30,10 @@ const MODEL_MIGRATE={"gemini-2.5-flash": "gemini-3.5-flash-lite", "gemini-2.0-fl
 const migrateModel=v=>(!v?v:(MODEL_MIGRATE[v]||v));
 function suggestedModel(msg){
   const m=String(msg||'');
-  let x=m.match(/models\/([A-Za-z0-9._\-]+)/);
-  if(x) return x[1];
-  x=m.match(/(?:update your code to use|use|switch to|try)\s+[`"']?([A-Za-z0-9][A-Za-z0-9._\-\/]{2,60})/i);
-  return x?String(x[1]).replace(/[`"'.,)]+$/,''):'';
+  let x=m.match(/(?:update your code to use|switch to|use|try)\s+[`"']?(?:models\/)?([A-Za-z0-9][A-Za-z0-9._\-]{2,60})/i);
+  if(x) return String(x[1]).replace(/[`"'.,)]+$/,'');
+  x=m.match(/models\/([A-Za-z0-9._\-]+)/);
+  return x?x[1]:'';
 }
 function isRetiredMsg(msg){ return /no longer available|not available to new users|retired|decommission|deprecat|not found|does not exist|unsupported model|invalid model|unknown model/i.test(String(msg||'')); }
 let usedModel='',modelNote='';
@@ -675,7 +675,7 @@ function buildProvs(){
     inp.oninput=()=>{ const v=inp.value.trim(); if(isHF(p.id)){ LS.set('hf_key',v); } else { keys[p.id]=v; LS.set('r2_keys',keys); } paintWho(); if(v) autoModel(p); };
     const ch=document.createElement('div'); ch.className='hint'; ch.id='mchosen-'+p.id; ch.style.fontSize='11px'; ch.style.textAlign='right'; ch.style.opacity='.8';
     d.append(row,inp,ch); box.appendChild(d);
-    if(pkey(p.id)) autoModel(p);
+    autoModel(p);
   });
 }
 function paintWho(){
