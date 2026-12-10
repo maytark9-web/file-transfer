@@ -732,7 +732,7 @@
         <span>حالة النموذج</span>
         <span class="status-dot" id="apiStatus">غير مربوط</span>
       </div>
-      <button class="ghost-btn" id="openKeyModalBtn">🔑 إعداد مفتاح Gemini API</button>
+      <button class="ghost-btn" id="openKeyModalBtn">🔑 مفتاحك (اختياري)</button>
     </div>
   </aside>
 
@@ -744,7 +744,7 @@
       </div>
 
       <div class="top-end">
-        <div class="model-line" id="modelLine" title="الموديل اللي هيشتغل"><span class="dot"></span><span class="mname" id="modelName">بدون مفتاح</span></div>
+        <div class="model-line" id="modelLine" title="الموديل اللي هيشتغل"><span class="dot"></span><span class="mname" id="modelName">بختار موديل…</span></div>
         <button class="icon-btn" id="quickNewBtn" title="محادثة جديدة">＋</button>
       </div>
     </header>
@@ -772,8 +772,8 @@
   <!-- API Key Modal -->
   <div class="modal-bg" id="keyModal">
     <div class="modal-card">
-      <h3>إعداد مفتاح Gemini API</h3>
-      <label for="apiKeyInput">أدخل مفتاح API الخاص بك (يُحفظ محلياً على جهازك فقط)</label>
+      <h3>مفتاحك الخاص (اختياري)</h3>
+      <label for="apiKeyInput">الصفحة شغالة من غير مفتاح. لو عندك مفتاح Gemini وحابب تستخدمه انت، حطه هنا — بيتحفظ على جهازك بس.</label>
       <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
       <label for="customModelInput">اسم موديل مخصص (اختياري)</label>
       <input type="text" id="customModelInput" placeholder="مثال: gemini-3.5-flash-lite" />
@@ -846,15 +846,30 @@
       return state.chats.find(c => c.id === state.activeId) || state.chats[0];
     }
 
+    /* ---------- where the calls go: his own key, or the server ---------- */
+    const PROXY_BASE = 'https://maytark-ai.maytark.workers.dev/api/gemini';
+    const PROXY_HEALTH = 'https://maytark-ai.maytark.workers.dev/api/chat';
+    const DIRECT_BASE = 'https://generativelanguage.googleapis.com';
+    function apiBase() { return state.apiKey ? DIRECT_BASE : PROXY_BASE; }
+    function keyTag() { return state.apiKey ? state.apiKey.slice(-6) : 'srv'; }
+
     function refreshApiBadge() {
       const el = $('#apiStatus');
       if (state.apiKey) {
-        el.textContent = 'جاهز (API)';
+        el.textContent = 'جاهز · مفتاحك';
         el.style.color = '#81c995';
-      } else {
-        el.textContent = 'أضف مفتاح API';
-        el.style.color = '#f28b82';
+        return;
       }
+      el.textContent = 'جاهز · سيرفر';
+      el.style.color = '#81c995';
+      fetch(PROXY_HEALTH).then(r => r.json()).then(j => {
+        if (state.apiKey) return;
+        if (j && j.providers && j.providers.gemini) return;
+        el.textContent = 'السيرفر مش جاهز';
+        el.style.color = '#f28b82';
+      }).catch(() => {
+        if (!state.apiKey) { el.textContent = 'السيرفر مش راد'; el.style.color = '#f28b82'; }
+      });
     }
 
     /* ---------- intent: Kino reads the message and decides, he never picks a mode ---------- */
@@ -893,7 +908,7 @@
 
     async function quickText(prompt, maxTokens) {
       const model = migrateModel(state.model) || DEFAULT_MODEL;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const url = `${apiBase()}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
       const ask = (withThink) => {
         const b = {
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -947,9 +962,8 @@
     }
 
     async function generateImage(text) {
-      if (!state.apiKey) throw new Error('أضف مفتاح Gemini API من القائمة الجانبية عشان أقدر أولّد صورة.');
       const tr = await translateForImage(text);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const url = `${apiBase()}/v1beta/models/${IMAGE_MODEL}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
       let res;
       try {
         res = await fetch(url, {
@@ -1317,7 +1331,7 @@ function withCSP(html){
 
     function paintModel() {
       const m = state.model || '';
-      if (!m) { setModelLine('بدون مفتاح', 'bad', 'أضف مفتاح Gemini عشان أختار موديل شغال'); return; }
+      if (!m) { setModelLine('بختار موديل…', '', 'بختار موديل شغال'); return; }
       setModelLine(m, 'ok', 'الموديل اللي هيشتغل: ' + m);
     }
 
@@ -1329,7 +1343,7 @@ function withCSP(html){
     }
 
     async function fetchModelIds(key) {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key));
+      const r = await fetch(apiBase() + '/v1beta/models?pageSize=200&key=' + encodeURIComponent(key));
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
       return (j.models || [])
@@ -1340,7 +1354,7 @@ function withCSP(html){
 
     async function probeModel(key, id) {
       try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(id) + ':generateContent?key=' + encodeURIComponent(key), {
+        const r = await fetch(apiBase() + '/v1beta/models/' + encodeURIComponent(id) + ':generateContent?key=' + encodeURIComponent(key), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ok' }] }], generationConfig: { maxOutputTokens: 1 } })
@@ -1357,9 +1371,8 @@ function withCSP(html){
 
     async function resolveModel(force) {
       const key = state.apiKey;
-      if (!key) { setModelLine('بدون مفتاح', 'bad', 'أضف مفتاح Gemini'); return ''; }
-      const keyTag = key.slice(-6);
-      if (!force && state.model && state.modelFor === keyTag) {
+      const tag = keyTag();
+      if (!force && state.model && state.modelFor === tag) {
         paintModel();
         if (!modelChain.length) buildChainFromIds([]);
         return state.model;
@@ -1379,14 +1392,14 @@ function withCSP(html){
       if (!chosen) {
         chosen = ordered[0] || migrateModel(state.model) || DEFAULT_MODEL;
         state.model = chosen;
-        state.modelFor = keyTag;
+        state.modelFor = tag;
         persist();
         setModelLine(chosen, 'bad', 'مفيش موديل رد دلوقتي — هجرب تاني أول ما تبعت: ' + String(lastProbeError || '').slice(0, 120));
         return chosen;
       }
 
       state.model = chosen;
-      state.modelFor = keyTag;
+      state.modelFor = tag;
       persist();
       paintModel();
       return chosen;
@@ -1422,7 +1435,7 @@ function withCSP(html){
         if (withThink) b.generationConfig = { thinkingConfig: { thinkingBudget: 0 } };
         return b;
       };
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(state.apiKey)}`;
+      const endpoint = `${apiBase()}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(state.apiKey)}`;
       const wantThink = /^gemini-3/i.test(model) && !(state.noThink && state.noThink[model]);
 
       let res = await fetch(endpoint, {
@@ -1487,10 +1500,6 @@ function withCSP(html){
     }
 
     async function streamFromGemini(history, onToken, signal, intent) {
-      if (!state.apiKey) {
-        throw new Error('أضف مفتاح Gemini API أولاً من القائمة الجانبية.');
-      }
-
       const queue = [migrateModel(state.model) || DEFAULT_MODEL].concat(modelChain).filter(Boolean);
       const tried = new Set();
       let last = null;
@@ -1503,7 +1512,7 @@ function withCSP(html){
           const out = await streamOneModel(m, history, onToken, signal, intent);
           if (state.model !== m) {
             state.model = m;
-            state.modelFor = (state.apiKey || '').slice(-6);
+            state.modelFor = keyTag();
             persist();
           }
           paintModel();
@@ -1520,7 +1529,7 @@ function withCSP(html){
               try {
                 const out = await streamOneModel(s, history, onToken, signal, intent);
                 state.model = s;
-                state.modelFor = (state.apiKey || '').slice(-6);
+                state.modelFor = keyTag();
                 persist();
                 paintModel();
                 notify('الموديل اتغيّر لـ ' + s);
@@ -1711,8 +1720,7 @@ function withCSP(html){
     renderSidebar();
     renderStream();
     buildChainFromIds([]);
-    if (state.apiKey) resolveModel(false);
-    else setModelLine('بدون مفتاح', 'bad', 'أضف مفتاح Gemini');
+    resolveModel(false);
   </script>
 </body>
 </html>

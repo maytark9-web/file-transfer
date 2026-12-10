@@ -42,6 +42,10 @@ select.in{appearance:none}
 .kstat.bad{color:#a4282a}
 .kstat.work{color:#8a6a12}
 .prov .in{margin-top:6px;font-size:14px;padding:9px 10px}
+.pstat{font-size:12px;margin-top:6px;font-weight:600}
+.pstat.ok{color:#0b6b3a}
+.pstat.need{color:#8a5a00}
+.keytoggle{font-size:12px;padding:5px 10px;margin-top:6px}
 .chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}
 .chat{display:none}
 .msgs{padding:4px 2px}
@@ -170,7 +174,7 @@ details.card summary::-webkit-details-marker{display:none}
     </div>
     <div class="card">
       <b>مفاتيح الموديلات</b>
-      <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها. الصور محتاجة مفتاح Gemini.</div>
+      <div class="hint">الصفحة شغالة من غير أي مفتاح: Gemini بيتكلم من سيرفرنا. لو حابب تستخدم مفتاحك انت، افتحه من "استخدم مفتاحك" — بيتحفظ في المتصفح بس.</div>
       <div class="hint" id="willuse" style="font-weight:600;color:#075E54"></div>
       <div id="provs"></div>
         <input class="in" id="hfkey" type="password" autocomplete="off" placeholder="hf_... (مفتاح مجاني من huggingface.co/settings/tokens)">
