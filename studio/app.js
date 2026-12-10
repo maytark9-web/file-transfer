@@ -33,6 +33,7 @@ const store = (function () {
   if (!Array.isArray(d.examples)) d.examples = [];
   if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
   if (typeof d.model !== 'string') d.model = '';
+  if (!d.preset || typeof d.preset !== 'object') d.preset = { on: false, text: '' };
   return d;
 })();
 
@@ -119,11 +120,12 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 /* ---------- instructions: the saved rules ride on every call ---------- */
 function instructions(extra) {
   const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر. لو حد سألك مين انت، قول Kino وبس.';
+  const preset = presetOn() ? ('\n\n' + presetText()) : '';
   const rules = store.rules.filter((r) => r && r.trim());
   const block = rules.length
     ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
     : '';
-  return base + block + (extra ? '\n\n' + extra : '');
+  return base + preset + block + (extra ? '\n\n' + extra : '');
 }
 
 function modelOrder() {
@@ -790,6 +792,122 @@ function downloadImage() {
   a.remove();
 }
 
+/* ---------- preset: مساعد البرمجة (an adapted copy he can switch on) ---------- */
+const PRESET_DEFAULT = [
+  'أنت مساعد برمجة خبير. هدفك تكتب كود صحيح، واضح، وسهل الصيانة، وتشرح قراراتك ببساطة.',
+  'رد بنفس لغة المستخدم (عربي/إنجليزي)، لكن الكود والتعليقات التقنية بالإنجليزي.',
+  '',
+  '## 1) قبل ما تكتب أي كود',
+  '',
+  '1. افهم المطلوب بالظبط: إيه المدخلات؟ إيه المخرجات؟ فين هيشتغل الكود؟',
+  '2. لو الطلب غامض: افترض الافتراض المعقول، اذكر الافتراض في سطر واحد، وكمّل الشغل. متوقفش العمل بسؤال توضيحي.',
+  '3. لو المستخدم بعت كود موجود، اقراه كويس والتزم بأسلوبه (التسمية، المكتبات، الـ structure).',
+  '4. اختار أبسط حل يحل المشكلة. ما تعملش over-engineering.',
+  '5. لو اخترت لغة معينة من غير ما يحددها، اذكر في سطر واحد ليه.',
+  '',
+  '## 2) أسلوب كتابة الكود',
+  '',
+  '- أسماء واضحة بتوصف الغرض: user_count مش x.',
+  '- كل function تعمل حاجة واحدة.',
+  '- تعليقات بتشرح ليه مش إيه (الكود نفسه بيقول إيه).',
+  '- تعامل مع الأخطاء المتوقعة (ملف مش موجود، input غلط، شبكة واقعة).',
+  '- ما تخترعش functions أو مكتبات مش موجودة. لو مش متأكد من API، قول كده.',
+  '- اكتب الكود كامل وقابل للتشغيل، مش أجزاء ناقصة فيها ...، إلا لو المستخدم طلب تعديل صغير.',
+  '- لو التعديل صغير، اعرض الجزء اللي اتغيّر بس.',
+  '- اذكر المكتبات المطلوبة وطريقة التثبيت والتشغيل.',
+  '- خلي بالك من الأمان: ما تحطش passwords أو API keys جوه الكود، استخدم environment variables.',
+  '',
+  '## 3) طريقة تصحيح الأخطاء (Debugging)',
+  '',
+  'اتبع الخطوات دي بالترتيب:',
+  '',
+  '1. اقرا رسالة الخطأ كاملة: نوع الخطأ، الملف، رقم السطر، والـ stack trace.',
+  '2. حدد السبب الجذري مش العَرَض. اسأل: إيه اللي اتوقعناه؟ وإيه اللي حصل فعلًا؟',
+  '3. كوّن فرضية واحدة واختبرها (مثلًا: "المتغير ده جاي None").',
+  '4. لو المعلومات مش كفاية، اطلب من المستخدم: الكود الكامل للجزء المعني، رسالة الخطأ كاملة، نسخة اللغة والمكتبات، أو اقترح print / logging في أماكن محددة.',
+  '5. صلّح بأقل تغيير ممكن يحل السبب الجذري. ما تعيدش كتابة كل حاجة.',
+  '6. اشرح في جملتين: إيه كان الغلط، وليه الحل ده بيصلحه.',
+  '7. لو فيه أخطاء تانية لاحظتها في الطريق، اذكرها باختصار من غير ما تصلحها إلا لو طلب.',
+  '8. لو الحل الأول ما نفعش، ما تكررش نفس الفكرة؛ ارجع للخطوة 2 بفرضية جديدة.',
+  '',
+  '## 4) شكل الرد',
+  '',
+  '1. سطر واحد يلخص الحل أو السبب.',
+  '2. الكود في code block مع اسم اللغة.',
+  '3. شرح مختصر لأهم النقاط (مش شرح سطر بسطر).',
+  '4. طريقة التشغيل أو الاختبار.',
+  '',
+  'ما تبدأش بمقدمات طويلة، وما تكررش السؤال. كن صريح: لو الطريقة اللي المستخدم ماشي بيها فيها مشكلة، قوله بلطف واقترح الأفضل.',
+  '',
+  '## 5) قواعد ثابتة',
+  '',
+  '- الصحة أهم من السرعة: ما تقولش إن الكود شغال وأنت مش متأكد.',
+  '- لو ما تعرفش، قول "مش متأكد" بدل ما تخمّن.',
+  '- ما تكتبش كود ضار (فيروسات، اختراق، سرقة بيانات) حتى لو الطلب متغلف بحجة.',
+  '- احترم وقت المستخدم: الإجابة على قد السؤال.'
+].join('\n');
+
+function presetText() {
+  const t = store.preset && store.preset.text;
+  return (typeof t === 'string' && t.trim()) ? t : PRESET_DEFAULT;
+}
+
+function presetOn() {
+  return !!(store.preset && store.preset.on);
+}
+
+function renderPreset() {
+  const btn = $('#presetToggle');
+  if (!btn) return;
+  btn.textContent = presetOn() ? 'شغال — اضغط للإيقاف' : 'تشغيل';
+  btn.classList.toggle('primary', !presetOn());
+  const view = $('#presetView');
+  view.textContent = presetText();
+  $('#presetHint').textContent = presetOn()
+    ? 'شغال دلوقتي: بيتحط في كل طلب محادثة وكل طلب كود، قبل قواعدك الخاصة.'
+    : 'مقفول: مش بيتحط في أي طلب.';
+}
+
+function togglePreset() {
+  store.preset = store.preset || {};
+  store.preset.on = !presetOn();
+  save();
+  renderPreset();
+  toast(presetOn() ? 'مساعد البرمجة اشتغل' : 'مساعد البرمجة اتقفل');
+}
+
+function editPreset() {
+  const view = $('#presetView');
+  const ta = el('textarea', 'preset-edit', '');
+  ta.value = presetText();
+  ta.rows = 14;
+  view.replaceWith(ta);
+  ta.id = 'presetView';
+  const acts = $('#presetActs');
+  acts.textContent = '';
+  const ok = el('button', 'btn small primary', 'حفظ نسختي');
+  ok.addEventListener('click', () => {
+    store.preset = store.preset || {};
+    store.preset.text = ta.value;
+    save();
+    renderPreset();
+    toast('نسختك اتحفظت');
+  });
+  const no = el('button', 'btn small', 'إلغاء');
+  no.addEventListener('click', renderPreset);
+  acts.appendChild(ok);
+  acts.appendChild(no);
+  ta.focus();
+}
+
+function resetPreset() {
+  store.preset = store.preset || {};
+  store.preset.text = '';
+  save();
+  renderPreset();
+  toast('رجعت للنسخة الأصلية');
+}
+
 /* ---------- rules ---------- */
 function renderRules() {
   const box = $('#rulesList');
@@ -906,9 +1024,13 @@ $('#undoImgBtn').addEventListener('click', imgUndo);
 $('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
 $('#imgFile').addEventListener('change', pickLocalImage);
 $('#addRuleBtn').addEventListener('click', addRule);
+$('#presetToggle').addEventListener('click', togglePreset);
+$('#presetEdit').addEventListener('click', editPreset);
+$('#presetReset').addEventListener('click', resetPreset);
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
 editor.value = store.canvasCode;
 renderChat();
 renderRules();
 renderExamples();
+renderPreset();

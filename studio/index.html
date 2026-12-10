@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=10" defer></script>
+  <script src="app.js?v=11" defer></script>
 </head>
 <body>
   <header class="top">
@@ -56,7 +56,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=10" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=11" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -96,6 +96,19 @@
 
     <section class="view" id="trainView" role="tabpanel">
       <div class="container">
+        <div class="box">
+          <h3>مساعد البرمجة — نسخة معدّلة</h3>
+          <p class="hint">برومبت برمجة جاهز، معدّل عن اللي جابه إبراهيم: شيلنا جدول اختيار اللغة (بيستهلك توكنز والموديل بيختار كويس لوحده)، وقاعدة السؤال التوضيحي بقت «افترض الافتراض المعقول، اذكره في سطر، وكمّل». الباقي زي ما هو، وأهمهم: الانضباط في تصحيح الأخطاء، «قول مش متأكد بدل ما تخمّن»، أصغر إصلاح ممكن، وما تخترعش APIs.</p>
+          <p class="hint" id="presetHint">مقفول: مش بيتحط في أي طلب.</p>
+          <div class="row">
+            <button class="btn primary" id="presetToggle">تشغيل</button>
+            <button class="btn" id="presetEdit">تعديل نسختي</button>
+            <button class="btn" id="presetReset">رجّع الأصل</button>
+          </div>
+          <div class="row" id="presetActs"></div>
+          <div class="preset-view" id="presetView"></div>
+        </div>
+
         <div class="box">
           <h3>قواعد Kino</h3>
           <p class="hint">كل قاعدة بتتحط في <b>كل طلب</b> بيتبعت للموديل: المحادثة وكتابة الكود. مش نص محفوظ ومتجاهل.</p>
