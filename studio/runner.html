@@ -8,53 +8,54 @@
 </head>
 <body>
 <script>
-/* Isolated preview runner. Runs inside an iframe with sandbox="allow-scripts" only,
-   so it has an opaque origin and cannot touch the Studio page. It only posts messages. */
+/* Isolated preview runner. Lives in an iframe with sandbox="allow-scripts" only, so it has an
+   opaque origin and cannot touch the Studio page: it can only post messages. The same script
+   re-injects itself into every program it renders, so later runs keep working after document.write. */
 (function () {
-  var SHIM = [
-    '<scr' + 'ipt>',
-    '(function(){',
-    '  var sent = false;',
-    '  function post(o){ try { parent.postMessage(o, "*"); } catch(e){} }',
-    '  function fail(msg, line){ if (sent) return; sent = true; post({kino:"err", msg:String(msg||"خطأ غير معروف").slice(0,600), line:line||0}); }',
-    '  window.onerror = function(m, s, l, c, e){ fail((e && e.message) ? e.message : m, l); return false; };',
-    '  window.addEventListener("unhandledrejection", function(ev){ var r = ev.reason; fail((r && r.message) ? r.message : (r || "promise مرفوضة"), 0); });',
-    '  var ce = console.error;',
-    '  console.error = function(){ try { ce.apply(console, arguments); } catch(e){} fail(Array.prototype.slice.call(arguments).join(" "), 0); };',
-    '  function ok(){ if (!sent) { sent = true; post({kino:"ok"}); } }',
-    '  if (document.readyState === "complete") setTimeout(ok, 700);',
-    '  else window.addEventListener("load", function(){ setTimeout(ok, 700); });',
-    '  window.addEventListener("message", function(ev){',
-    '    var d = ev.data || {};',
-    '    if (d && d.type === "run" && typeof d.code === "string") { try { parent.postMessage({kino:"run", code:d.code}, "*"); } catch(e){} }',
-    '  });',
-    '})();',
-    '</scr' + 'ipt>'
-  ].join('\n');
+  var SELF = (document.currentScript && document.currentScript.textContent) || '';
+  var SHIM = '<scr' + 'ipt>' + SELF + '</scr' + 'ipt>';
 
   function inject(code) {
     var lower = code.toLowerCase();
     var at = lower.indexOf('</head>');
     if (at >= 0) return code.slice(0, at) + SHIM + code.slice(at);
-    var body = lower.indexOf('<body');
-    if (body >= 0) {
-      var close = code.indexOf('>', body);
-      if (close >= 0) return code.slice(0, close + 1) + SHIM + code.slice(close + 1);
+    var b = lower.indexOf('<body');
+    if (b >= 0) {
+      var c = code.indexOf('>', b);
+      if (c >= 0) return code.slice(0, c + 1) + SHIM + code.slice(c + 1);
     }
     return SHIM + code;
   }
 
-  function render(code) {
-    document.open();
-    document.write(inject(String(code || '')));
-    document.close();
+  var sent = false;
+  function post(o) { try { parent.postMessage(o, '*'); } catch (e) {} }
+  function fail(msg, line) {
+    if (sent) return;
+    sent = true;
+    post({ kino: 'err', msg: String(msg || 'خطأ غير معروف').slice(0, 600), line: line || 0 });
   }
+  window.onerror = function (m, s, l, c, e) { fail((e && e.message) ? e.message : m, l); return false; };
+  window.addEventListener('unhandledrejection', function (ev) {
+    var r = ev.reason;
+    fail((r && r.message) ? r.message : (r || 'promise مرفوضة'), 0);
+  });
+  var ce = console.error;
+  console.error = function () {
+    try { ce.apply(console, arguments); } catch (e) {}
+    fail(Array.prototype.slice.call(arguments).join(' '), 0);
+  };
+  function ok() { if (!sent) { sent = true; post({ kino: 'ok' }); } }
+  if (document.readyState === 'complete') setTimeout(ok, 700);
+  else window.addEventListener('load', function () { setTimeout(ok, 700); });
 
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
-    if (!d) return;
-    if (d.type === 'run' && typeof d.code === 'string') { render(d.code); return; }
-    if (d.kino === 'run' && typeof d.code === 'string') { render(d.code); }
+    if (!d || d.type !== 'run' || typeof d.code !== 'string') return;
+    try {
+      document.open();
+      document.write(inject(d.code));
+      document.close();
+    } catch (e) {}
   });
 })();
 </script>
