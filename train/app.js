@@ -496,11 +496,12 @@ async function hfSearch(q){
 }
 function sketchfabSearch(q){ return srcKeys.sketchfab?null:null; }
 
-async function webSearch(q){
-  const query=cleanQuery(q)||String(q||'').slice(0,80);
+async function webSearch(q,latinQ){
+  const raw=String(q||'').trim().slice(0,120);
+  const query=(latinQ!==undefined?String(latinQ||''):cleanQuery(q))||raw;
   consulted=[];
   const [ar,en,gh,se,tv,sp,wf,hf,wt]=await Promise.all([
-    trySrc('ويكيبيديا',()=>wikiSearch(query,'ar')),
+    trySrc('ويكيبيديا',()=>wikiSearch(raw||query,'ar')),
     trySrc('Wikipedia',()=>wikiSearch(query,'en')),
     trySrc('GitHub',()=>ghSearch(query)),
     trySrc('Stack Overflow',()=>seSearch(query)),
@@ -724,10 +725,10 @@ async function runCode(){
     monStep('بيدور بره على الطلب ده معناه إيه…');
     logLine('⌕','work','بيدور بره على الطلب ده معناه إيه…');
     const lq=(cleanQuery(topic)||'').replace(/[^\x00-\x7F]/g,' ').replace(/\s+/g,' ').trim();
-    const qs=[lq||'simple html5 game example'].concat(lq?[lq+' gameplay mechanics',lq+' how it works']:[]);
+    const qs=[topic].concat(lq?[lq+' gameplay mechanics']:[]);
     const seen={}, srcs=[];
-    for(const q of qs.slice(0,3)){
-      try{ const r=await webSearch(q); (r||[]).forEach(x=>{ if(!seen[x.u]){ seen[x.u]=1; srcs.push(x); } }); }catch(e){}
+    for(const q of qs.slice(0,2)){
+      try{ const r=await webSearch(q,lq||q); (r||[]).forEach(x=>{ const k=x.u||x.t; if(!seen[k]){ seen[k]=1; srcs.push(x); } }); }catch(e){}
     }
     browseRender(qs.slice(0,3),srcs);
     logLine('↗','work','المتصفح جاب '+AR(srcs.length)+' نتيجة');
