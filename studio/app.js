@@ -144,7 +144,7 @@ function renderChat() {
   if (!store.messages.length) {
     const hello = el('div', 'msg bot');
     const card = el('div', 'card');
-    card.appendChild(markdownNode('أهلاً في **Kino Studio**.\n\n- **محادثة**: اسأل أي حاجة، والأخبار بتيجي بمصادرها.\n- **المبرمج**: اطلب برنامج، وهو يكتبه ويجرّبه ويصلحه لوحده.\n- **استوديو الصور**: صور حقيقية من السيرفر.\n- **التدريب والذاكرة**: قواعدك بتتحط في كل طلب.'));
+    card.appendChild(markdownNode('أهلاً في **Kino**.\n\n- **محادثة**: اسأل أي حاجة، والأخبار بتيجي بمصادرها.\n- **المبرمج**: اطلب برنامج، وهو يكتبه ويجرّبه ويصلحه لوحده.\n- **استوديو الصور**: صور حقيقية من السيرفر.\n- **التدريب والذاكرة**: قواعدك بتتحط في كل طلب.'));
     hello.appendChild(card);
     inner.appendChild(hello);
     return;
