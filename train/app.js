@@ -11,12 +11,15 @@ const PROVIDERS=[
  {id:'groq',name:'Groq',sub:'Groq Cloud',color:'#F55036',model:'llama-3.3-70b-versatile',fallbacks:['llama-3.1-8b-instant','openai/gpt-oss-20b']},
  {id:'openrouter',name:'OpenRouter',sub:'openrouter.ai',color:'#6E56CF',model:'openrouter/auto',fallbacks:['meta-llama/llama-3.3-70b-instruct']},
  {id:'anthropic',name:'Anthropic',sub:'Claude',color:'#D97757',model:'claude-3-5-haiku-latest',fallbacks:['claude-3-7-sonnet-latest']},
- {id:'openai',name:'OpenAI',sub:'GPT',color:'#10A37F',model:'gpt-4o-mini',fallbacks:['gpt-4.1-mini']}
+ {id:'openai',name:'OpenAI',sub:'ChatGPT',color:'#10A37F',model:'gpt-4o-mini',fallbacks:['gpt-4.1-mini']},
+ {id:'xai',name:'xAI',sub:'Grok',color:'#1f2937',model:'grok-4',fallbacks:['grok-3','grok-3-mini','grok-2-1212']}
 ];
+const RANK=['anthropic','openai','gemini','xai','openrouter','groq'];
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
+
 let keys=LS.get('ai_keys',{});
-let enabled=LS.get('ai_on',{gemini:true,groq:true,openrouter:true,anthropic:false,openai:false});
-let busy=false,lastText='',lastTopic='';
+let enabled=LS.get('ai_on',{gemini:true,groq:true,openrouter:true,anthropic:false,openai:false,xai:false});
+let busy=false,lastText='',lastTopic='',lastHtml='',lastImage='',mode='text',demoRepairs=0;
 
 /* ---------- provider UI ---------- */
 function buildProvs(){
@@ -28,7 +31,7 @@ function buildProvs(){
       +'<span class="pname">'+esc(p.name)+'</span><span class="psub">'+esc(p.sub)+'</span>'
       +'<label class="sw"><input type="checkbox" class="use"'+(enabled[p.id]?' checked':'')+'> استخدم</label></div>'
       +'<input class="in key" type="password" autocomplete="off" placeholder="API key" value="'+esc(keys[p.id]||'')+'">'
-      +'<input class="in mdl ltr" placeholder="الموديل" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">';
+      +'<input class="in mdl" placeholder="الموديل" dir="ltr" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">';
     box.appendChild(d);
     d.querySelector('.use').onchange=e=>{ enabled[p.id]=e.target.checked; LS.set('ai_on',enabled); d.classList.toggle('off',!e.target.checked); };
     d.querySelector('.key').onchange=e=>{ const v=e.target.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); };
@@ -36,58 +39,169 @@ function buildProvs(){
   });
 }
 
-/* ---------- provider calls ---------- */
-async function callOnce(p,key,model,system,user){
-  if(!key) throw new Error('مفيش مفتاح');
-  if(p.id==='gemini') return gemini(key,model,system,user);
-  if(p.id==='anthropic') return anthropic(key,model,system,user);
-  return openaiish(p,key,model,system,user);
+/* ---------- monitor ---------- */
+const rows={};
+function monOpen(){ $('#monwrap').style.display='block'; }
+function monClose(){ $('#monwrap').style.display='none'; }
+function monStep(t){ $('#monstep').textContent=t; }
+function monClear(){ $('#monrows').innerHTML=''; $('#montest').innerHTML=''; Object.keys(rows).forEach(k=>delete rows[k]); }
+function monRow(id,title){
+  const d=document.createElement('div'); d.className='monrow';
+  const n=document.createElement('div'); n.className='mname'; n.innerHTML='<span class="sp">●</span>'+esc(title);
+  const t=document.createElement('div'); t.className='mtext';
+  d.append(n,t); $('#monrows').appendChild(d);
+  rows[id]={d,n,t,buf:''};
+  return rows[id];
 }
-async function gemini(key,model,system,user){
+function monText(id,chunk){
+  const r=rows[id]; if(!r) return;
+  r.buf+=chunk;
+  r.t.textContent=r.buf.length>600?'…'+r.buf.slice(-600):r.buf;
+  r.t.scrollTop=r.t.scrollHeight;
+}
+function monDone(id,label,bad){
+  const r=rows[id]; if(!r) return;
+  r.n.innerHTML='<span class="sp" style="color:'+(bad?'#ff9b9b':'#7fd7a5')+'">'+(bad?'✕':'✓')+'</span>'+esc(label);
+}
+function monTest(t,cls){
+  const d=document.createElement('div'); d.className='t '+(cls||''); d.textContent=t;
+  $('#montest').appendChild(d); $('#montest').scrollTop=$('#montest').scrollHeight;
+}
+window.addEventListener('message',e=>{ if(e.data&&e.data.__harnessStep) monTest(e.data.__harnessStep); });
+
+/* ---------- provider calls ---------- */
+function errMsg(j,r){
+  const e=j&&j.error;
+  const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
+  return m||('HTTP '+r.status);
+}
+function httpErr(m){ const e=new Error(m); e.http=true; return e; }
+async function readSSE(r,onData){
+  const rd=r.body.getReader(); const dec=new TextDecoder(); let buf='';
+  for(;;){
+    const {done,value}=await rd.read(); if(done) break;
+    buf+=dec.decode(value,{stream:true});
+    let i;
+    while((i=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+      if(!line||line.charAt(0)===':') continue;
+      if(line.indexOf('event:')===0) continue;
+      const data=line.indexOf('data:')===0?line.slice(5).trim():line;
+      if(!data||data==='[DONE]') continue;
+      try{ onData(JSON.parse(data)); }catch(e){}
+    }
+  }
+}
+async function gemini(key,model,system,user,maxTokens,temp){
   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     systemInstruction:{parts:[{text:system}]},
     contents:[{role:'user',parts:[{text:user}]}],
-    generationConfig:{temperature:0.8,maxOutputTokens:900}})});
+    generationConfig:{temperature:temp==null?0.8:temp,maxOutputTokens:maxTokens||900}})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw httpErr(errMsg(j,r));
   const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
   const t=parts.map(x=>x.text||'').join('').trim();
   if(!t) throw new Error('رد فاضي');
   return t;
 }
-async function anthropic(key,model,system,user){
+async function geminiStream(key,model,system,user,maxTokens,temp,onText){
+  const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse&key='+encodeURIComponent(key);
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    systemInstruction:{parts:[{text:system}]},
+    contents:[{role:'user',parts:[{text:user}]}],
+    generationConfig:{temperature:temp==null?0.8:temp,maxOutputTokens:maxTokens||900}})});
+  if(!r.ok){ const j=await r.json().catch(()=>({})); throw httpErr(errMsg(j,r)); }
+  let full='';
+  await readSSE(r,obj=>{
+    const parts=(((obj.candidates||[])[0]||{}).content||{}).parts||[];
+    parts.forEach(p=>{ if(p&&p.text){ full+=p.text; onText&&onText(p.text); } });
+  });
+  if(!full.trim()) throw new Error('رد فاضي');
+  return full;
+}
+async function anthropic(key,model,system,user,maxTokens,temp){
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{
     'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'
-  },body:JSON.stringify({model:model,max_tokens:900,system:system,messages:[{role:'user',content:user}]})});
+  },body:JSON.stringify({model:model,max_tokens:maxTokens||900,temperature:temp==null?0.8:temp,system:system,messages:[{role:'user',content:user}]})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw httpErr(errMsg(j,r));
   const t=((j.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
   if(!t) throw new Error('رد فاضي');
   return t;
 }
-async function openaiish(p,key,model,system,user){
-  const base=p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
+async function anthropicStream(key,model,system,user,maxTokens,temp,onText){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{
+    'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'
+  },body:JSON.stringify({model:model,max_tokens:maxTokens||900,temperature:temp==null?0.8:temp,stream:true,system:system,messages:[{role:'user',content:user}]})});
+  if(!r.ok){ const j=await r.json().catch(()=>({})); throw httpErr(errMsg(j,r)); }
+  let full='';
+  await readSSE(r,obj=>{
+    if(obj.type==='content_block_delta'&&obj.delta&&obj.delta.text){ full+=obj.delta.text; onText&&onText(obj.delta.text); }
+  });
+  if(!full.trim()) throw new Error('رد فاضي');
+  return full;
+}
+function oaBase(p){
+  return p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
     :p.id==='openai'?'https://api.openai.com/v1/chat/completions'
+    :p.id==='xai'?'https://api.x.ai/v1/chat/completions'
     :'https://openrouter.ai/api/v1/chat/completions';
+}
+function oaHeaders(p,key){
   const h={'Content-Type':'application/json','Authorization':'Bearer '+key};
-  if(p.id==='openrouter'){ h['X-Title']='AI training page'; }
-  const r=await fetch(base,{method:'POST',headers:h,body:JSON.stringify({
-    model:model,temperature:0.8,max_tokens:900,
+  if(p.id==='openrouter'){ h['X-Title']='AI studio'; }
+  return h;
+}
+async function openaiish(p,key,model,system,user,maxTokens,temp){
+  const r=await fetch(oaBase(p),{method:'POST',headers:oaHeaders(p,key),body:JSON.stringify({
+    model:model,temperature:temp==null?0.8:temp,max_tokens:maxTokens||900,
     messages:[{role:'system',content:system},{role:'user',content:user}]})});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  if(!r.ok) throw httpErr(errMsg(j,r));
   const t=(((j.choices||[])[0]||{}).message||{}).content||'';
   if(!String(t).trim()) throw new Error('رد فاضي');
   return String(t).trim();
 }
-async function ask(p,system,user){
+async function openaiStream(p,key,model,system,user,maxTokens,temp,onText){
+  const r=await fetch(oaBase(p),{method:'POST',headers:oaHeaders(p,key),body:JSON.stringify({
+    model:model,temperature:temp==null?0.8:temp,max_tokens:maxTokens||900,stream:true,
+    messages:[{role:'system',content:system},{role:'user',content:user}]})});
+  if(!r.ok){ const j=await r.json().catch(()=>({})); throw httpErr(errMsg(j,r)); }
+  let full='';
+  await readSSE(r,obj=>{
+    const d=(((obj.choices||[])[0]||{}).delta||{}).content;
+    if(d){ full+=d; onText&&onText(d); }
+  });
+  if(!full.trim()) throw new Error('رد فاضي');
+  return full;
+}
+async function callOnce(p,key,model,system,user,maxTokens,temp){
+  if(!key) throw new Error('مفيش مفتاح');
+  if(p.id==='gemini') return gemini(key,model,system,user,maxTokens,temp);
+  if(p.id==='anthropic') return anthropic(key,model,system,user,maxTokens,temp);
+  return openaiish(p,key,model,system,user,maxTokens,temp);
+}
+async function callStream(p,key,model,system,user,maxTokens,temp,onText){
+  try{
+    if(p.id==='gemini') return await geminiStream(key,model,system,user,maxTokens,temp,onText);
+    if(p.id==='anthropic') return await anthropicStream(key,model,system,user,maxTokens,temp,onText);
+    return await openaiStream(p,key,model,system,user,maxTokens,temp,onText);
+  }catch(e){
+    if(e&&e.http) throw e;
+    const t=await callOnce(p,key,model,system,user,maxTokens,temp);
+    onText&&onText(t);
+    return t;
+  }
+}
+async function ask(p,system,user,maxTokens,temp,onText){
   const key=keys[p.id];
   const models=[LS.get('ai_model_'+p.id,p.model)].concat(p.fallbacks||[]).filter(Boolean);
   let last=null;
   for(const m of models){
-    try{ return await callOnce(p,key,m,system,user); }
-    catch(e){
+    try{
+      return onText?await callStream(p,key,m,system,user,maxTokens,temp,onText):await callOnce(p,key,m,system,user,maxTokens,temp);
+    }catch(e){
       last=e;
       const msg=String(e&&e.message||'');
       if(!/model|404|not found|does not exist|decommission|deprecat/i.test(msg)) break;
@@ -102,27 +216,159 @@ const P1=t=>'الطلب: '+t+'\n\nنفّذ الطلب ده وأدّي المخر
 const P2=(t,prev)=>'الطلب: '+t+'\n\nدي نسخ من موديلات تانية:\n'+prev+'\n\nطلّع نسخة واحدة أحسن: كمّل الناقص، صحّح الغلط، زوّد تفاصيل مفيدة، وشيل التكرار. سيب المخرج النهائي جاهز للاستخدام بنفس نوع الحاجة اللي الطلب طالبها. من غير مقدمة ولا تعليق.';
 const PF=(t,all)=>'الطلب: '+t+'\n\nالمخرج اللي وصل من الموديلات:\n'+all+'\n\nاكتب المخرج النهائي الواحد الأفضل، جاهز للاستخدام زي ما هو، بنفس نوع الحاجة اللي الطلب طالبها (برومبت / كود / نص / قائمة). من غير مقدمة ولا خاتمة ولا تعليق عن الإجابات، وما تشرحش إزاي يستخدمه.';
 
+const SYS_CODE='أنت مبرمج محترف. بتكتب ملف HTML واحد كامل (HTML + CSS + JS كله جوه نفس الملف). ممنوع أي حاجة من بره: ممنوع مكتبات أو روابط CDN أو صور أو خطوط خارجية. ممنوع alert و prompt و confirm. الواجهة بالعربي ومن اليمين للشمال، أزرار كبيرة تتلمس على الموبايل، وكل زر لازم يشتغل فعلاً. لازم يكون فيه زرار إعادة تشغيل واضح. رد بالكود بس، من غير أي شرح ومن غير علامات ```.';
+const P_CODE=t=>'اعمل المطلوب ده كملف HTML واحد كامل وشغال:\n'+t;
+const P_MERGE_CODE=(t,all)=>'المطلوب: '+t+'\n\nدي نسخ كاملة من موديلات مختلفة:\n'+all+'\n\nطلع نسخة واحدة نهائية كاملة: خد أحسن اختيارات كل نسخة، كود نضيف، كل الأزرار بتشتغل، كل حاجة جوه ملف واحد، رد بالكود بس من غير شرح ومن غير علامات ```.';
+const P_FIX=(t,code,problems,sources)=>'المطلوب: '+t+'\n\nالكود الحالي:\n'+code+'\n\nاختبار في متصفح حقيقي لقى المشاكل دي:\n'+problems.map((p,i)=>(i+1)+'. '+p).join('\n')+(sources&&sources.length?'\n\nمصادر موثوقة لقيتها عن المشكلة دي:\n'+sources.map(x=>'- '+x.t).join('\n'):'')+'\n\nصلّح المشاكل دي بالظبط، وسيب كل حاجة تانية شغالة. رد بالملف كامل بالكود بس من غير شرح ومن غير علامات ```.';
+
 /* ---------- demo ---------- */
 const DEMO_R1=[
  ['صورة سينمائية لرجل في أواخر التلاتينات، الساعة ٧ الصبح، واقف لوحده على رصيف محطة فاضي، شمس الصبح جاية من الجنب بزاوية منخفضة، ضباب خفيف، عدسة 50mm بفتحة f/1.4، عمق ميدان ضحل، ألوان دافية مع ظلال زرقا، ملمس فيلم 35mm، تفاصيل عالية، من غير أي نص في الصورة.'],
- ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, shot on a 50mm lens at f/1.4, shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, ultra detailed, no text.'],
- ['لقطة سينمائية واسعة 21:9: شخص بيستنى القطر الساعة ٧ الصبح، ضوء ذهبي ناعم، بخار خفيف في الهوا، خطوط الرصاص في الكادر، إضاءة طبيعية، تباين عالي، تفاصيل واقعية، ملمس فيلم، من غير نص.']
+ ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, shot on a 50mm lens at f/1.4, shallow depth of field, subtle 35mm film grain, ultra detailed, no text.'],
+ ['لقطة سينمائية واسعة 21:9: شخص بيستنى القطر الساعة ٧ الصبح، ضوء ذهبي ناعم، بخار خفيف في الهوا، خطوط الرصيف في الكادر، إضاءة طبيعية، تباين عالي، تفاصيل واقعية، ملمس فيلم، من غير نص.']
 ];
 const DEMO_R2=[
- ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, 50mm lens at f/1.4, shallow depth of field, 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.'],
- ['صورة سينمائية سينمائية الطابع لرجل في أواخر التلاتينات على رصيف محطة فاضي الساعة ٧ الصبح، ضوء الشمس الذهبي منخفض من الجنب، ضباب صباحي خفيف، ظلال طويلة، عدسة 50mm f/1.4، عمق ميدان ضحل، حبيبات فيلم 35mm، تدرج تيل وبرتقالي، تفاصيل عالية في الوش والهدوم، كادر 21:9، إضاءة طبيعية، من غير نص ولا علامة مائية.']
+ ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, 50mm lens at f/1.4, shallow depth of field, 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra-detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.'],
+ ['صورة سينمائية لرجل في أواخر التلاتينات على رصيف محطة فاضي الساعة ٧ الصبح، ضوء الشمس الذهبي منخفض من الجنب، ضباب صباحي خفيف، ظلال طويلة، عدسة 50mm f/1.4، عمق ميدان ضحل، حبيبات فيلم 35mm، تدرج تيل وبرتقالي، تفاصيل عالية في الوش والهدوم، كادر 21:9، إضاءة طبيعية، من غير نص ولا علامة مائية.']
 ];
 const DEMO_FINAL='Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog and long shadows, shot on a 50mm lens at f/1.4 with shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra-detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.';
-async function demoAnswer(p,topic,round,idx){
-  await sleep(500+idx*260+Math.random()*400);
-  const pool=round===1?DEMO_R1[idx%DEMO_R1.length]:DEMO_R2[idx%DEMO_R2.length];
-  const head='('+p.name+' · وضع التجربة)\n';
-  return head+pool.join('\n');
+
+const DEMO_GAME_BAD='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";restartGame();};var ctx=document.getElementById("c").getContext("2d");<\/script></body></html>';
+const DEMO_GAME_FIXED='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");var c=document.getElementById("c");var ctx=c.getContext("2d");function draw(){ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#3ba55d";ctx.beginPath();ctx.arc(60+((s*17)%200),90,26,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="16px system-ui";ctx.fillText("النقاط: "+s,10,24);}document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;draw();};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";draw();};draw();<\/script></body></html>';
+
+async function demoAnswer(p,topic,round,idx,onText){
+  let out='';
+  const txt='('+p.name+' · وضع التجربة)\n'+(round===1?DEMO_R1:DEMO_R2)[idx%2].join('\n');
+  for(let i=0;i<txt.length;i+=40){ out+=txt.slice(i,i+40); onText&&onText(txt.slice(i,i+40)); await sleep(35); }
+  await sleep(200+idx*200);
+  return out;
 }
-async function demoFinal(topic){
-  await sleep(900);
-  return DEMO_FINAL;
+async function demoFinal(onText){ await sleep(300); onText&&onText(DEMO_FINAL); await sleep(400); return DEMO_FINAL; }
+async function demoCode(onText){ for(let i=0;i<DEMO_GAME_BAD.length;i+=300){ onText&&onText(DEMO_GAME_BAD.slice(i,i+300)); await sleep(30); } await sleep(300); return DEMO_GAME_BAD; }
+async function demoFix(onText){ demoRepairs++; onText&&onText(DEMO_GAME_FIXED); await sleep(400); return DEMO_GAME_FIXED; }
+
+/* ---------- sandbox harness ---------- */
+const HARNESS=`
+(function(){
+  var R={errors:[],controls:[],t0:Date.now()};
+  function say(t){ try{ parent.postMessage({__harnessStep:t},'*'); }catch(e){} }
+  function perr(m){ if(R.errors.length<30) R.errors.push(String(m).slice(0,240)); }
+  window.onerror=function(m,s,l){ perr('خطأ في الصفحة: '+m+(l?' (سطر '+l+')':'')); return false; };
+  window.addEventListener('unhandledrejection',function(e){ perr('وعد مرفوض: '+((e.reason&&e.reason.message)||e.reason)); });
+  var ce=console.error;
+  console.error=function(){ perr('console.error: '+Array.prototype.join.call(arguments,' ')); if(ce) ce.apply(console,arguments); };
+  function vis(el){ try{ var r=el.getBoundingClientRect(); var s=getComputedStyle(el); return r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'; }catch(e){ return false; } }
+  function nm(el){ var t=(el.innerText||el.value||el.getAttribute('aria-label')||el.title||el.id||'').trim().replace(/\\s+/g,' ').slice(0,40); return t||el.tagName.toLowerCase(); }
+  function ev(el,type,o){ try{ el.dispatchEvent(new MouseEvent(type,Object.assign({bubbles:true,cancelable:true,view:window,button:0},o||{}))); }catch(e){ perr('dispatch '+type+': '+e.message); } }
+  function buttons(){ return Array.prototype.filter.call(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]'),vis); }
+  function inputs(){ return Array.prototype.filter.call(document.querySelectorAll('input,select,textarea'),vis); }
+  function step(){
+    var ins=inputs();
+    say('الشاشة اتفتحت · لقيت '+ins.length+' مدخل و'+buttons().length+' زر');
+    ins.forEach(function(el){
+      var n=nm(el), kind=(el.type||el.tagName).toLowerCase();
+      say('بكتب في "'+n+'"');
+      try{
+        if(el.tagName==='SELECT'){ if(el.options.length>1){ el.selectedIndex=Math.min(1,el.options.length-1); ev(el,'input'); ev(el,'change'); } }
+        else if(kind==='checkbox'||kind==='radio'){ el.click(); el.click(); }
+        else if(kind==='range'||kind==='number'){ el.value=String(el.max||el.value||10); ev(el,'input'); ev(el,'change'); }
+        else if(kind!=='file'){ el.value=(kind==='color')?'#22aa66':(kind==='email'?'a@b.c':'7'); ev(el,'input'); ev(el,'change'); }
+        R.controls.push({name:n,kind:kind,ok:true});
+      }catch(e){ R.controls.push({name:n,kind:kind,ok:false,err:String(e.message)}); }
+    });
+    var bs=buttons();
+    bs.forEach(function(b,i){
+      setTimeout(function(){
+        var before=R.errors.length, n=nm(b);
+        say('بضغط على زر "'+n+'"');
+        var r=b.getBoundingClientRect(), x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
+        ev(b,'mousedown',{clientX:x,clientY:y}); ev(b,'mouseup',{clientX:x,clientY:y}); ev(b,'click',{clientX:x,clientY:y});
+        var ne=R.errors.slice(before);
+        R.controls.push({name:n,kind:'زر',ok:ne.length===0,err:ne.join(' | ')});
+        if(ne.length) say('الزر "'+n+'" عمل خطأ: '+ne[0].slice(0,80));
+      }, 120*i);
+    });
+    setTimeout(function(){
+      var c=document.querySelector('canvas');
+      if(c&&vis(c)){
+        say('بجرب الشاشة: بضغط وبحرك وأدوس أسهم');
+        var r=c.getBoundingClientRect(), x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
+        var before=R.errors.length;
+        ev(c,'mousedown',{clientX:x,clientY:y}); ev(c,'mousemove',{clientX:x+24,clientY:y+12}); ev(c,'mouseup',{clientX:x,clientY:y});
+        ['ArrowRight','ArrowLeft','ArrowUp',' '].forEach(function(k){ try{ c.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})); window.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})); }catch(e){} });
+        R.controls.push({name:'الشاشة (لمس وأزرار كيبورد)',kind:'canvas',ok:R.errors.length===before,err:R.errors.slice(before).join(' | ')});
+      }
+      say('بستنى الشاشة ترسم وبتأكد إن فيه حاجة ظاهرة');
+      setTimeout(function(){
+        var cc=document.querySelector('canvas'), painted=null;
+        if(cc&&cc.width&&cc.height){ try{ painted=cc.toDataURL('image/png').length>3000; }catch(e){ painted=null; } }
+        R.painted=painted; R.ms=Date.now()-R.t0;
+        R.counts={buttons:buttons().length,inputs:inputs().length};
+        say('خلصت الاختبار · '+(R.errors.length?('فيه '+R.errors.length+' خطأ'):'مفيش أخطاء')+(painted===false?' · الشاشة فاضية':''));
+        parent.postMessage({__harness:R},'*');
+      },900);
+    }, 120*bs.length+200);
+  }
+  function go(){ setTimeout(step,500); }
+  if(document.readyState==='complete') go(); else window.addEventListener('load',go);
+})();
+`;
+function withHarness(html){
+  const tag='<script>'+HARNESS+'<\/script>';
+  if(/<\/body>/i.test(html)) return html.replace(/<\/body>/i,tag+'</body>');
+  return html+tag;
 }
+function runSandbox(html,ms){
+  return new Promise(res=>{
+    const slot=$('#frameslot'); slot.innerHTML='';
+    const f=document.createElement('iframe');
+    f.className='frame';
+    f.setAttribute('sandbox','allow-scripts allow-pointer-lock');
+    let done=false;
+    const onMsg=e=>{ if(e.data&&e.data.__harness&&!done){ done=true; window.removeEventListener('message',onMsg); res(e.data.__harness); } };
+    window.addEventListener('message',onMsg);
+    setTimeout(()=>{ if(!done){ done=true; window.removeEventListener('message',onMsg); res({timeout:true,errors:['الصفحة ما بعتتش نتيجة الاختبار'],controls:[]}); } }, ms);
+    f.srcdoc=withHarness(html);
+    slot.appendChild(f);
+  });
+}
+function problemsOf(r){
+  const out=[];
+  if(r.timeout) out.push('الصفحة ما اشتغلتش أو ما ردتش على الاختبار');
+  (r.errors||[]).forEach(e=>out.push(e));
+  (r.controls||[]).forEach(c=>{ if(!c.ok) out.push('التحكم "'+c.name+'" عمل مشكلة: '+(c.err||'خطأ')); });
+  if(r.painted===false) out.push('الشاشة (canvas) فاضية، مفيش رسم ظاهر');
+  return out;
+}
+async function lookupSources(q){
+  const out=[];
+  const qq=String(q||'').slice(0,140);
+  try{
+    const r=await fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(qq)+'&format=json&no_html=1&skip_disambig=1');
+    if(r.ok){
+      const j=await r.json();
+      if(j.AbstractText) out.push({t:String(j.AbstractText).slice(0,400),s:j.AbstractURL||'duckduckgo.com'});
+      (j.RelatedTopics||[]).slice(0,3).forEach(x=>{ if(x&&x.Text) out.push({t:String(x.Text).slice(0,300),s:x.FirstURL||''}); });
+    }
+  }catch(e){}
+  try{
+    const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&origin=*&srsearch='+encodeURIComponent(qq));
+    if(r.ok){
+      const j=await r.json();
+      ((j.query&&j.query.search)||[]).forEach(x=>out.push({t:String(x.snippet||'').replace(/<[^>]+>/g,'').slice(0,300),s:'en.wikipedia.org/wiki/'+encodeURIComponent(x.title)}));
+    }
+  }catch(e){}
+  return out.slice(0,5);
+}
+function extractHtml(text){
+  let t=String(text||'').trim();
+  const fence=t.match(/```(?:html)?\s*([\s\S]*?)```/i);
+  if(fence) t=fence[1].trim();
+  const i=t.search(/<!doctype html|<html/i);
+  if(i>0) t=t.slice(i);
+  return t.trim();
+}
+
 /* ---------- chat rendering ---------- */
 function clearChat(){ $('#msgs').innerHTML=''; }
 function roundHeader(txt){ const d=document.createElement('div'); d.className='round'; d.innerHTML='<span>'+esc(txt)+'</span>'; $('#msgs').appendChild(d); }
@@ -133,76 +379,26 @@ function addMsg(p,note){
   const who=document.createElement('div'); who.className='who'; who.style.color=p.color; who.textContent=p.name+(note?' · '+note:'');
   const body=document.createElement('div'); body.textContent='بيفكر…';
   bub.append(who,body); row.append(av,bub); $('#msgs').appendChild(row);
-  bub.scrollIntoView({block:'end'});
   return {
     set(t){ bub.classList.remove('pend'); body.textContent=t; },
     err(m){ bub.classList.remove('pend'); bub.classList.add('err'); body.textContent=m; }
   };
 }
 
-/* ---------- run ---------- */
-async function start(){
-  if(busy) return;
-  const topic=$('#topic').value.trim();
-  if(!topic){ toast('اكتب الموضوع الأول'); $('#topic').focus(); return; }
-  const demo=$('#demo').checked;
-  const R=parseInt($('#rounds').value,10)||2;
-  const actives=demo?PROVIDERS.slice(0,3):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]);
-  if(!actives.length){ toast('حط مفتاح واحد على الأقل، أو شغّل وضع التجربة'); return; }
-  busy=true; $('#go').disabled=true; $('#go').textContent='شغال…';
-  $('#chat').style.display='block'; $('#final').style.display='none'; clearChat();
-  lastText=''; lastTopic=topic;
-  const tr={};
-  try{
-    for(let r=1;r<=R;r++){
-      roundHeader('الجولة '+AR(r)+(r>1?' · يشوفوا إجابات بعض':' · كل واحد يجاوب لوحده'));
-      const snap=Object.assign({},tr);
-      await Promise.all(actives.map(async (p,i)=>{
-        const others=Object.keys(snap).filter(id=>id!==p.id);
-        const prevBlock=others.length
-          ? 'إجابات باقي المساعدين:\n'+others.map(id=>'— '+byId(id).name+':\n'+snap[id]).join('\n\n')
-          : 'إجابتك السابقة:\n'+(snap[p.id]||'');
-        const box=addMsg(p, r===1?'':(others.length?'يشوف الباقي':'يحسّن إجابته'));
-        try{
-          const txt=demo?await demoAnswer(p,topic,r,i):await ask(p,SYS(topic), r===1?P1(topic):P2(topic,prevBlock));
-          tr[p.id]=txt; box.set(txt);
-        }catch(e){ box.err(String(e&&e.message||e)); }
-      }));
-    }
-    const answered=Object.keys(tr);
-    if(!answered.length){ roundHeader('مفيش إجابات'); return; }
-    roundHeader('التجميع النهائي');
-    const synth=actives.find(p=>tr[p.id])||byId(answered[0]);
-    const box=addMsg(synth,'يلخّص كلام الكل في قائمة واحدة');
-    let finalText='';
-    try{
-      const all=answered.map(id=>'— '+byId(id).name+':\n'+tr[id]).join('\n\n');
-      finalText=demo?await demoFinal(topic):await ask(synth,SYS(topic),PF(topic,all));
-      box.set(finalText);
-    }catch(e){
-      box.err(String(e&&e.message||e));
-      finalText=answered.map(id=>tr[id]).join('\n');
-    }
-    if(!String(finalText||'').trim()){ toast('المخرج فاضي، جرّب تاني'); return; }
-    showFinal(finalText,topic);
-  } finally {
-    busy=false; $('#go').disabled=false; $('#go').textContent='ابدأ التدريب';
-  }
+/* ---------- modes ---------- */
+function activesFor(demo){ return demo?PROVIDERS.slice(0,3):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]); }
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
+  $('#roundswrap').style.display=m==='text'?'block':'none';
+  $('#go').textContent=m==='text'?'ابدأ':(m==='code'?'ابني اللعبة':'اعمل الصورة');
+  $('#topic').placeholder=m==='text'?'مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح':(m==='code'?'مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط':'مثال: صورة سينمائية لشخص واقف على رصيف محطة الساعة 7 الصبح');
 }
-
-/* ---------- list parsing ---------- */
-function toAsciiDigits(s){ return String(s).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)); }
-function parseList(text){
-  const src=toAsciiDigits(text).replace(/\*\*/g,'').replace(/^#+\s*/gm,'');
-  const lines=src.split('\n').map(l=>l.trim()).filter(Boolean);
-  const out=[];
-  for(const l of lines){
-    const m=l.match(/^(?:[-•*–]|\d{1,2}\s*[\.\)\-:])\s*(.+)$/);
-    if(m && m[1].trim().length>3) out.push(m[1].trim());
-  }
-  if(!out.length){ for(const l of lines){ if(l.length>12) out.push(l); } }
-  const seen=new Set();
-  return out.filter(t=>{ const k=t.replace(/\s+/g,''); if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,14);
+function logLine(st,cls,txt){
+  const d=document.createElement('div'); d.className='line';
+  const s=document.createElement('span'); s.className='st '+cls; s.textContent=st;
+  const t=document.createElement('span'); t.textContent=txt;
+  d.append(s,t); $('#testlog').appendChild(d);
 }
 function showFinal(text,topic){
   lastText=String(text||'').trim(); lastTopic=topic;
@@ -211,33 +407,246 @@ function showFinal(text,topic){
   $('#final').style.display='block';
   $('#final').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function plain(){ return lastText; }
-function download(name,text,mime){
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([text],{type:mime||'text/plain;charset=utf-8'}));
-  a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+
+async function runText(){
+  const topic=$('#topic').value.trim();
+  const demo=$('#demo').checked;
+  const R=parseInt($('#rounds').value,10)||2;
+  const actives=activesFor(demo);
+  if(!actives.length){ toast('حط مفتاح واحد على الأقل، أو شغّل وضع التجربة'); return; }
+  $('#chat').style.display='block'; $('#final').style.display='none'; clearChat();
+  $('#codestage').style.display='none'; $('#imgout').style.display='none';
+  lastText=''; lastTopic=topic; monOpen(); monClear(); monStep('الموديلات بتجاوب…');
+  const tr={};
+  for(let r=1;r<=R;r++){
+    roundHeader('الجولة '+AR(r)+(r>1?' · يشوفوا إجابات بعض':' · كل واحد يجاوب لوحده'));
+    const snap=Object.assign({},tr);
+    await Promise.all(actives.map(async (p,i)=>{
+      const others=Object.keys(snap).filter(id=>id!==p.id);
+      const prevBlock=others.length
+        ? 'إجابات باقي المساعدين:\n'+others.map(id=>'— '+byId(id).name+':\n'+snap[id]).join('\n\n')
+        : 'إجابتك السابقة:\n'+(snap[p.id]||'');
+      const box=addMsg(p, r===1?'':(others.length?'يشوف الباقي':'يحسّن إجابته'));
+      const rid=p.id+'-'+r;
+      monRow(rid,p.name+' · بيكتب…');
+      try{
+        const txt=demo
+          ? await demoAnswer(p,topic,r,i,c=>monText(rid,c))
+          : await ask(p,SYS(topic), r===1?P1(topic):P2(topic,prevBlock),900,0.8,c=>monText(rid,c));
+        tr[p.id]=txt; box.set(txt); monDone(rid,p.name+' خلص',false);
+      }catch(e){ box.err(String(e&&e.message||e)); monDone(rid,p.name+': '+String(e&&e.message||e).slice(0,60),true); }
+    }));
+  }
+  const answered=Object.keys(tr);
+  if(!answered.length){ roundHeader('مفيش إجابات'); monStep('مفيش إجابات'); return; }
+  roundHeader('التجميع النهائي');
+  const synth=actives.find(p=>tr[p.id])||byId(answered[0]);
+  const box=addMsg(synth,'يلخّص كلام الكل في مخرج واحد');
+  monStep('التجميع النهائي · '+synth.name+' بيكتب المخرج');
+  monRow('final',synth.name+' · بيجمّع المخرج النهائي…');
+  let finalText='';
+  try{
+    const all=answered.map(id=>'— '+byId(id).name+':\n'+tr[id]).join('\n\n');
+    finalText=demo?await demoFinal(c=>monText('final',c)):await ask(synth,SYS(topic),PF(topic,all),900,0.6,c=>monText('final',c));
+    box.set(finalText); monDone('final','المخرج جاهز',false);
+  }catch(e){
+    box.err(String(e&&e.message||e));
+    finalText=answered.map(id=>tr[id]).join('\n');
+    monDone('final','التجميع فشل',true);
+  }
+  monStep('خلص');
+  if(!String(finalText||'').trim()){ toast('المخرج فاضي، جرّب تاني'); return; }
+  showFinal(finalText,topic);
 }
-function stamp(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+let liveBuf={};
+function liveCode(id,chunk){
+  if(!liveBuf[id]) liveBuf[id]='';
+  liveBuf[id]+=chunk;
+  const b=$('#codebox');
+  if(b){ b.textContent=liveBuf[id]; b.scrollTop=b.scrollHeight; }
+}
+async function runCode(){
+  const topic=$('#topic').value.trim();
+  const demo=$('#demo').checked;
+  const actives=activesFor(demo);
+  if(!actives.length){ toast('حط مفتاح واحد على الأقل، أو شغّل وضع التجربة'); return; }
+  $('#final').style.display='none'; $('#imgout').style.display='none'; $('#chat').style.display='none';
+  $('#codestage').style.display='block'; $('#testlog').innerHTML=''; $('#codebox').textContent='…'; $('#frameslot').innerHTML='';
+  $('#codetitle').textContent='بيبني…'; $('#codetag').textContent='';
+  lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={};
+  monOpen(); monClear(); monStep('الموديلات بتكتب الكود…');
+  try{
+    logLine('١','work','الموديلات بتكتب الكود، كل واحد لوحده…');
+    const drafts=[];
+    await Promise.all(actives.map(async (p)=>{
+      monRow(p.id,p.name+' · بيكتب كود…');
+      try{
+        const code=demo?await demoCode(c=>{monText(p.id,c);liveCode(p.id,c);}):await ask(p,SYS_CODE,P_CODE(topic),4500,0.5,c=>{monText(p.id,c);liveCode(p.id,c);});
+        drafts.push([p.id,code]);
+        monDone(p.id,p.name+' كتب '+AR(Math.round(code.length/1024))+' كيلو حرف',false);
+        logLine('✓','ok',p.name+' كتب نسخة ('+AR(Math.round(code.length/1024))+' كيلو حرف)');
+      }catch(e){
+        monDone(p.id,p.name+': '+String(e&&e.message||e).slice(0,60),true);
+        logLine('✕','bad',p.name+': '+String(e&&e.message||e).slice(0,120));
+      }
+    }));
+    if(!drafts.length) throw new Error('مفيش موديل كتب كود');
+    let html;
+    if(drafts.length===1){
+      html=extractHtml(drafts[0][1]);
+      logLine('·','work','نسخة واحدة، مفيش دمج');
+      monStep('نسخة واحدة، مفيش دمج');
+    }else{
+      monStep('بيدمج النسخ في نسخة واحدة…');
+      logLine('٢','work','بيدمج النسخ في نسخة واحدة…');
+      const synth=actives.find(p=>drafts.some(d=>d[0]===p.id))||byId(drafts[0][0]);
+      const all=drafts.map(d=>'### '+byId(d[0]).name+'\n'+extractHtml(d[1])).join('\n\n');
+      monRow('merge',synth.name+' · بيدمج…');
+      html=extractHtml(demo?await demoCode(c=>{monText('merge',c);liveCode('merge',c);}):await ask(synth,SYS_CODE,P_MERGE_CODE(topic,all),6000,0.4,c=>{monText('merge',c);liveCode('merge',c);}));
+      monDone('merge','النسخة النهائية جاهزة ('+AR(Math.round(html.length/1024))+' كيلو حرف)',false);
+      logLine('✓','ok','الدمج خلص ('+AR(Math.round(html.length/1024))+' كيلو حرف)');
+    }
+    let ok=false;
+    for(let attempt=1;attempt<=4;attempt++){
+      monStep('اختبار في المتصفح · محاولة '+AR(attempt));
+      logLine('▶','work','اختبار في متصفح جوه الصفحة (محاولة '+AR(attempt)+')…');
+      const r=await runSandbox(html,9000);
+      const clicked=(r.controls||[]).filter(x=>x.kind==='زر').length;
+      const filled=(r.controls||[]).filter(x=>x.kind!=='زر'&&x.kind!=='canvas').length;
+      const probs=problemsOf(r);
+      if(!probs.length){
+        monTest('✓ كل حاجة عدت: '+clicked+' زر، '+filled+' مدخل، والشاشة شغالة','ok');
+        logLine('✓','ok','اختبرت '+AR(clicked)+' زر و'+AR(filled)+' مدخل وشاشة اللعب، كل حاجة عدت من غير أخطاء');
+        ok=true; break;
+      }
+      monTest('✕ محاولة '+attempt+' فيها '+probs.length+' مشكلة','bad');
+      logLine('✕','bad','اختبرت '+AR(clicked)+' زر و'+AR(filled)+' مدخل، لقيت '+AR(probs.length)+' مشكلة:');
+      probs.slice(0,6).forEach(p=>logLine('·','bad','   '+p.slice(0,160)));
+      if(attempt===4) break;
+      monStep('بيدور على حل للمشكلة في مصادر موثوقة…');
+      logLine('⌕','work','بيدور على حل للمشكلة دي في مصادر موثوقة…');
+      const srcs=await lookupSources(probs[0]);
+      if(srcs.length){
+        monTest('لقيت '+srcs.length+' مصدر عن المشكلة','ok');
+        srcs.slice(0,2).forEach(x=>logLine('↗','ok','مصدر: '+x.t.slice(0,110)));
+      }else{
+        monTest('مفيش مصادر واضحة، هيصلّح من نفسه','work');
+        logLine('·','work','مفيش مصادر واضحة، هيصلّح من نفسه');
+      }
+      monStep('بيصلّح ويعيد الاختبار…');
+      logLine('✎','work','بيصلّح ويعيد الاختبار…');
+      monRow('fix'+attempt,(drafts[0]?byId(drafts[0][0]).name:'الموديل')+' · بيصلّح…');
+      html=extractHtml(demo?await demoFix(c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}):await ask(byId(drafts[0][0]),SYS_CODE,P_FIX(topic,html,probs,srcs),6000,0.3,c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}));
+      monDone('fix'+attempt,'نسخة مصلّحة جاهزة للاختبار',false);
+    }
+    lastHtml=html;
+    $('#codebox').textContent=html;
+    monStep(ok?'خلص · اللعبة جاهزة':'خلص · فيه مشاكل لسه');
+    $('#codetitle').textContent=ok?'اللعبة جاهزة ومتجرّبة':'اللعبة فيها مشاكل لسه';
+    $('#codetag').textContent=(ok?'اختبرت كل زر ومدخل والشاشة قبل التسليم · ':'فيه مشاكل مش متصلحة · ')+topic;
+    $('#codebox').textContent=html;
+    if(ok) logLine('★','ok','خلصت: اللعبة اتجرّبت زي ما المستخدم هيستخدمها وكل الأزرار اشتغلت');
+  }catch(e){
+    logLine('✕','bad','فشل: '+String(e&&e.message||e).slice(0,200));
+    monStep('فشل: '+String(e&&e.message||e).slice(0,80));
+    $('#codetitle').textContent='مقدرتش أكمّل';
+  }
+}
+
+async function runImage(){
+  const topic=$('#topic').value.trim();
+  const demo=$('#demo').checked;
+  if(!demo&&!keys.gemini){ toast('الصور محتاجة مفتاح Gemini من Google AI Studio'); return; }
+  $('#final').style.display='none'; $('#codestage').style.display='none'; $('#chat').style.display='none';
+  $('#imgout').style.display='block'; $('#imgslot').innerHTML=''; $('#imgtag').textContent='بيولّد الصورة…';
+  monOpen(); monClear(); monStep('بيولّد الصورة…');
+  monRow('img','Gemini · بيرسم…');
+  try{
+    let url,model;
+    if(demo){ await sleep(900); url=demoImage(topic); model='وضع التجربة'; }
+    else{ const r=await genImage(topic); url=r.url; model=r.model; }
+    lastImage=url;
+    const img=document.createElement('img'); img.src=url; img.alt=topic;
+    $('#imgslot').appendChild(img);
+    $('#imgtag').textContent='اتعملت بـ '+model+' · '+topic;
+    monDone('img','الصورة جاهزة',false); monStep('خلص · الصورة جاهزة');
+    $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){
+    $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,200);
+    monDone('img','فشل',true); monStep('فشل');
+  }
+}
+async function genImage(prompt){
+  const key=keys.gemini;
+  const models=[LS.get('ai_model_img','gemini-2.5-flash-image'),'gemini-2.5-flash-image-preview','gemini-2.0-flash-preview-image-generation'];
+  let last=null;
+  for(const m of models){
+    try{
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent?key='+encodeURIComponent(key),{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok){ last=new Error(errMsg(j,r)); continue; }
+      const parts=(((j.candidates||[])[0]||{}).content||{}).parts||[];
+      const p=parts.find(x=>x.inlineData&&x.inlineData.data);
+      if(p) return {url:'data:'+((p.inlineData.mimeType)||'image/png')+';base64,'+p.inlineData.data, model:m};
+      const txt=parts.map(x=>x.text||'').join(' ').trim();
+      last=new Error(txt?('الموديل رد بنص مش صورة: '+txt.slice(0,120)):'رد من غير صورة');
+    }catch(e){ last=e; }
+  }
+  throw last||new Error('مفيش صورة');
+}
+function demoImage(topic){
+  const c=document.createElement('canvas'); c.width=1024; c.height=640;
+  const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,1024,640);
+  g.addColorStop(0,'#f6c453'); g.addColorStop(.5,'#e07a3f'); g.addColorStop(1,'#2b3a67');
+  x.fillStyle=g; x.fillRect(0,0,1024,640);
+  x.fillStyle='rgba(0,0,0,.35)'; x.fillRect(0,470,1024,170);
+  x.fillStyle='#fff'; x.font='bold 44px system-ui'; x.textAlign='center';
+  x.fillText('صورة تجريبية (وضع التجربة)',512,540);
+  x.font='24px system-ui';
+  x.fillText(String(topic||'').slice(0,60),512,590);
+  return c.toDataURL('image/png');
+}
 
 /* ---------- misc ---------- */
-function toast(msg){
-  const d=document.createElement('div'); d.className='toast'; d.textContent=msg;
-  document.body.appendChild(d); setTimeout(()=>d.remove(),2800);
-}
+function toast(msg){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),2800); }
+function download(name,text,mime){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime||'text/plain;charset=utf-8'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000); }
+function stamp(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 /* ---------- wire ---------- */
-buildProvs();
-$('#go').onclick=start;
+buildProvs(); setMode('text');
+document.querySelectorAll('.tab').forEach(t=>{ t.onclick=()=>setMode(t.dataset.mode); });
+$('#monshow').onclick=()=>{ monOpen(); $('#monwrap').scrollIntoView({behavior:'smooth',block:'start'}); };
+$('#monhide').onclick=monClose;
+$('#go').onclick=async()=>{
+  if(busy) return;
+  const topic=$('#topic').value.trim();
+  if(!topic){ toast('اكتب الطلب الأول'); $('#topic').focus(); return; }
+  busy=true; $('#go').disabled=true; const label=$('#go').textContent; $('#go').textContent='شغال…';
+  try{
+    if(mode==='text') await runText();
+    else if(mode==='code') await runCode();
+    else await runImage();
+  }catch(e){ toast(String(e&&e.message||e).slice(0,120)); }
+  finally{ busy=false; $('#go').disabled=false; $('#go').textContent=label; }
+};
 $('#cp').onclick=async()=>{
-  const t=plain();
+  const t=lastText||$('#out').textContent;
   try{ await navigator.clipboard.writeText(t); toast('اتنسخ'); }
   catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('اتنسخ'); }
 };
 $('#dlmd').onclick=()=>download('output-'+stamp()+'.md','# '+lastTopic+'\n\n'+lastText+'\n','text/markdown;charset=utf-8');
 $('#dltxt').onclick=()=>download('output-'+stamp()+'.txt',lastTopic+'\n\n'+lastText+'\n','text/plain;charset=utf-8');
+$('#dlhtml').onclick=()=>{ if(lastHtml) download('game-'+stamp()+'.html',lastHtml,'text/html;charset=utf-8'); };
+if($('#showcode')) $('#showcode').onclick=()=>{ const b=$('#codebox'); b.style.display=b.style.display==='none'?'block':'none'; };
+$('#dlimg').onclick=()=>{ if(!lastImage) return; const a=document.createElement('a'); a.href=lastImage; a.download='image-'+stamp()+'.png'; a.click(); };
 const again=document.createElement('button'); again.className='btn ghost'; again.textContent='جرب تاني';
-again.onclick=()=>{ $('#final').style.display='none'; $('#chat').style.display='none'; $('#go').scrollIntoView({block:'center'}); };
+again.onclick=()=>{ $('#final').style.display='none'; $('#chat').style.display='none'; $('#codestage').style.display='none'; $('#imgout').style.display='none'; $('#topic').scrollIntoView({block:'center'}); };
 $('#final').querySelector('.btns').appendChild(again);
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
-window.__ai={get text(){return lastText;},start:start,providers:PROVIDERS,keys:()=>keys};
+if(location.search.indexOf('code')>=0){ setMode('code'); }
+window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox};
 })();
