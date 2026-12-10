@@ -22,6 +22,7 @@ let enabled=LS.get('ai_on',{gemini:true,groq:false,openrouter:false,anthropic:fa
 let busy=false,lastText='',lastTopic='',lastHtml='',lastImage='',mode='text',demoRepairs=0;
 
 /* ---------- provider UI ---------- */
+const rows={};
 function monOpen(){ $('#monwrap').style.display='block'; }
 function monClose(){ $('#monwrap').style.display='none'; }
 function monStep(t){ $('#monstep').textContent=t; }
