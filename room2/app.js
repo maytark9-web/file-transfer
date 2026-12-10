@@ -270,10 +270,19 @@ async function ask(p,system,user,maxTokens,temp,onText){
   throw new Error(p.name+': '+(last&&last.message||'فشل'));
 }
 
+
+const RUN_CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'">';
+function withCSP(html){
+  const h=String(html==null?'':html);
+  if(/<head[^>]*>/i.test(h)) return h.replace(/<head[^>]*>/i, m=>m+RUN_CSP);
+  if(/<html[^>]*>/i.test(h)) return h.replace(/<html[^>]*>/i, m=>m+'<head>'+RUN_CSP+'</head>');
+  return RUN_CSP+h;
+}
 function withHarness(html){
   const tag='<script>'+HARNESS+'<\/script>';
-  if(/<\/body>/i.test(html)) return html.replace(/<\/body>/i,tag+'</body>');
-  return html+tag;
+  const doc=withCSP(html);
+  if(/<\/body>/i.test(doc)) return doc.replace(/<\/body>/i,tag+'</body>');
+  return doc+tag;
 }
 function runSandbox(html,ms){
   return new Promise(res=>{
