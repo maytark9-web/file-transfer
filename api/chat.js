@@ -109,7 +109,7 @@ function geminiBody(body) {
 
 async function geminiCall(body) {
   const key = keyFor('gemini');
-  const model = body.model || 'gemini-2.5-flash';
+  const model = body.model || 'gemini-3.5-flash-lite';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body) });
@@ -123,7 +123,7 @@ async function geminiCall(body) {
 
 async function geminiStream(body, res) {
   const key = keyFor('gemini');
-  const model = body.model || 'gemini-2.5-flash';
+  const model = body.model || 'gemini-3.5-flash-lite';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(key);
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geminiBody(body) });
@@ -142,9 +142,9 @@ async function geminiStream(body, res) {
 async function geminiImage(body) {
   const key = keyFor('gemini');
   const models = body.model ? [body.model] : [
-    'gemini-2.5-flash-image',
-    'gemini-2.5-flash-image-preview',
-    'gemini-2.0-flash-preview-image-generation'
+    'gemini-3.1-flash-image',
+    'gemini-3-pro-image',
+    'gemini-2.5-flash-image'
   ];
   let last = null;
   for (const model of models) {
