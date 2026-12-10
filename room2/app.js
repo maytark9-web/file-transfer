@@ -188,6 +188,15 @@ function problemsOf(r){
   if(r.painted===false) out.push('الشاشة (canvas) فاضية، مفيش رسم ظاهر');
   return out;
 }
+function extractHtml(text){
+  let t=String(text||'').trim();
+  const fence=t.match(/```(?:html)?\s*([\s\S]*?)```/i);
+  if(fence) t=fence[1].trim();
+  const i=t.search(/<!doctype html|<html/i);
+  if(i>0) t=t.slice(i);
+  return t.trim();
+}
+
 /* ---------- room: exchange loop ---------- */
 let stopFlag=false;
 const LET=i=>String.fromCharCode(65+i);
@@ -201,6 +210,7 @@ function posSys(topic,p){
 function talkSys(topic,p,devil,leader){
   let s=persona(p)+'\nالطلب: "'+topic+'"\nإنت في محادثة جارية معاهم. اتكلم زي الواتساب: قصير جداً (٣ سطور كتير)، بالعربي، ووجّه كلامك لصاحب الرسالة بالاسم.';
   s+='\nقواعد الغرفة: ممنوع المجاملة. لو حد غلطان قول غلطه بالدليل. ممنوع توافق عشان بس تخلص. لو عندك اعتراض قوله. لو شايف حاجة أحسن قولها في سطر.';
+  s+='\nقواعد صارمة: رسالة قصيرة ومحددة. مقترح واحد بس في الرسالة. لازم ترد على النقطة اللي في آخر رسالة الأول، وبعد كده لو عندك حاجة جديدة اطرحها.';
   if(devil) s+='\nدورك دلوقتي: محامي الشيطان. اهجم على أقوى مقترح ("'+leader+'") وبيّن أكبر عيب فيه بصراحة، واقترح البديل الأحسن.';
   else s+='\nدورك: رد على آخر كلام. لو شايف المقترح اللي بنى عليه غلط، صحّحه. لو عندك إضافة بتفرق، قولها.';
   return s;
@@ -284,6 +294,10 @@ function pickSpeaker(actives){
 }
 function leaderOf(props,scores){ return props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0]; }
 
+const FIX_SYS='إنت بتصلّح ملف HTML واحد. بتاخد النسخة اللي عدّت التست قبل كده (لو موجودة) وبتصلّح فيها المشكلة بالظبط، من غير ما تغيّر أي حاجة تانية. رد بالملف كامل بالكود بس، من غير شرح ومن غير ```.';
+const FIX_USER=(v,prob,base)=>'المشكلة اللي ظهرت في التست: '+prob+'\n\nالنسخة الأساسية اللي بنشتغل عليها'+(base?' (آخر نسخة عدّت التست)':' (المقترح اللي في الغرفة)')+':\n'+v+'\n\nصلّح المشكلة دي بس وسيب الباقي زي ما هو.';
+let canon='', canonTested=false;
+
 /* ---------- phases ---------- */
 async function phasePositions(topic,actives,demo,props,msgs){
   roundHeader('قبل ما يتكلموا · كل واحد لوحده من غير ما يشوف حد');
@@ -323,15 +337,46 @@ async function scoreRound(topic,actives,props,scores,demo){
 async function testProposal(lead,props,scores,demo){
   if(!lead) return;
   const L=LET(props.indexOf(lead));
-  if(demo){ await sleep(260); lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست (في نفس وقت الكلام): المقترح '+L+' فتحته في متصفح جوه الصفحة · كل الأزرار شغالة · ٠ أخطاء'); renderBoard(props,scores,false); return; }
-  try{
-    const r=await runSandbox(lead.text,9000);
-    const probs=problemsOf(r);
-    lead.tested=probs.length?'bad':'ok';
-    if(!probs.length){ scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست (في نفس وقت الكلام): المقترح '+L+' اشتغل · كل الأزرار شغالة · ٠ أخطاء'); }
-    else { scores[lead.id]=(scores[lead.id]||0)-1; sysLine('التست: المقترح '+L+' فيه '+probs.length+' مشكلة: '+probs[0].slice(0,80)); }
-    renderBoard(props,scores,false);
-  }catch(e){}
+  const t0=Date.now(), MAXA=3, MAXMS=90000;
+  let version=canon||lead.text, fails=0, lastProb='', repairedFromCanon=!!canon;
+  for(let a=1;a<=MAXA;a++){
+    if(Date.now()-t0>MAXMS){
+      sysLine('وقفت عند المقترح '+L+': عدّيت الوقت المسموح للبناء ('+AR(Math.round((Date.now()-t0)/1000))+' ثانية). المشكلة اللي وقفت عندها: '+(lastProb||'—'));
+      break;
+    }
+    if(demo){
+      await sleep(240);
+      if(a===1){
+        lastProb='زر إعادة التشغيل مش شغال';
+        sysLine('تست ١ على المقترح '+L+' (الأساس: '+(repairedFromCanon?'آخر نسخة عدّت التست':'المقترح اللي في الغرفة')+'): فشل · '+lastProb);
+        fails=1;
+        version=lead.text; continue;
+      }
+      canon=version; canonTested=true; lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2;
+      sysLine('تست '+AR(a)+' على المقترح '+L+': نجح · كل الأزرار شغالة · ٠ أخطاء · دي النسخة الرسمية الوحيدة دلوقتي');
+      renderBoard(props,scores,false); return;
+    }
+    try{
+      const r=await runSandbox(version,9000);
+      const probs=problemsOf(r);
+      if(!probs.length){
+        canon=version; canonTested=true; lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2;
+        sysLine('تست '+AR(a)+' على المقترح '+L+': نجح · دي النسخة الرسمية الوحيدة دلوقتي');
+        renderBoard(props,scores,false); return;
+      }
+      const prob=probs[0]||'مشكلة غير معروفة';
+      sysLine('تست '+AR(a)+' على المقترح '+L+' (الأساس: '+(repairedFromCanon?'آخر نسخة عدّت':'المقترح نفسه')+'): '+AR(probs.length)+' مشكلة · '+prob.slice(0,70));
+      if(prob===lastProb) fails++; else { fails=1; lastProb=prob; }
+      lead.tested='bad';
+      if(fails>=2){
+        sysLine('فشل مرتين ورا بعض على نفس المشكلة · رجعت لآخر نسخة شغالة'+(canon?'':' — ومفيش نسخة شغالة قبل كده، فوقفت هنا بدل ما نلف في نفس الغلط'));
+        renderBoard(props,scores,false); return;
+      }
+      version=await ask(byId(lead.pid),FIX_SYS,FIX_USER(version,prob,!!canon),6000,0.3,null);
+      version=extractHtml(version);
+      repairedFromCanon=!!canon;
+    }catch(e){ sysLine('البناء وقف: '+String(e&&e.message||e).slice(0,90)); return; }
+  }
 }
 
 async function runRoom(){
@@ -415,7 +460,9 @@ async function runRoom(){
   }catch(e){ b.err(String(e&&e.message||e).slice(0,180)); }
   out=String(out||'').trim(); b.done(out);
   if(!out){ $('#status').textContent='المخرج فاضي، جرّب تاني'; return; }
-  showFinal(out,topic,LET(props.indexOf(win)));
+  const deliver = (isCodeOut(out)&&canonTested)?canon:out;
+  showFinal(deliver,topic,LET(props.indexOf(win)));
+  if(isCodeOut(out)&&!canonTested) $('#ftag').textContent='مخرج مش متجرب · التست ماعدّاش، دي نسخة تحت التجربة · '+topic;
   if(isImageAsk(topic)){
     $('#status').textContent='بيولّد الصورة من المخرج…';
     try{
