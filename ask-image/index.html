@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>اسأل بالصورة</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EEF1F5; --surface:#FFFFFF; --ink:#1B2433; --muted:#667085;
+  --accent:#2457D6; --accent-ink:#FFFFFF; --mine:#DCE6FB; --line:#D5DBE4; --danger:#C2362B;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#11161F; --surface:#1A212D; --ink:#E7ECF3; --muted:#98A2B3;
+    --accent:#6E95FF; --accent-ink:#0D1320; --mine:#24345A; --line:#2C3545; --danger:#FF7B70; color-scheme:dark; }
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,"Segoe UI",sans-serif;
+  display:flex;flex-direction:column;max-width:760px;margin:0 auto}
+header{padding:14px 16px;font-weight:600;font-size:1.1rem}
+#messages{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px}
+.empty{margin:auto;text-align:center;color:var(--muted);line-height:1.8}
+.msg{max-width:85%;padding:10px 14px;border-radius:16px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word}
+.msg.me{align-self:flex-start;background:var(--mine);border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-end;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{color:var(--danger)}
+.msg.typing::after{content:"";display:inline-block;width:2px;height:1.1em;background:var(--accent);
+  margin-inline-start:2px;vertical-align:text-bottom;animation:blink .8s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.msg.typing::after{animation:none}}
+.steps{margin-top:10px;font-size:.85rem;color:var(--muted)}
+.steps summary{cursor:pointer}
+.steps div{padding:2px 0}
+.msg img{display:block;max-width:100%;border-radius:10px;margin-bottom:6px}
+.msg .dl{display:inline-block;margin-top:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--accent);text-decoration:none;font-size:.85rem}
+.composer{background:var(--surface);border-top:1px solid var(--line);padding:10px 12px}
+.preview{display:none;position:relative;width:84px;margin-bottom:8px}
+.preview.on{display:block}
+.preview img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.preview button{position:absolute;top:-8px;left:-8px;width:26px;height:26px;border-radius:50%;border:none;
+  background:var(--ink);color:var(--bg);cursor:pointer;font-size:14px}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;
+  background:var(--bg);color:var(--ink);max-height:140px;min-height:44px}
+.icon{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:var(--bg);
+  color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.send{background:var(--accent);color:var(--accent-ink);border:none}
+.send:disabled{opacity:.4;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* camera */
+#cam{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:20}
+#cam.on{display:flex}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+.camBar{display:flex;justify-content:space-around;align-items:center;
+  padding:18px 0 calc(18px + env(safe-area-inset-bottom,0px))}
+.camBar button{background:none;border:none;color:#fff;font:inherit;cursor:pointer;min-width:70px}
+.shutter{width:72px;height:72px;border-radius:50%;border:4px solid #fff!important;background:rgba(255,255,255,.25)!important}
+.shutter:active{background:#fff!important}
+</style>
+</head>
+<body>
+<header>اسأل بالصورة</header>
+
+<main id="messages">
+  <p class="empty" id="empty">صوّر المسألة أو الحاجة اللي محيراك،<br>واكتب عايز تعمل فيها إيه، ودوس إرسال.</p>
+</main>
+
+<div class="composer">
+  <div class="preview" id="preview">
+    <img id="previewImg" alt="الصورة المرفقة">
+    <button id="removeImg" aria-label="شيل الصورة">✕</button>
+  </div>
+  <div class="row">
+    <button class="icon" id="openCam" aria-label="افتح الكاميرا">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+    <textarea id="text" rows="1" placeholder="اكتب عايز إيه… مثلًا: حل المسألة دي واشرحلي"></textarea>
+    <button class="icon send" id="send" aria-label="إرسال" disabled>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="transform:scaleX(-1)"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>
+    </button>
+  </div>
+  <!-- بديل لو الكاميرا المباشرة مش متاحة -->
+  <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
+</div>
+
+<div id="cam" role="dialog" aria-label="الكاميرا">
+  <video id="video" autoplay playsinline muted></video>
+  <div class="camBar">
+    <button id="closeCam">إلغاء</button>
+    <button class="shutter" id="snap" aria-label="صوّر"></button>
+    <button id="flip">لف الكاميرا</button>
+  </div>
+</div>
+
+<script>
+// ========= الإعدادات: حط رابط السيرفر بتاع الذكاء الاصطناعي هنا =========
+const API_URL = "http://127.0.0.1:8000/api/chat";   // سيرفرك المحلي: Ollama + diffusers
+
+// بتبعت النص والصورة مع بعض للسيرفر، والسيرفر يرجّع { reply: "..." }
+async function sendToAI(text, imageBlob){
+  if (imageBlob) imageBlob = await compressOut(imageBlob);
+  const fd = new FormData();
+  fd.append("message", text);
+  if (imageBlob) fd.append("image", imageBlob, "photo.jpg");
+  const res = await fetch(API_URL, { method:"POST", body:fd });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return await res.json();   // { reply: "...", image: "data:image/png;base64,..." (اختياري) }
+}
+// =====================================================================
+
+// ===== ضغط الصورة قبل ما تتبعت: نفس بوابة الاستوديو =====
+const OUT_MAX = 1280, OUT_BYTES = 240*1024, OUT_FLOOR_Q = 0.45;
+function blobToImage(blob){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(blob), im=new Image();
+    im.onload=()=>{ URL.revokeObjectURL(u); res(im); };
+    im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("bad image")); };
+    im.src=u;
+  });
+}
+async function compressOut(blob){
+  let im;
+  try{ im = await blobToImage(blob); }catch(e){ return blob; }
+  let side=OUT_MAX, q=0.8, out=null;
+  for(let i=0;i<7;i++){
+    const scale=Math.min(1, side/Math.max(im.naturalWidth, im.naturalHeight));
+    const w=Math.max(1,Math.round(im.naturalWidth*scale)), h=Math.max(1,Math.round(im.naturalHeight*scale));
+    const c=document.createElement("canvas"); c.width=w; c.height=h;
+    const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,w,h); cx.drawImage(im,0,0,w,h);
+    out = await new Promise(r=>c.toBlob(r,"image/jpeg",q));
+    if(out && out.size<=OUT_BYTES) break;
+    if(side>720) side=Math.max(720,Math.round(side*0.8)); else q=Math.max(OUT_FLOOR_Q, q-0.1);
+  }
+  return out || blob;
+}
+// زرار تحميل بياخد نفس النص الراجع بالحرف، ومفيش canvas في الطريق
+function downloadLink(src){
+  const m=/^data:image\/([a-z0-9.+-]+)/i.exec(src||"");
+  let ext = m ? m[1].toLowerCase() : "png";
+  if(ext==="jpeg") ext="jpg";
+  const a=document.createElement("a");
+  a.className="dl"; a.href=src; a.download="kino-"+Date.now()+"."+ext;
+  a.rel="noopener"; a.textContent="تنزيل الصورة";
+  return a;
+}
+// =======================================================
+
+
+const $ = id => document.getElementById(id);
+const video=$("video"), cam=$("cam"), textEl=$("text"), sendBtn=$("send");
+let stream=null, facing="environment", photo=null;
+
+function updateSend(){ sendBtn.disabled = !textEl.value.trim() && !photo; }
+
+async function openCamera(){
+  if (!navigator.mediaDevices?.getUserMedia){ $("fileInput").click(); return; }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:facing }, audio:false });
+    video.srcObject = stream;
+    cam.classList.add("on");
+  }catch(e){
+    // لو المستخدم رفض الإذن أو مفيش كاميرا: افتح اختيار صورة بدلها
+    $("fileInput").click();
+  }
+}
+function closeCamera(){
+  stream?.getTracks().forEach(t=>t.stop());
+  stream=null; cam.classList.remove("on");
+}
+function setPhoto(blob){
+  photo = blob;
+  $("previewImg").src = URL.createObjectURL(blob);
+  $("preview").classList.add("on");
+  updateSend(); textEl.focus();
+}
+
+$("openCam").onclick = openCamera;
+$("closeCam").onclick = closeCamera;
+$("flip").onclick = async ()=>{ facing = facing==="environment" ? "user" : "environment"; closeCamera(); await openCamera(); };
+$("snap").onclick = ()=>{
+  const c=document.createElement("canvas");
+  c.width=video.videoWidth; c.height=video.videoHeight;
+  c.getContext("2d").drawImage(video,0,0);
+  c.toBlob(b=>{ setPhoto(b); closeCamera(); }, "image/jpeg", 0.85);
+};
+$("fileInput").onchange = e=>{ const f=e.target.files[0]; if(f) setPhoto(f); e.target.value=""; };
+$("removeImg").onclick = ()=>{ photo=null; $("preview").classList.remove("on"); updateSend(); };
+
+textEl.oninput = ()=>{ textEl.style.height="auto"; textEl.style.height=textEl.scrollHeight+"px"; updateSend(); };
+
+function addMsg(who, text, img){
+  $("empty")?.remove();
+  const d=document.createElement("div");
+  d.className="msg "+who;
+  d.dir="auto";   // الاتجاه بيتحدد من اللغة: عربي يمين، إنجليزي وألماني شمال
+  if(img){ const i=document.createElement("img"); i.src=URL.createObjectURL(img); i.alt="صورة"; d.appendChild(i); }
+  if(text) d.appendChild(document.createTextNode(text));
+  $("messages").appendChild(d);
+  d.scrollIntoView({behavior:"smooth", block:"end"});
+  return d;
+}
+
+// ========= تأثير الكتابة حرف بحرف =========
+const TYPE_SPEED = 28;   // سرعة الحرف بالمللي ثانية (رقم أصغر = أسرع)
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+async function typeWriter(el, text){
+  el.textContent = "";
+  el.classList.add("typing");
+  const node = document.createTextNode("");
+  el.appendChild(node);
+  // تقسيم النص لحروف حقيقية في أي لغة (هندي، تاي، كوري، إيموجي...) من غير ما الحرف يتكسر
+  const chars = window.Intl?.Segmenter
+    ? Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(text), s=>s.segment)
+    : Array.from(text);
+  for (const ch of chars){
+    node.data += ch;   // الحرف بيتضاف لنفس النص، فالحروف العربي بتلزق في بعض لوحدها والمسافات بتظهر طبيعي
+    let delay = TYPE_SPEED + Math.random()*20;          // تفاوت بسيط زي الكتابة الحقيقية
+    if (ch === " ") delay += 15;                        // وقفة صغيرة بين الكلمات
+    if (/[.!?؟،,:\n]/.test(ch)) delay += 180;           // وقفة أطول بعد علامات الترقيم
+    if (/[\u064B-\u0652]/.test(ch)) delay = 0;          // التشكيل يظهر مع حرفه فورًا
+    await sleep(delay);
+    el.scrollIntoView({block:"end"});
+  }
+  el.classList.remove("typing");
+}
+// ==========================================
+
+sendBtn.onclick = async ()=>{
+  const text=textEl.value.trim(), img=photo;
+  if(!text && !img) return;
+  addMsg("me", text, img);
+  textEl.value=""; textEl.style.height="auto";
+  photo=null; $("preview").classList.remove("on"); updateSend();
+  const wait = addMsg("ai", "بيفكر…");
+  try{
+    const data = await sendToAI(text, img);
+    await typeWriter(wait, data.reply || "");
+    if (data.steps?.length){
+      const s = document.createElement("details");
+      s.className = "steps";
+      const sum = document.createElement("summary");
+      sum.textContent = `اللي عمله في المتصفح (${data.steps.length} خطوة)`;
+      s.appendChild(sum);
+      data.steps.forEach(t => { const p = document.createElement("div"); p.textContent = t; s.appendChild(p); });
+      wait.appendChild(s);
+    }
+    const imgs = [...(data.images || []), ...(data.image ? [data.image] : [])];
+    imgs.forEach(src => {
+      const im = document.createElement("img");
+      im.src = src; im.alt = "صورة من الذكاء الاصطناعي";
+      im.style.marginTop = "8px";
+      wait.appendChild(im);
+      wait.appendChild(downloadLink(src));
+      im.onload = () => im.scrollIntoView({behavior:"smooth", block:"end"});
+    });
+  }catch(e){
+    wait.textContent = "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.";
+    wait.classList.add("err");
+  }
+};
+</script>
+</body>
+</html>
