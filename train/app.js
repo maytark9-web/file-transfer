@@ -65,17 +65,18 @@ function buildProvs(){
       +'<span class="pname">'+esc(p.name)+'</span><span class="psub">'+esc(p.sub)+'</span>'
       +'<label class="sw"><input type="checkbox" class="use"'+(enabled[p.id]?' checked':'')+'> استخدم</label></div>'
       +'<input class="in key" type="password" autocomplete="off" placeholder="API key" value="'+esc(pkey(p.id))+'">'
-      +'<input class="in mdl" placeholder="الموديل" dir="ltr" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">'
-      +'<div class="ktest"><button class="btn ghost tbtn">اختبر المفتاح</button><span class="kstat"></span></div>';
+      +'<div class="ktest"><button class="btn ghost tbtn">اختبر المفتاح</button><span class="kstat"></span></div>'
+      +'<div class="mchosen hint" style="font-size:11px;text-align:right;opacity:.8"></div>';
     box.appendChild(d);
     const keyIn=d.querySelector('.key');
     const stat=d.querySelector('.kstat');
     const btn=d.querySelector('.tbtn');
     d.querySelector('.use').onchange=e=>{ enabled[p.id]=e.target.checked; LS.set('ai_on',enabled); d.classList.toggle('off',!e.target.checked); paintWillUse(); };
-    const setKey=()=>{ const v=keyIn.value.trim(); if(p.id==='hf'){ LS.set('hf_key',v); } else { if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); } paintWillUse(); };
+    const setKey=()=>{ const v=keyIn.value.trim(); if(p.id==='hf'){ LS.set('hf_key',v); } else { if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); } paintWillUse(); if(v) autoModel(p); };
     keyIn.oninput=setKey;
     keyIn.onblur=setKey;
-    d.querySelector('.mdl').oninput=e=>{ const v=e.target.value.trim(); if(v) LS.set('ai_model_'+p.id,v); };
+    d.querySelector('.mchosen').id='mchosen-'+p.id;
+    if(pkey(p.id)) autoModel(p);
     btn.onclick=()=>testProviderKey(p,stat,btn);
   });
   paintWillUse();
@@ -101,6 +102,7 @@ async function testProviderKey(p,statEl,btn){
     const m=LS.get('ai_model_'+p.id,p.model);
     const t=await callOnce(p,key,m,'رد بكلمة واحدة بس.','قل: تمام',12,0);
     statEl.className='kstat ok'; statEl.textContent='شغال ✓ المفتاح مقبول ('+String(t||'').trim().slice(0,20)+')';
+    autoModel(p);
   }catch(e){
     const msg=String(e&&e.message||e).slice(0,150);
     const bad=/api key|key not valid|invalid|unauthor|401|403|permission|مفتاح/i.test(msg);
@@ -122,6 +124,81 @@ function isRetiredMsg(msg){ return /no longer available|not available to new use
 let usedModel='',modelNote='';
 function paintModel(p){
   try{ const el=document.getElementById('modelline'); if(el) el.textContent='آخر رد جه من: '+p.name+' · '+usedModel+(modelNote?' · '+modelNote:''); }catch(e){}
+}
+
+/* ---------- auto model picking (no typing) ---------- */
+const BADMODEL=/embed|aqa|tts|whisper|dall|moderation|rerank|guard|vision-encoder|audio|live|native-audio|deprecated/i;
+const MODEL_PREF={
+  gemini:[/3\.5-flash-lite/i,/3\.6-flash/i,/3\.8-flash-lite/i,/flash-lite/i,/flash/i,/pro/i],
+  groq:[/llama-3\.3-70b/i,/70b/i,/llama/i,/qwen/i,/mixtral/i],
+  openrouter:[/auto/i,/llama-3\.3-70b/i],
+  openai:[/^gpt-6$/i,/^gpt-6/i,/^gpt-5/i,/gpt/i],
+  anthropic:[/haiku-5/i,/haiku/i,/sonnet-5/i,/sonnet/i],
+  xai:[/grok-4\.7/i,/grok-4/i,/grok/i],
+  hf:[/Qwen2\.5-72B-Instruct/i,/Llama-3\.1-70B-Instruct/i,/Qwen2\.5-Coder-32B/i,/Llama-3\.1-8B/i,/3B-Instruct/i],
+  hfl:[/Llama-3\.1-70B-Instruct/i,/Llama-3\.1-8B/i,/3B-Instruct/i]
+};
+function listUrl(p){
+  return p.id==='gemini'?'https://generativelanguage.googleapis.com/v1beta/models?key='
+    :p.id==='anthropic'?'https://api.anthropic.com/v1/models'
+    :p.id==='hf'||p.id==='hfl'?'https://router.huggingface.co/v1/models'
+    :p.id==='groq'?'https://api.groq.com/openai/v1/models'
+    :p.id==='openai'?'https://api.openai.com/v1/models'
+    :p.id==='xai'?'https://api.x.ai/v1/models'
+    :'https://openrouter.ai/api/v1/models';
+}
+function listHeaders(p,key){
+  if(p.id==='gemini') return {};
+  const h={'Authorization':'Bearer '+key};
+  if(p.id==='anthropic'){ delete h.Authorization; h['x-api-key']=key; h['anthropic-version']='2023-06-01'; h['anthropic-dangerous-direct-browser-access']='true'; }
+  return h;
+}
+async function fetchModelIds(p,key){
+  const r=await fetch(listUrl(p)+(p.id==='gemini'?encodeURIComponent(key):''),{headers:listHeaders(p,key)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(errMsg(j,r));
+  const arr=(j.data||j.models||[]);
+  return arr.map(m=>String(m.id||m.name||'').replace(/^models\//,'')).filter(Boolean);
+}
+function pickBest(ids,prefs){
+  let best='',bs=-1;
+  ids.forEach(id=>{
+    let s=0;
+    for(let i=0;i<prefs.length;i++){ if(prefs[i].test(id)){ s=prefs.length-i; break; } }
+    if(s>bs){ bs=s; best=id; }
+  });
+  return best;
+}
+async function autoModel(p,statEl){
+  const key=pkey(p.id);
+  if(!key){ const d=migrateModel(p.model); LS.set('ai_model_'+p.id,d); paintChosen(p,d); return d; }
+  try{
+    const ids=(await fetchModelIds(p,key)).filter(id=>!BADMODEL.test(id));
+    const best=pickBest(ids,MODEL_PREF[p.id]||[])||migrateModel(p.model);
+    LS.set('ai_model_'+p.id,best); paintChosen(p,best);
+    return best;
+  }catch(e){
+    const d=migrateModel(p.model);
+    LS.set('ai_model_'+p.id,d);
+    paintChosen(p,d,' · مش قدرت أجيب قايمة الموديلات، استخدمت الافتراضي');
+    return d;
+  }
+}
+async function autoImageModel(){
+  const key=keys.gemini||'';
+  if(!key){ const d=migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')); LS.set('ai_model_img',d); return d; }
+  try{
+    const ids=(await fetchModelIds({id:'gemini'},key)).filter(id=>/-image/i.test(id)&&!/deprecated/i.test(id));
+    const best=pickBest(ids,[/3\.1-flash-image/i,/3-pro-image/i,/image/i])||migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image'));
+    LS.set('ai_model_img',best);
+    return best;
+  }catch(e){ return migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')); }
+}
+function paintChosen(p,model,extra){
+  try{
+    const el=document.getElementById('mchosen-'+p.id);
+    if(el) el.textContent=model?('الموديل اللي هيشتغل: '+model+(extra||'')):'';
+  }catch(e){}
 }
 function errMsg(j,r){
   const e=j&&j.error;
@@ -1087,6 +1164,7 @@ async function runImage(){
 }
 async function genImage(prompt){
   const key=keys.gemini;
+  try{ await autoImageModel(); }catch(e){}
   const models=[migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')),'gemini-3.1-flash-image','gemini-3-pro-image'];
   let last=null;
   for(const m of models){
