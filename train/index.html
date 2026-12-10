@@ -173,7 +173,13 @@ details.card summary::-webkit-details-marker{display:none}
       <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها. الصور محتاجة مفتاح Gemini.</div>
       <div class="hint" id="willuse" style="font-weight:600;color:#075E54"></div>
       <div id="provs"></div>
-      <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (ردود وهمية، من غير أي مفاتيح)</label>
+      <div class="prov" id="hfbox" style="margin-top:8px;display:none">
+        <div class="prow"><span class="pdot" style="background:#FFB400"></span><span class="pname">Hugging Face</span><span class="psub">صورة من غير علامة مائية</span></div>
+        <input class="in" id="hfkey" type="password" autocomplete="off" placeholder="hf_... (مفتاح مجاني من huggingface.co/settings/tokens)">
+        <div class="ktest"><button class="btn ghost" id="hftest">اختبر المفتاح</button><span class="kstat" id="hfstat"></span></div>
+        <div class="hint" style="text-align:right">بمفتاح HF مجاني الصورة بتطلع من غير علامة مائية (FLUX.1-schnell). من غيره بتطلع من Pollinations مجانًا وبعلامة صغيرة.</div>
+      </div>
+            <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (ردود وهمية، من غير أي مفاتيح)</label>
       <button class="btn" id="go">ابدأ</button>
       <button class="btn ghost" id="monshow" style="width:100%;margin-top:8px">افتح الشاشة (تشوف اللي بيحصل لحظة بلحظة)</button>
     </div>
@@ -256,6 +262,6 @@ details.card summary::-webkit-details-marker{display:none}
     <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص. الكود اللي بتتولد بيشتغل في صندوق معزول جوه الصفحة.</div>
   </div>
 </div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>
