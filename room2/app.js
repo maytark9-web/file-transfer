@@ -460,9 +460,14 @@ async function runRoom(){
   }catch(e){ b.err(String(e&&e.message||e).slice(0,180)); }
   out=String(out||'').trim(); b.done(out);
   if(!out){ $('#status').textContent='المخرج فاضي، جرّب تاني'; return; }
-  const deliver = (isCodeOut(out)&&canonTested)?canon:out;
-  showFinal(deliver,topic,LET(props.indexOf(win)));
-  if(isCodeOut(out)&&!canonTested) $('#ftag').textContent='مخرج مش متجرب · التست ماعدّاش، دي نسخة تحت التجربة · '+topic;
+  if(isCodeOut(out)){
+    sysLine('قبل التسليم: بختبر المخرج في متصفح جوه الصفحة…');
+    const fake={id:'final',pid:writer.id,name:writer.name,text:out,tested:''};
+    await testProposal(fake,[fake],{},demo);
+    if(canonTested) out=canon;
+  }
+  showFinal(out,topic,LET(props.indexOf(win)));
+  if(isCodeOut(out)&&!canonTested) $('#ftag').textContent='مش متجرب · التست ماعدّاش، دي نسخة تحت التجربة · '+topic;
   if(isImageAsk(topic)){
     $('#status').textContent='بيولّد الصورة من المخرج…';
     try{
