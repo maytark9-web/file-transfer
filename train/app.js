@@ -18,7 +18,7 @@ const RANK=['anthropic','openai','gemini','xai','openrouter','groq'];
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
 
 let keys=LS.get('ai_keys',{});
-let enabled=LS.get('ai_on',{gemini:true,groq:true,openrouter:true,anthropic:false,openai:false,xai:false});
+let enabled=LS.get('ai_on',{gemini:true,groq:false,openrouter:false,anthropic:false,openai:false,xai:false});
 let busy=false,lastText='',lastTopic='',lastHtml='',lastImage='',mode='text',demoRepairs=0;
 
 /* ---------- provider UI ---------- */
@@ -102,7 +102,7 @@ async function gemini(key,model,system,user,maxTokens,temp){
   if(!r.ok) throw httpErr(errMsg(j,r));
   const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
   const t=parts.map(x=>x.text||'').join('').trim();
-  if(!t) throw new Error('رد فاضي');
+  if(!t) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return t;
 }
 async function geminiStream(key,model,system,user,maxTokens,temp,onText){
@@ -117,7 +117,7 @@ async function geminiStream(key,model,system,user,maxTokens,temp,onText){
     const parts=(((obj.candidates||[])[0]||{}).content||{}).parts||[];
     parts.forEach(p=>{ if(p&&p.text){ full+=p.text; onText&&onText(p.text); } });
   });
-  if(!full.trim()) throw new Error('رد فاضي');
+  if(!full.trim()) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return full;
 }
 async function anthropic(key,model,system,user,maxTokens,temp){
@@ -127,7 +127,7 @@ async function anthropic(key,model,system,user,maxTokens,temp){
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw httpErr(errMsg(j,r));
   const t=((j.content)||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
-  if(!t) throw new Error('رد فاضي');
+  if(!t) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return t;
 }
 async function anthropicStream(key,model,system,user,maxTokens,temp,onText){
@@ -139,7 +139,7 @@ async function anthropicStream(key,model,system,user,maxTokens,temp,onText){
   await readSSE(r,obj=>{
     if(obj.type==='content_block_delta'&&obj.delta&&obj.delta.text){ full+=obj.delta.text; onText&&onText(obj.delta.text); }
   });
-  if(!full.trim()) throw new Error('رد فاضي');
+  if(!full.trim()) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return full;
 }
 function oaBase(p){
@@ -160,7 +160,7 @@ async function openaiish(p,key,model,system,user,maxTokens,temp){
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw httpErr(errMsg(j,r));
   const t=(((j.choices||[])[0]||{}).message||{}).content||'';
-  if(!String(t).trim()) throw new Error('رد فاضي');
+  if(!String(t).trim()) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return String(t).trim();
 }
 async function openaiStream(p,key,model,system,user,maxTokens,temp,onText){
@@ -173,7 +173,7 @@ async function openaiStream(p,key,model,system,user,maxTokens,temp,onText){
     const d=(((obj.choices||[])[0]||{}).delta||{}).content;
     if(d){ full+=d; onText&&onText(d); }
   });
-  if(!full.trim()) throw new Error('رد فاضي');
+  if(!full.trim()) throw new Error('رد فاضي — المفتاح غلط أو الرصيد خلص');
   return full;
 }
 async function callOnce(p,key,model,system,user,maxTokens,temp){
@@ -609,6 +609,25 @@ function addMsg(p,note){
 
 /* ---------- modes ---------- */
 function activesFor(demo){ return demo?PROVIDERS.slice(0,3):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]); }
+function noKeyMessage(){
+  const sel=PROVIDERS.filter(p=>enabled[p.id]);
+  const missing=sel.filter(p=>!keys[p.id]).map(p=>p.name);
+  if(!sel.length) return 'مفيش موديل متشغّل. شغّل Gemini من "مفاتيح الموديلات" وحط المفتاح بتاعه — Gemini هو الافتراضي.';
+  if(missing.length===sel.length) return 'مفيش مفتاح متسجل للموديلات اللي مختارها: '+missing.join(' · ')+'. حط مفتاح Gemini من Google AI Studio (aistudio.google.com/apikey) في خانة Gemini تحت، أو شغّل وضع التجربة.';
+  return 'المفاتيح الناقصة: '+missing.join(' · ')+'. كمّل المفتاح أو اقفل الموديل ده.';
+}
+function showDeadEnd(title,detail,lines){
+  $('#codestage').style.display='block';
+  $('#codetitle').textContent=title;
+  $('#codetag').textContent=detail;
+  $('#codebox').textContent=detail;
+  const slot=$('#frameslot');
+  slot.innerHTML='';
+  const d=document.createElement('div'); d.className='ph';
+  d.style.cssText='padding:14px;font-size:13px;line-height:1.8;color:#8c2f2a;background:#fdeaea;border-radius:10px';
+  d.textContent=detail; slot.appendChild(d);
+  (lines||[]).forEach(l=>logLine(l[0],l[1],l[2]));
+}
 function setMode(m){
   mode=m;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
@@ -739,9 +758,17 @@ async function runCode(){
   const topic=$('#topic').value.trim();
   const demo=$('#demo').checked;
   const actives=activesFor(demo);
-  if(!actives.length){ toast('حط مفتاح واحد على الأقل، أو شغّل وضع التجربة'); return; }
+  if(!topic){ toast('اكتب الطلب الأول'); $('#topic').focus(); return; }
+  if(!actives.length){
+    $('#codestage').style.display='block';
+    const msg=noKeyMessage();
+    showDeadEnd('محتاج مفتاح موديل','المشكلة: مفيش مفتاح متسجل للموديل المختار. '+msg,[['✕','bad',msg]]);
+    $('#codestage').scrollIntoView({behavior:'smooth',block:'start'});
+    return;
+  }
   $('#final').style.display='none'; $('#imgout').style.display='none'; $('#chat').style.display='none';
-  $('#codestage').style.display='block'; $('#testlog').innerHTML=''; $('#codebox').textContent='…'; $('#frameslot').innerHTML='';
+  $('#codestage').style.display='block'; $('#testlog').innerHTML=''; $('#codebox').textContent='الكود هيظهر هنا لحظة بلحظة…';
+  $('#frameslot').innerHTML='<div class="ph">النتيجة هتشتغل هنا بعد ما الكود يخلص</div>';
   $('#codetitle').textContent='بيبني…'; $('#codetag').textContent='';
   $('#scopecard').style.display='none'; $('#scope').textContent=''; $('#contract').innerHTML=''; $('#gaps').style.display='none'; $('#gaps').textContent='';
   lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={}; srcLog=[]; renderSrcLog();
@@ -797,7 +824,13 @@ async function runCode(){
         logLine('✕','bad',p.name+': '+String(e&&e.message||e).slice(0,120));
       }
     }));
-    if(!drafts.length) throw new Error('مفيش موديل كتب كود');
+    if(!drafts.length){
+      const sel=actives.map(p=>p.name).join(' · ');
+      const msg='الموديلات اللي جرّبتها ('+sel+') مردتش. لو المفتاح غلط أو الرصيد خلص، ده اللي بيحصل. راجع المفتاح في "مفاتيح الموديلات" أو جرّب موديل تاني.';
+      showDeadEnd('محدش رجّع كود',msg,[['✕','bad',msg]]);
+      monStep('محدش رجّع كود');
+      return;
+    }
     let html;
     if(drafts.length===1){
       html=extractHtml(drafts[0][1]);
