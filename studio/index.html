@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <header class="top">
@@ -56,7 +56,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=11" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=12" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -67,15 +67,24 @@
       <div class="container">
         <div class="box">
           <h3>استوديو الصور</h3>
-          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية. وبعد ما تطلع، تقدر تعدّلها بكلام.</p>
-          <input type="text" id="imgPrompt" placeholder="اكتب وصف الصورة... مثال: قطة رائد فضاء على القمر" />
+          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية. وصف واحد بعدد صور، أو كل سطر وصف مختلف (لحد ٤).</p>
+          <textarea id="imgPrompt" rows="2" placeholder="وصف الصورة... أو كل سطر وصف مختلف"></textarea>
           <div class="row">
-            <button class="btn primary" id="genImgBtn">توليد الصورة</button>
+            <label class="hint" for="imgCount">عدد الصور للوصف الواحد</label>
+            <select id="imgCount" style="width:auto">
+              <option value="1">١</option>
+              <option value="2">٢</option>
+              <option value="3">٣</option>
+              <option value="4">٤</option>
+            </select>
+            <button class="btn primary" id="genImgBtn">توليد</button>
             <button class="btn" id="pickImgBtn">اختار صورة من جهازك</button>
             <button class="btn" id="dlImgBtn" disabled>تحميل الصورة</button>
           </div>
           <input type="file" id="imgFile" accept="image/*" hidden />
+          <div class="hint" id="usageLine"></div>
         </div>
+        <div class="img-grid" id="imgGrid"></div>
         <div class="img-frame" id="imgFrame">
           <div class="img-empty" id="imgEmpty">مفيش صورة لسه. اكتب وصف واضغط توليد.</div>
           <img id="imgOut" alt="" hidden />

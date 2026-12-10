@@ -34,6 +34,7 @@ const store = (function () {
   if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
   if (typeof d.model !== 'string') d.model = '';
   if (!d.preset || typeof d.preset !== 'object') d.preset = { on: false, text: '' };
+  if (!d.usage || typeof d.usage !== 'object') d.usage = { date: '', images: 0, edits: 0 };
   return d;
 })();
 
@@ -568,11 +569,35 @@ async function buildProgram() {
   }
 }
 
-/* ---------- image studio: generate, then edit the picture you have ---------- */
+/* ---------- image studio: batch generate, then edit ---------- */
 const MAX_SIDE = 511;           /* the edit route takes nothing 512 or bigger */
+const MAX_BATCH = 4;
 let currentImage = '';
 let currentMeta = '';
 let imgHistory = [];
+let batchTiles = [];
+
+function todayKey() { return new Date().toISOString().slice(0, 10); }
+
+function usage() {
+  if (!store.usage || store.usage.date !== todayKey()) store.usage = { date: todayKey(), images: 0, edits: 0 };
+  return store.usage;
+}
+
+function bump(kind) {
+  const u = usage();
+  u[kind] = (u[kind] || 0) + 1;
+  save();
+  renderUsage();
+}
+
+function renderUsage() {
+  const line = $('#usageLine');
+  if (!line) return;
+  const u = usage();
+  line.textContent = 'النهاردة من الصفحة دي: ' + u.images + ' صورة و ' + u.edits + ' تعديل. ' +
+    'رصيد Cloudflare المجاني 10,000 Neurons في اليوم، بيتجدد 00:00 UTC.';
+}
 
 function imgShow(url, meta) {
   const img = $('#imgOut');
@@ -653,59 +678,152 @@ async function shrink(dataUrl, maxSide) {
   return c.toDataURL('image/jpeg', 0.92);
 }
 
-async function generateImage() {
-  const prompt = $('#imgPrompt').value.trim();
-  if (!prompt) { toast('اكتب وصف الصورة'); return; }
+function renderGrid() {
+  const grid = $('#imgGrid');
+  if (!grid) return;
+  grid.textContent = '';
+  if (!batchTiles.length) return;
+
+  batchTiles.forEach((t) => {
+    const tile = el('div', 'tile');
+    if (t.state === 'ok') {
+      const im = document.createElement('img');
+      im.src = t.url;
+      im.alt = t.prompt;
+      tile.appendChild(im);
+      tile.appendChild(el('div', 'tile-meta', t.model || 'السيرفر'));
+      const acts = el('div', 'tile-acts');
+
+      const ed = el('button', 'btn small primary', 'عدّل');
+      ed.addEventListener('click', () => {
+        $('#editPrompt').focus();
+        editImage(t.url);
+      });
+      const dl = el('button', 'btn small', 'تنزيل');
+      dl.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = t.url;
+        a.download = 'kino-' + Date.now() + '.png';
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+      const use = el('button', 'btn small', 'استخدم كصورة حالية');
+      use.addEventListener('click', () => {
+        imgPush();
+        imgShow(t.url, 'الموديل: ' + (t.model || 'السيرفر'));
+        $('#editStatus').textContent = 'دي الصورة الحالية. اكتب التعديل واضغط عدّل الصورة.';
+        $('#editStatus').style.color = 'var(--muted)';
+      });
+      acts.appendChild(ed);
+      acts.appendChild(dl);
+      acts.appendChild(use);
+      tile.appendChild(acts);
+    } else if (t.state === 'run') {
+      tile.appendChild(el('div', 'tile-wait', 'بيتولد...'));
+      tile.appendChild(el('div', 'tile-meta', String(t.prompt).slice(0, 60)));
+    } else {
+      tile.appendChild(el('div', 'tile-wait bad', 'فشلت'));
+      tile.appendChild(el('div', 'tile-meta', t.err || 'خطأ'));
+      tile.appendChild(el('div', 'tile-meta', String(t.prompt).slice(0, 60)));
+    }
+    grid.appendChild(tile);
+  });
+
+  const ok = batchTiles.filter((t) => t.state === 'ok').length;
+  const fail = batchTiles.filter((t) => t.state === 'fail').length;
+  if (fail) {
+    const note = el('div', 'hint bad', 'طلعت ' + ok + ' من ' + batchTiles.length + '. ' + fail +
+      ' ما رجعوش، والسبب مكتوب على الصورة اللي فشلت.');
+    grid.appendChild(note);
+  }
+}
+
+async function genBatch() {
+  const lines = $('#imgPrompt').value.split('\n').map((x) => x.trim()).filter(Boolean);
+  const count = Math.max(1, Math.min(MAX_BATCH, parseInt($('#imgCount').value, 10) || 1));
+  if (!lines.length) { toast('اكتب وصف الصورة'); return; }
+  const prompts = lines.length > 1 ? lines.slice(0, MAX_BATCH) : new Array(count).fill(lines[0]);
   const btn = $('#genImgBtn');
   if (btn.disabled) return;
   btn.disabled = true;
   const old = btn.textContent;
   btn.textContent = 'بيتولد...';
-  imgState('بنولّد الصورة على السيرفر...', false);
   $('#editStatus').textContent = '';
 
-  try {
-    const res = await fetch(API_IMAGE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, stream: false })
-    });
-    const raw = await res.text().catch(() => '');
-    let j = null;
-    try { j = JSON.parse(raw); } catch (e) {}
+  batchTiles = prompts.map((p, i) => ({ prompt: p, url: '', model: '', state: 'run', err: '', i }));
+  renderGrid();
 
-    if (res.status === 404 || (j && Array.isArray(j.routes) && !pickImageUrl(j))) {
-      imgState('مسار الصور لسه قيد التركيب على السيرفر. مش هتطلعلك صورة وهمية — أول ما المسار يرد، الصورة الحقيقية هتظهر هنا.', false);
-      return;
+  let stop = false;
+  const one = async (t) => {
+    if (stop) { t.state = 'fail'; t.err = 'اتأجل لأن الرصيد خلص'; renderGrid(); return; }
+    try {
+      const res = await fetch(API_IMAGE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: t.prompt })
+      });
+      const raw = await res.text().catch(() => '');
+      let j = null;
+      try { j = JSON.parse(raw); } catch (e) {}
+      if (j && j.code === 'AI_DAILY_LIMIT') {
+        stop = true;
+        t.state = 'fail';
+        t.err = j.error || 'خلص الرصيد اليومي';
+        renderGrid();
+        return;
+      }
+      const url = res.ok ? pickImageUrl(j) : '';
+      if (!url) {
+        t.state = 'fail';
+        t.err = String((j && (j.error || j.message)) || raw || ('HTTP ' + res.status)).slice(0, 160);
+      } else {
+        t.state = 'ok';
+        t.url = url;
+        t.model = (j && (j.model || j.provider)) || '';
+        bump('images');
+      }
+    } catch (e) {
+      t.state = 'fail';
+      t.err = errText(e);
     }
-    if (!res.ok) {
-      const m = (j && ((j.error && j.error.message) || j.error || j.message)) || raw;
-      imgState('السيرفر رفض الطلب: ' + String(m || ('HTTP ' + res.status)).slice(0, 240), true);
-      return;
-    }
-    const url = pickImageUrl(j);
-    if (!url) {
-      imgState('السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 200), true);
-      return;
-    }
-    imgPush();
-    let meta = 'الموديل: ' + ((j && (j.provider || j.model)) || 'السيرفر');
-    if (j && j.translated && j.promptUsed) meta += '\nالوصف اللي اتبعت للإنجليزي: ' + j.promptUsed;
-    imgShow(url, meta);
-    $('#editStatus').textContent = 'لو عايز تعدّلها: اكتب التعديل تحت واضغط عدّل الصورة.';
-    $('#editStatus').style.color = 'var(--muted)';
-  } catch (e) {
-    imgState('مش قادر أوصل للسيرفر: ' + errText(e), true);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = old;
+    renderGrid();
+  };
+
+  /* never more than MAX_BATCH in flight, the rest wait their turn */
+  const queue = batchTiles.slice();
+  const workers = [];
+  for (let i = 0; i < MAX_BATCH; i++) {
+    workers.push((async () => {
+      for (;;) {
+        const t = queue.shift();
+        if (!t) return;
+        await one(t);
+      }
+    })());
   }
+  await Promise.all(workers);
+
+  btn.disabled = false;
+  btn.textContent = old;
+  const first = batchTiles.find((t) => t.state === 'ok');
+  if (first && !currentImage) {
+    imgPush();
+    imgShow(first.url, 'الموديل: ' + (first.model || 'السيرفر'));
+  }
+  if (!first) {
+    const bad = batchTiles.find((t) => t.err);
+    imgState(bad ? bad.err : 'مفيش صورة رجعت.', true);
+  }
+  renderGrid();
 }
 
-async function editImage() {
-  if (!currentImage) { toast('مفيش صورة تعدّلها'); return; }
+async function editImage(srcUrl) {
+  const source = srcUrl || currentImage;
+  if (!source) { toast('مفيش صورة تعدّلها'); return; }
   const prompt = $('#editPrompt').value.trim();
-  if (!prompt) { toast('اكتب التعديل المطلوب'); return; }
+  if (!prompt) { toast('اكتب التعديل المطلوب في خانة عدّل الصورة'); $('#editPrompt').focus(); return; }
   const btn = $('#editBtn');
   if (btn.disabled) return;
   btn.disabled = true;
@@ -716,11 +834,11 @@ async function editImage() {
   st.textContent = 'بنصغّر الصورة لأصغر من 512 وبنبعتها للسيرفر...';
 
   try {
-    const src = await shrink(currentImage, MAX_SIDE);
+    const small = await shrink(source, MAX_SIDE);
     const res = await fetch(API_EDIT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, image: src })
+      body: JSON.stringify({ prompt, image: small })
     });
     const raw = await res.text().catch(() => '');
     let j = null;
@@ -730,6 +848,11 @@ async function editImage() {
     if (res.status === 413 || code === 'INPUT_TOO_LARGE') {
       st.style.color = 'var(--bad)';
       st.textContent = 'الصورة لسه أكبر من المسموح على السيرفر (لازم أصغر من 512×512). جرّب صورة أصغر أو صوّرها من بعيد شوية.';
+      return;
+    }
+    if (code === 'AI_DAILY_LIMIT') {
+      st.style.color = 'var(--bad)';
+      st.textContent = (j && j.error) || 'خلص رصيد Workers AI المجاني النهاردة. بيتجدد 00:00 UTC.';
       return;
     }
     if (!res.ok) {
@@ -743,6 +866,7 @@ async function editImage() {
       st.textContent = 'السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 180);
       return;
     }
+    bump('edits');
     imgPush();
     let meta = 'الموديل: ' + ((j && (j.model || j.provider)) || 'السيرفر');
     if (j && j.width && j.height) meta += ' · ' + j.width + '×' + j.height;
@@ -873,6 +997,7 @@ function togglePreset() {
   store.preset.on = !presetOn();
   save();
   renderPreset();
+renderUsage();
   toast(presetOn() ? 'مساعد البرمجة اشتغل' : 'مساعد البرمجة اتقفل');
 }
 
@@ -1017,9 +1142,9 @@ $('#copyCanvasBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(editor.value); toast('اتنسخ'); }
   catch (e) { toast('النسخ مرفوض من المتصفح'); }
 });
-$('#genImgBtn').addEventListener('click', generateImage);
+$('#genImgBtn').addEventListener('click', genBatch);
 $('#dlImgBtn').addEventListener('click', downloadImage);
-$('#editBtn').addEventListener('click', editImage);
+$('#editBtn').addEventListener('click', () => editImage());
 $('#undoImgBtn').addEventListener('click', imgUndo);
 $('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
 $('#imgFile').addEventListener('change', pickLocalImage);
