@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
+  <title>Kino — Studio</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="vendor/marked.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Kino Studio</span>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn" role="tab" aria-selected="true" aria-controls="chatView" data-view="chatView">محادثة</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="codeView" data-view="codeView">المبرمج (Canvas)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="imgView" data-view="imgView">استوديو الصور</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="trainView" data-view="trainView">التدريب والذاكرة</button>
+    </nav>
+  </header>
+
+  <div class="workspace">
+    <section class="view active" id="chatView" role="tabpanel">
+      <div class="chat-wrap">
+        <div class="chat-box" id="chatBox">
+          <div class="chat-inner" id="chatInner"></div>
+        </div>
+        <div class="composer">
+          <div class="composer-inner">
+            <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو اطلب كود، أو أخبار..."></textarea>
+            <button class="btn primary" id="chatSend">إرسال</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="codeView" role="tabpanel">
+      <div class="container">
+        <div class="box">
+          <h3>اطلب برنامج — Kino يكتبه، يشغّله، ولو غلط يصلحه لوحده</h3>
+          <p class="hint">اللوب: <b>يكتب</b> ← <b>يشغّل في sandbox</b> ← لو طلع خطأ <b>يرجع للموديل بالخطأ</b> ← يصلح. لحد ٣ محاولات. اللي بيعدّ بيتحفظ كمثال متحقق في تبويب الذاكرة.</p>
+          <textarea id="codePrompt" rows="2" placeholder="مثال: اعمل لعبة ثعبان بسيطة بالكيبورد والسكور"></textarea>
+          <div class="row">
+            <button class="btn primary" id="buildBtn">اكتب البرنامج وجرّبه</button>
+            <button class="btn" id="runCanvasBtn">تشغيل / تحديث المعاينة</button>
+            <button class="btn" id="sampleGameBtn">توليد قالب لعبة</button>
+            <button class="btn" id="copyCanvasBtn">نسخ الكود</button>
+          </div>
+          <div class="attempts" id="attempts"></div>
+        </div>
+        <div class="split">
+          <div class="box">
+            <h3>محرر الكود</h3>
+            <textarea id="canvasEditor" spellcheck="false"></textarea>
+          </div>
+          <div class="box">
+            <h3>المعاينة المباشرة</h3>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html" title="معاينة"></iframe>
+            <div class="hint" id="runStatus">جاهز.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="imgView" role="tabpanel">
+      <div class="container">
+        <div class="box">
+          <h3>استوديو الصور</h3>
+          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية.</p>
+          <input type="text" id="imgPrompt" placeholder="اكتب وصف الصورة... مثال: قطة رائد فضاء على القمر" />
+          <div class="row">
+            <button class="btn primary" id="genImgBtn">توليد الصورة</button>
+            <button class="btn" id="dlImgBtn" disabled>تحميل الصورة</button>
+          </div>
+        </div>
+        <div class="img-frame" id="imgFrame">
+          <div class="img-empty" id="imgEmpty">مفيش صورة لسه. اكتب وصف واضغط توليد.</div>
+          <img id="imgOut" alt="" hidden />
+          <div class="img-meta" id="imgMeta"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="trainView" role="tabpanel">
+      <div class="container">
+        <div class="box">
+          <h3>قواعد Kino</h3>
+          <p class="hint">كل قاعدة بتتحط في <b>كل طلب</b> بيتبعت للموديل: المحادثة وكتابة الكود. مش نص محفوظ ومتجاهل.</p>
+          <input type="text" id="ruleInput" placeholder="مثال: اشرح بالعامية المصرية وباختصار." />
+          <div class="row">
+            <button class="btn primary" id="addRuleBtn">إضافة قاعدة</button>
+          </div>
+          <div class="list" id="rulesList"></div>
+        </div>
+
+        <div class="box">
+          <h3>أمثلة متحققة</h3>
+          <p class="hint">دي برامج كتبها Kino وعدّت التشغيل فعلياً في الـsandbox. بتتحفظ تلقائياً من تبويب المبرمج. <b>مش تدريب أوزان</b> — دي أمثلة ناجحة محفوظة.</p>
+          <div class="list" id="examplesList"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

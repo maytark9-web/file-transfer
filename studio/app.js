@@ -1,0 +1,761 @@
+/* Kino Studio — page logic. No secrets in storage, no model reply ever reaches innerHTML. */
+'use strict';
+
+const WORKER = 'https://maytark-ai.maytark.workers.dev';
+const API_GEMINI = WORKER + '/api/gemini/v1beta/models/';
+const API_CHAT = WORKER + '/api/chat';
+const API_IMAGE = WORKER + '/api/image';
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const KEY = 'kino_studio_v2';
+
+const $ = (s) => document.querySelector(s);
+
+const DEFAULT_CODE = [
+  '<!DOCTYPE html>',
+  '<html lang="ar" dir="rtl">',
+  '<head><meta charset="UTF-8"><style>',
+  'body{margin:0;height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;font-family:sans-serif}',
+  '.box{text-align:center;padding:24px;border-radius:16px;background:#1e293b;border:1px solid #334155}',
+  'button{padding:10px 18px;border-radius:10px;border:0;background:#38bdf8;color:#08131e;font-weight:bold;cursor:pointer;margin-top:12px}',
+  '</style></head><body><div class="box"><h2>مساحة Kino Canvas</h2>',
+  '<p>اضغط لاختبار التفاعل الفوري</p>',
+  '<button onclick="document.getElementById(\'n\').textContent = Number(document.getElementById(\'n\').textContent) + 1">ضغطات: <span id="n">0</span></button>',
+  '</div></body></html>'
+].join('\n');
+
+const store = (function () {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
+  if (!d || typeof d !== 'object') d = {};
+  if (!Array.isArray(d.rules)) d.rules = [];
+  if (!Array.isArray(d.messages)) d.messages = [];
+  if (!Array.isArray(d.examples)) d.examples = [];
+  if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
+  if (typeof d.model !== 'string') d.model = '';
+  return d;
+})();
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+/* ---------- markdown -> DOM, built node by node (no innerHTML anywhere) ---------- */
+const ALLOWED = new Set(['P', 'BR', 'STRONG', 'EM', 'B', 'I', 'CODE', 'PRE', 'UL', 'OL', 'LI',
+  'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'A', 'HR', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'DEL']);
+
+function safeHref(h) {
+  const v = String(h || '').trim();
+  return /^https?:\/\//i.test(v) ? v : '';
+}
+
+function rebuild(src, dst) {
+  src.childNodes.forEach((n) => {
+    if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.nodeValue)); return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName;
+    if (!ALLOWED.has(tag)) { rebuild(n, dst); return; }
+    if (tag === 'A') {
+      const href = safeHref(n.getAttribute('href'));
+      if (!href) { rebuild(n, dst); return; }
+      const a = el('a', null, '');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = n.textContent || href;
+      dst.appendChild(a);
+      return;
+    }
+    const out = document.createElement(tag.toLowerCase());
+    if (tag === 'CODE' && n.parentNode && n.parentNode.tagName === 'PRE') {
+      out.textContent = n.textContent || '';
+    } else {
+      rebuild(n, out);
+    }
+    dst.appendChild(out);
+  });
+}
+
+function markdownNode(md) {
+  const frag = document.createDocumentFragment();
+  const text = String(md || '');
+  if (!window.marked || !text.trim()) {
+    frag.appendChild(document.createTextNode(text));
+    return frag;
+  }
+  const doc = new DOMParser().parseFromString(marked.parse(text), 'text/html');
+  rebuild(doc.body, frag);
+  return frag;
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', 'false'));
+    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+    btn.setAttribute('aria-selected', 'true');
+    const view = document.getElementById(btn.dataset.view);
+    if (view) view.classList.add('active');
+    if (btn.dataset.view === 'codeView') runCanvas();
+    if (btn.dataset.view === 'trainView') { renderRules(); renderExamples(); }
+  });
+});
+
+/* ---------- instructions: the saved rules ride on every call ---------- */
+function instructions(extra) {
+  const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر.';
+  const rules = store.rules.filter((r) => r && r.trim());
+  const block = rules.length
+    ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
+    : '';
+  return base + block + (extra ? '\n\n' + extra : '');
+}
+
+function pickModel() {
+  return store.model && MODELS.indexOf(store.model) >= 0 ? store.model : MODELS[0];
+}
+
+function errText(e) {
+  const m = e && e.message ? e.message : String(e || '');
+  return m.slice(0, 300);
+}
+
+/* ---------- chat ---------- */
+let busy = false;
+let abortCtl = null;
+
+function renderChat() {
+  const inner = $('#chatInner');
+  inner.textContent = '';
+  if (!store.messages.length) {
+    const hello = el('div', 'msg bot');
+    const card = el('div', 'card');
+    card.appendChild(markdownNode('أهلاً في **Kino Studio**.\n\n- **محادثة**: اسأل أي حاجة، والأخبار بتيجي بمصادرها.\n- **المبرمج**: اطلب برنامج، وهو يكتبه ويجرّبه ويصلحه لوحده.\n- **استوديو الصور**: صور حقيقية من السيرفر.\n- **التدريب والذاكرة**: قواعدك بتتحط في كل طلب.'));
+    hello.appendChild(card);
+    inner.appendChild(hello);
+    return;
+  }
+  store.messages.forEach((m) => inner.appendChild(messageNode(m)));
+  $('#chatBox').scrollTop = $('#chatBox').scrollHeight;
+}
+
+function messageNode(m) {
+  const wrap = el('div', 'msg ' + (m.role === 'user' ? 'user' : 'bot'));
+  if (m.role === 'user') {
+    wrap.appendChild(el('div', 'bubble', m.text || ''));
+    return wrap;
+  }
+  const card = el('div', 'card');
+  if (m.text) card.appendChild(markdownNode(m.text));
+  wrap.appendChild(card);
+  if (Array.isArray(m.sources) && m.sources.length) {
+    const box = el('div', 'sources');
+    m.sources.forEach((s) => {
+      const href = safeHref(s.url);
+      if (!href) return;
+      const a = el('a', null, s.title || s.source || href);
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      box.appendChild(a);
+    });
+    if (box.childNodes.length) wrap.appendChild(box);
+  }
+  if (m.intent || m.model) {
+    const meta = el('div', 'msg-meta');
+    if (m.intent) meta.appendChild(el('span', 'chip', m.intent));
+    if (m.model) meta.appendChild(el('span', 'chip', m.model));
+    wrap.appendChild(meta);
+  }
+  return wrap;
+}
+
+function lastCardBody() {
+  const cards = $('#chatInner').querySelectorAll('.msg.bot .card');
+  return cards.length ? cards[cards.length - 1] : null;
+}
+
+function paintStream(text) {
+  const card = lastCardBody();
+  if (!card) return;
+  card.textContent = '';
+  card.appendChild(markdownNode(text));
+  $('#chatBox').scrollTop = $('#chatBox').scrollHeight;
+}
+
+async function readSSE(res, onEvent, signal) {
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '');
+    let msg = raw;
+    try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || j.message || raw; } catch (e) {}
+    throw new Error(String(msg || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const r = await reader.read();
+    if (r.done) break;
+    if (signal && signal.aborted) break;
+    buf += dec.decode(r.value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      if (line.indexOf('data: ') !== 0) continue;
+      const raw = line.slice(6).trim();
+      if (!raw || raw === '[DONE]') continue;
+      let ev = null;
+      try { ev = JSON.parse(raw); } catch (e) { continue; }
+      onEvent(ev);
+    }
+  }
+}
+
+function historyContents() {
+  return store.messages
+    .filter((m) => m.text && m.role !== 'system')
+    .map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
+}
+
+async function streamAnswer(onText, signal) {
+  const contents = historyContents();
+  let lastErr = null;
+  for (const model of [pickModel()].concat(MODELS).filter((m, i, a) => a.indexOf(m) === i)) {
+    try {
+      const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions() }] },
+          contents,
+          generationConfig: { thinkingConfig: { thinkingBudget: 0 } }
+        }),
+        signal
+      });
+      let acc = '';
+      let any = false;
+      await readSSE(res, (ev) => {
+        const parts = (ev.candidates && ev.candidates[0] && ev.candidates[0].content && ev.candidates[0].content.parts) || [];
+        const d = parts.map((p) => (p && p.text) || '').join('');
+        if (d) { acc += d; any = true; onText(acc); }
+      }, signal);
+      if (any) { store.model = model; save(); return { text: acc, model }; }
+      lastErr = new Error('الموديل رجّع رد فاضي');
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('مفيش رد');
+}
+
+const RX_NEWS = /(أخبار|اخبار|خبر|آخر تطورات|اخر تطورات|\bnews\b|headlines)/i;
+
+async function streamNews(question, onText, onSources, signal) {
+  const res = await fetch(API_CHAT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ news: true, user: question, stream: true }),
+    signal
+  });
+  let acc = '';
+  await readSSE(res, (ev) => {
+    if (Array.isArray(ev.sources)) onSources(ev.sources);
+    if (typeof ev.text === 'string' && ev.text) {
+      acc = ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text;
+      onText(acc);
+    }
+  }, signal);
+  return acc;
+}
+
+async function sendChat() {
+  if (busy) { if (abortCtl) abortCtl.abort(); return; }
+  const input = $('#chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  store.messages.push({ role: 'user', text });
+  const reply = { role: 'assistant', text: '' };
+  store.messages.push(reply);
+  input.value = '';
+  renderChat();
+  save();
+
+  busy = true;
+  abortCtl = new AbortController();
+  const btn = $('#chatSend');
+  btn.textContent = 'إيقاف';
+  const news = RX_NEWS.test(text);
+
+  try {
+    if (news) {
+      reply.intent = 'أخبار';
+      reply.sources = [];
+      await streamNews(text, (t) => paintStream(t), (srcs) => {
+        reply.sources = srcs.filter((s) => s && safeHref(s.url));
+      }, abortCtl.signal);
+      if (!reply.text) paintStream('');
+    } else {
+      const r = await streamAnswer((t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
+      reply.text = r.text;
+      reply.model = r.model;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      if (!reply.text) reply.text = '_تم إيقاف الرد._';
+    } else {
+      reply.text = '**السيرفر مش راد دلوقتي.**\n\n' + errText(e) + '\n\nمفيش رد بديل محلي — الصفحة دي مبتبعتش رد قالب. جرّب تاني بعد شوية.';
+      reply.intent = 'خطأ';
+    }
+  } finally {
+    busy = false;
+    abortCtl = null;
+    btn.textContent = 'إرسال';
+    renderChat();
+    save();
+  }
+}
+
+/* ---------- code canvas ---------- */
+const frame = $('#canvasFrame');
+const editor = $('#canvasEditor');
+let pendingRun = null;
+
+function runnerReady() {
+  return frame && frame.contentWindow;
+}
+
+function postRun(code) {
+  if (!runnerReady()) return false;
+  frame.contentWindow.postMessage({ type: 'run', code: String(code || '') }, '*');
+  return true;
+}
+
+window.addEventListener('message', (ev) => {
+  if (!frame || ev.source !== frame.contentWindow) return;
+  const d = ev.data || {};
+  if (d.kino !== 'ok' && d.kino !== 'err') return;
+  if (!pendingRun) return;
+  const p = pendingRun;
+  pendingRun = null;
+  clearTimeout(p.timer);
+  if (d.kino === 'ok') p.resolve({ ok: true });
+  else p.resolve({ ok: false, msg: (d.msg || 'خطأ') + (d.line ? ' (سطر ' + d.line + ')' : '') });
+});
+
+function runAndWait(code, timeoutMs) {
+  return new Promise((resolve) => {
+    if (!postRun(code)) { resolve({ ok: false, msg: 'المعاينة مش جاهزة' }); return; }
+    const timer = setTimeout(() => {
+      if (pendingRun && pendingRun.resolve === resolve) pendingRun = null;
+      resolve({ ok: false, msg: 'مفيش أي رد من المعاينة في ' + Math.round((timeoutMs || 6000) / 1000) + ' ثانية — يمكن الكود واقف في حلقة لا نهائية' });
+    }, timeoutMs || 6000);
+    pendingRun = { resolve, timer };
+  });
+}
+
+function runCanvas() {
+  const code = editor.value;
+  store.canvasCode = code;
+  save();
+  $('#runStatus').textContent = 'بيتشغّل...';
+  runAndWait(code, 6000).then((r) => {
+    $('#runStatus').textContent = r.ok ? 'شغال، مفيش أخطاء ظهرت.' : 'خطأ: ' + r.msg;
+    $('#runStatus').style.color = r.ok ? 'var(--ok)' : 'var(--bad)';
+  });
+}
+
+const SAMPLE_GAME = [
+  '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">',
+  '<style>body{margin:0;background:#111;display:grid;place-items:center;height:100vh;color:#fff;font-family:sans-serif}',
+  'canvas{background:#1e293b;border:2px solid #38bdf8;border-radius:12px}</style></head><body>',
+  '<canvas id="c" width="360" height="420"></canvas>',
+  '<scr' + 'ipt>',
+  'const c=document.getElementById("c"),ctx=c.getContext("2d");',
+  'let px=150,score=0,obs=[];',
+  'window.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")px=Math.max(10,px-24);if(e.key==="ArrowRight")px=Math.min(290,px+24);});',
+  'c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect();px=Math.max(10,Math.min(290,e.clientX-r.left-30));});',
+  'setInterval(()=>obs.push({x:20+Math.random()*280,y:-20}),900);',
+  'function loop(){ctx.clearRect(0,0,360,420);ctx.fillStyle="#38bdf8";ctx.fillRect(px,375,60,18);',
+  'ctx.fillStyle="#f87171";for(let i=obs.length-1;i>=0;i--){obs[i].y+=4;ctx.fillRect(obs[i].x,obs[i].y,36,20);',
+  'if(obs[i].y>357&&obs[i].y<393&&obs[i].x<px+60&&obs[i].x+36>px){obs=[];score=0;}else if(obs[i].y>420){obs.splice(i,1);score++;}}',
+  'ctx.fillStyle="#fff";ctx.font="16px sans-serif";ctx.fillText("النقاط: "+score,14,26);requestAnimationFrame(loop);}',
+  'loop();',
+  '</scr' + 'ipt></body></html>'
+].join('\n');
+
+/* one non-streaming model call, used by the code loop */
+async function callModel(prompt, extra) {
+  let lastErr = null;
+  for (const model of [pickModel()].concat(MODELS).filter((m, i, a) => a.indexOf(m) === i)) {
+    try {
+      const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions(extra) }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } }
+        })
+      });
+      if (!res.ok) {
+        const raw = await res.text().catch(() => '');
+        let m = raw;
+        try { const j = JSON.parse(raw); m = (j.error && j.error.message) || j.message || raw; } catch (e) {}
+        lastErr = new Error(String(m || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+        continue;
+      }
+      const j = await res.json();
+      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+      const text = parts.map((p) => (p && p.text) || '').join('').trim();
+      if (text) { store.model = model; save(); return text; }
+      lastErr = new Error('رد فاضي');
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('مفيش رد من السيرفر');
+}
+
+function extractCode(raw) {
+  const s = String(raw || '');
+  const fence = s.match(/```(?:html|HTML)?\s*\n([\s\S]*?)```/);
+  let code = fence ? fence[1] : '';
+  if (!code) {
+    const i = s.search(/<!DOCTYPE html|<html[\s>]/i);
+    if (i >= 0) code = s.slice(i);
+  }
+  code = code.trim();
+  const end = code.lastIndexOf('</html>');
+  if (end >= 0) code = code.slice(0, end + 7);
+  return code;
+}
+
+let attempts = [];
+
+function renderAttempts() {
+  const box = $('#attempts');
+  box.textContent = '';
+  attempts.forEach((a) => {
+    const row = el('div', 'attempt ' + (a.state === 'pass' ? 'pass' : a.state === 'fail' ? 'fail' : ''));
+    row.appendChild(el('div', 'num', String(a.n)));
+    const txt = el('div', 'txt');
+    txt.appendChild(el('div', null, a.title));
+    if (a.detail) {
+      const d = el('div', 'hint', a.detail);
+      txt.appendChild(d);
+    }
+    row.appendChild(txt);
+    const chip = el('span', 'chip ' + (a.state === 'pass' ? 'ok' : a.state === 'fail' ? 'bad' : 'warn'),
+      a.state === 'pass' ? 'عدّى' : a.state === 'fail' ? 'فشل' : 'شغال');
+    row.appendChild(chip);
+    box.appendChild(row);
+  });
+}
+
+function setAttempt(n, patch) {
+  const a = attempts.find((x) => x.n === n);
+  if (!a) return;
+  Object.assign(a, patch);
+  renderAttempts();
+}
+
+function saveExample(prompt, code, tries) {
+  store.examples.unshift({
+    id: 'ex_' + Date.now(),
+    prompt: prompt.slice(0, 300),
+    code,
+    tries,
+    at: new Date().toISOString()
+  });
+  if (store.examples.length > 30) store.examples.length = 30;
+  save();
+  renderExamples();
+}
+
+async function buildProgram() {
+  const prompt = $('#codePrompt').value.trim();
+  if (!prompt) { toast('اكتب المطلوب الأول'); return; }
+  const btn = $('#buildBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  attempts = [];
+  renderAttempts();
+
+  const codeRule = 'المطلوب دلوقتي: اكتب ملف HTML واحد كامل (HTML + CSS + JS جواه) يحقق الطلب. ' +
+    'رجّع الكود كله جوه code fence واحد بس، من غير أي كلام قبله أو بعده. ' +
+    'الكود لازم يشتغل لوحده في متصفح من غير أي ملفات خارجية أساسية.';
+
+  let lastError = '';
+  let done = false;
+  try {
+    for (let n = 1; n <= 3; n++) {
+      attempts.push({ n, state: 'run', title: n === 1 ? 'المحاولة ١: بيكتب البرنامج...' : 'المحاولة ' + n + ': بيصلح الخطأ...', detail: '' });
+      renderAttempts();
+      const ask = n === 1 ? prompt : (prompt + '\n\nالكود اللي كتبته قبل كده طلع فيه الخطأ ده وقت التشغيل:\n' + lastError + '\n\nصلح الخطأ وارجع الملف كامل من جديد.');
+      let raw = '';
+      try {
+        raw = await callModel(ask, codeRule);
+      } catch (e) {
+        setAttempt(n, { state: 'fail', title: 'الموديل مردّش', detail: errText(e) });
+        lastError = 'مفيش كود: ' + errText(e);
+        continue;
+      }
+      const code = extractCode(raw);
+      if (!code) {
+        setAttempt(n, { state: 'fail', title: 'رد من غير كود', detail: raw.slice(0, 200) });
+        lastError = 'الرد مجاش فيه كود HTML.';
+        continue;
+      }
+      editor.value = code;
+      store.canvasCode = code;
+      save();
+      setAttempt(n, { title: 'المحاولة ' + n + ': بيشغّل الكود في الـsandbox...' });
+      const res = await runAndWait(code, 6000);
+      if (res.ok) {
+        setAttempt(n, { state: 'pass', title: 'المحاولة ' + n + ': شغال، مفيش أخطاء.', detail: '' });
+        $('#runStatus').textContent = 'شغال، مفيش أخطاء ظهرت.';
+        $('#runStatus').style.color = 'var(--ok)';
+        saveExample(prompt, code, n);
+        toast('البرنامج عدّى — اتحفظ كمثال متحقق');
+        done = true;
+        break;
+      }
+      lastError = res.msg;
+      setAttempt(n, { state: 'fail', title: 'المحاولة ' + n + ': خطأ في التشغيل', detail: res.msg });
+    }
+    if (!done) {
+      attempts.push({ n: 4, state: 'fail', title: 'ال٣ محاولات خلصوا والكود لسه بيفشل', detail: 'آخر خطأ: ' + lastError });
+      renderAttempts();
+      toast('التصليح التلقائي وقف بعد ٣ محاولات');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- image studio ---------- */
+let lastImageUrl = '';
+
+function setImgState(kind, text) {
+  const empty = $('#imgEmpty');
+  const img = $('#imgOut');
+  const meta = $('#imgMeta');
+  if (kind === 'pending' || kind === 'error') {
+    img.hidden = true;
+    img.removeAttribute('src');
+    empty.hidden = false;
+    empty.textContent = text;
+    empty.style.color = kind === 'error' ? 'var(--bad)' : 'var(--muted)';
+    $('#dlImgBtn').disabled = true;
+    lastImageUrl = '';
+  }
+  if (meta) meta.textContent = kind === 'ok' ? meta.textContent : '';
+}
+
+function pickImageUrl(j) {
+  if (!j) return '';
+  const cand = [j.image, j.dataUrl, j.data_url, j.url, j.b64, j.base64,
+    j.result && (j.result.image || j.result.dataUrl || j.result.url || j.result.b64)];
+  for (const c of cand) {
+    if (typeof c !== 'string' || !c) continue;
+    if (c.indexOf('data:') === 0) return c;
+    if (/^https?:\/\//i.test(c)) return c;
+    if (c.length > 200 && /^[A-Za-z0-9+/=\s]+$/.test(c.slice(0, 200))) return 'data:image/png;base64,' + c.replace(/\s+/g, '');
+  }
+  return '';
+}
+
+async function generateImage() {
+  const prompt = $('#imgPrompt').value.trim();
+  if (!prompt) { toast('اكتب وصف الصورة'); return; }
+  const btn = $('#genImgBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = 'بيتولد...';
+  setImgState('pending', 'بنولّد الصورة على السيرفر...');
+
+  try {
+    const res = await fetch(API_IMAGE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, stream: false })
+    });
+    const raw = await res.text().catch(() => '');
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+
+    if (res.status === 404 || (j && Array.isArray(j.routes) && !pickImageUrl(j))) {
+      setImgState('pending', 'مسار الصور لسه قيد التركيب على السيرفر. مش هتطلعلك صورة وهمية — أول ما المسار يرد، الصورة الحقيقية هتظهر هنا.');
+      return;
+    }
+    if (!res.ok) {
+      const m = (j && ((j.error && j.error.message) || j.message)) || raw;
+      setImgState('error', 'السيرفر رفض الطلب: ' + String(m || ('HTTP ' + res.status)).slice(0, 240));
+      return;
+    }
+    const url = pickImageUrl(j);
+    if (!url) {
+      setImgState('error', 'السيرفر رد من غير صورة. ' + String((j && (j.error || j.message)) || raw).slice(0, 200));
+      return;
+    }
+    lastImageUrl = url;
+    const img = $('#imgOut');
+    img.src = url;
+    img.hidden = false;
+    $('#imgEmpty').hidden = true;
+    const provider = (j && (j.provider || j.model || j.engine)) ||
+      (j && j.result && (j.result.provider || j.result.model)) || 'السيرفر';
+    $('#imgMeta').textContent = 'الموديل: ' + provider + (j && j.model && j.provider ? ' · ' + j.model : '');
+    $('#dlImgBtn').disabled = false;
+  } catch (e) {
+    setImgState('error', 'مش قادر أوصل للسيرفر: ' + errText(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+function downloadImage() {
+  if (!lastImageUrl) return;
+  const a = document.createElement('a');
+  a.href = lastImageUrl;
+  a.download = 'kino-studio-' + Date.now() + '.png';
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* ---------- rules ---------- */
+function renderRules() {
+  const box = $('#rulesList');
+  box.textContent = '';
+  if (!store.rules.length) {
+    box.appendChild(el('div', 'empty', 'مفيش قواعد لسه. أي قاعدة تضيفها بتتبعت مع كل طلب.'));
+    return;
+  }
+  store.rules.forEach((rule, i) => {
+    const row = el('div', 'rule-item');
+    const txt = el('div', 'txt', rule);
+    const acts = el('div', 'acts');
+
+    const edit = el('button', 'btn small', 'تعديل');
+    edit.addEventListener('click', () => {
+      const ta = el('textarea', null, '');
+      ta.rows = 2;
+      ta.value = rule;
+      row.replaceChild(ta, txt);
+      acts.textContent = '';
+      const ok = el('button', 'btn small primary', 'حفظ');
+      ok.addEventListener('click', () => {
+        const v = ta.value.trim();
+        if (v) { store.rules[i] = v; save(); }
+        renderRules();
+        toast('اتحفظت');
+      });
+      const no = el('button', 'btn small', 'إلغاء');
+      no.addEventListener('click', renderRules);
+      acts.appendChild(ok);
+      acts.appendChild(no);
+      ta.focus();
+    });
+
+    const del = el('button', 'btn small danger', 'حذف');
+    del.addEventListener('click', () => {
+      store.rules.splice(i, 1);
+      save();
+      renderRules();
+    });
+
+    acts.appendChild(edit);
+    acts.appendChild(del);
+    row.appendChild(txt);
+    row.appendChild(acts);
+    box.appendChild(row);
+  });
+}
+
+function addRule() {
+  const input = $('#ruleInput');
+  const v = input.value.trim();
+  if (!v) return;
+  store.rules.push(v);
+  save();
+  input.value = '';
+  renderRules();
+  toast('القاعدة اتضافت وهتتبعت مع كل طلب');
+}
+
+/* ---------- verified examples ---------- */
+function renderExamples() {
+  const box = $('#examplesList');
+  if (!box) return;
+  box.textContent = '';
+  if (!store.examples.length) {
+    box.appendChild(el('div', 'empty', 'مفيش أمثلة متحققة لسه. أي برنامج يعدّي التشغيل من تبويب المبرمج بيتحفظ هنا.'));
+    return;
+  }
+  store.examples.forEach((ex) => {
+    const card = el('div', 'ex');
+    const head = el('div', 'ex-head');
+    head.appendChild(el('div', 'ex-prompt', ex.prompt));
+    const acts = el('div', 'acts');
+    const toggle = el('button', 'btn small', 'شوف الكود');
+    const del = el('button', 'btn small danger', 'حذف');
+    acts.appendChild(toggle);
+    acts.appendChild(del);
+    head.appendChild(acts);
+    card.appendChild(head);
+    card.appendChild(el('div', 'hint', 'عدّى من المحاولة ' + (ex.tries || 1) + ' · ' + String(ex.at || '').slice(0, 10)));
+    const pre = el('div', 'ex-code', ex.code);
+    pre.hidden = true;
+    card.appendChild(pre);
+    toggle.addEventListener('click', () => {
+      pre.hidden = !pre.hidden;
+      toggle.textContent = pre.hidden ? 'شوف الكود' : 'اخفي الكود';
+    });
+    del.addEventListener('click', () => {
+      store.examples = store.examples.filter((x) => x.id !== ex.id);
+      save();
+      renderExamples();
+    });
+    box.appendChild(card);
+  });
+}
+
+/* ---------- bindings ---------- */
+$('#chatSend').addEventListener('click', sendChat);
+$('#chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+$('#buildBtn').addEventListener('click', buildProgram);
+$('#runCanvasBtn').addEventListener('click', runCanvas);
+$('#sampleGameBtn').addEventListener('click', () => { editor.value = SAMPLE_GAME; runCanvas(); });
+$('#copyCanvasBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(editor.value); toast('اتنسخ'); }
+  catch (e) { toast('النسخ مرفوض من المتصفح'); }
+});
+$('#genImgBtn').addEventListener('click', generateImage);
+$('#dlImgBtn').addEventListener('click', downloadImage);
+$('#addRuleBtn').addEventListener('click', addRule);
+$('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
+
+editor.value = store.canvasCode;
+renderChat();
+renderRules();
+renderExamples();
