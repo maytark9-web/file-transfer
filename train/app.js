@@ -31,45 +31,44 @@ function buildProvs(){
       +'<span class="pname">'+esc(p.name)+'</span><span class="psub">'+esc(p.sub)+'</span>'
       +'<label class="sw"><input type="checkbox" class="use"'+(enabled[p.id]?' checked':'')+'> استخدم</label></div>'
       +'<input class="in key" type="password" autocomplete="off" placeholder="API key" value="'+esc(keys[p.id]||'')+'">'
-      +'<input class="in mdl" placeholder="الموديل" dir="ltr" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">';
+      +'<input class="in mdl" placeholder="الموديل" dir="ltr" value="'+esc(LS.get('ai_model_'+p.id,p.model))+'">'
+      +'<div class="ktest"><button class="btn ghost tbtn">اختبر المفتاح</button><span class="kstat"></span></div>';
     box.appendChild(d);
-    d.querySelector('.use').onchange=e=>{ enabled[p.id]=e.target.checked; LS.set('ai_on',enabled); d.classList.toggle('off',!e.target.checked); };
-    d.querySelector('.key').onchange=e=>{ const v=e.target.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); };
-    d.querySelector('.mdl').onchange=e=>{ const v=e.target.value.trim(); if(v) LS.set('ai_model_'+p.id,v); };
+    const keyIn=d.querySelector('.key');
+    const stat=d.querySelector('.kstat');
+    const btn=d.querySelector('.tbtn');
+    d.querySelector('.use').onchange=e=>{ enabled[p.id]=e.target.checked; LS.set('ai_on',enabled); d.classList.toggle('off',!e.target.checked); paintWillUse(); };
+    keyIn.oninput=()=>{ const v=keyIn.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); paintWillUse(); };
+    keyIn.onblur=()=>{ const v=keyIn.value.trim(); if(v) keys[p.id]=v; else delete keys[p.id]; LS.set('ai_keys',keys); };
+    d.querySelector('.mdl').oninput=e=>{ const v=e.target.value.trim(); if(v) LS.set('ai_model_'+p.id,v); };
+    btn.onclick=()=>testProviderKey(p,stat,btn);
   });
+  paintWillUse();
+}
+function paintWillUse(){
+  const el=$('#willuse'); if(!el) return;
+  const act=PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]);
+  const sel=PROVIDERS.filter(p=>enabled[p.id]);
+  if(act.length) el.textContent='هيشتغل بـ: '+act.map(p=>p.name).join(' · ');
+  else if(sel.length) el.textContent='مفيش مفتاح متسجل لـ: '+sel.map(p=>p.name).join(' · ')+' — دوس "اختبر المفتاح" جنب الخانة عشان تتأكد.';
+  else el.textContent='مفيش موديل متشغّل. شغّل Gemini (الافتراضي) وحط مفتاحه.';
+}
+async function testProviderKey(p,statEl,btn){
+  const key=(keys[p.id]||'').trim();
+  if(!key){ statEl.className='kstat bad'; statEl.textContent='مفيش مفتاح في الخانة — الزقه الأول'; return; }
+  statEl.className='kstat work'; statEl.textContent='بختبر المفتاح…'; btn.disabled=true;
+  try{
+    const m=LS.get('ai_model_'+p.id,p.model);
+    const t=await callOnce(p,key,m,'رد بكلمة واحدة بس.','قل: تمام',12,0);
+    statEl.className='kstat ok'; statEl.textContent='شغال ✓ المفتاح مقبول ('+String(t||'').trim().slice(0,20)+')';
+  }catch(e){
+    const msg=String(e&&e.message||e).slice(0,150);
+    const bad=/api key|key not valid|invalid|unauthor|401|403|permission|مفتاح/i.test(msg);
+    statEl.className='kstat bad';
+    statEl.textContent=(bad?'مفتاح غلط أو مش متفعّل · ':'مرفوض · ')+msg;
+  }finally{ btn.disabled=false; paintWillUse(); }
 }
 
-/* ---------- monitor ---------- */
-const rows={};
-function monOpen(){ $('#monwrap').style.display='block'; }
-function monClose(){ $('#monwrap').style.display='none'; }
-function monStep(t){ $('#monstep').textContent=t; }
-function monClear(){ $('#monrows').innerHTML=''; $('#montest').innerHTML=''; Object.keys(rows).forEach(k=>delete rows[k]); }
-function monRow(id,title){
-  const d=document.createElement('div'); d.className='monrow';
-  const n=document.createElement('div'); n.className='mname'; n.innerHTML='<span class="sp">●</span>'+esc(title);
-  const t=document.createElement('div'); t.className='mtext';
-  d.append(n,t); $('#monrows').appendChild(d);
-  rows[id]={d,n,t,buf:''};
-  return rows[id];
-}
-function monText(id,chunk){
-  const r=rows[id]; if(!r) return;
-  r.buf+=chunk;
-  r.t.textContent=r.buf.length>600?'…'+r.buf.slice(-600):r.buf;
-  r.t.scrollTop=r.t.scrollHeight;
-}
-function monDone(id,label,bad){
-  const r=rows[id]; if(!r) return;
-  r.n.innerHTML='<span class="sp" style="color:'+(bad?'#ff9b9b':'#7fd7a5')+'">'+(bad?'✕':'✓')+'</span>'+esc(label);
-}
-function monTest(t,cls){
-  const d=document.createElement('div'); d.className='t '+(cls||''); d.textContent=t;
-  $('#montest').appendChild(d); $('#montest').scrollTop=$('#montest').scrollHeight;
-}
-window.addEventListener('message',e=>{ if(e.data&&e.data.__harnessStep) monTest(e.data.__harnessStep); });
-
-/* ---------- provider calls ---------- */
 function errMsg(j,r){
   const e=j&&j.error;
   const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
@@ -1232,7 +1231,7 @@ buildSrcUI();
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
 if(location.search.indexOf('code')>=0){ setMode('code'); }
 sessBoot();
-window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox,
+window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox,testKey:testProviderKey,willUse:()=>($('#willuse')||{}).textContent,
  sessions:()=>dbAll(),session:()=>cur,newSession:t=>startSession(t,mode),loadSession:id=>loadSession(id),
  timer:()=>$('#wtime').textContent,ghPush:()=>ghPush(),ghPull:()=>ghPull()};
 })();
