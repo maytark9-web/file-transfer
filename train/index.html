@@ -84,6 +84,19 @@ select.in{appearance:none}
 .split .code{margin-top:0;height:440px;max-height:440px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 @media(max-width:700px){.split{grid-template-columns:1fr}.split .code{height:200px;max-height:200px}.frame{height:340px}}
 
+.wtimer{margin-inline-start:auto;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:999px;padding:6px 12px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+.wtimer .wdot{width:7px;height:7px;border-radius:50%;background:#9fb4d8}
+.wtimer.on .wdot{background:#6ee7a0;box-shadow:0 0 0 3px rgba(110,231,160,.25);animation:wp 1.2s infinite}
+@keyframes wp{50%{opacity:.35}}
+.sesslist{margin-top:10px;max-height:230px;overflow:auto}
+.sessrow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;border:1px solid #ece7df;margin-bottom:7px;cursor:pointer;background:#fbfaf8}
+.sessrow.on{border-color:var(--g2);background:#eefaf4}
+.sessrow .st1{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62%}
+.sessrow .st2{font-size:11px;color:#8a938f;margin-inline-start:auto;white-space:nowrap}
+.sessrow .sdel{border:0;background:transparent;color:#b0453f;font-size:17px;line-height:1;cursor:pointer;padding:0 2px}
+.sessrow .sdel:hover{color:#7d2b26}
+details.card summary::-webkit-details-marker{display:none}
+
 .brow{display:none}
 .brow .q{font-size:12px;color:#54656f;margin-top:6px}
 .brow .res{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #f0ece5;font-size:13px;line-height:1.5}
@@ -97,8 +110,31 @@ select.in{appearance:none}
   <div class="hdr">
     <a class="back" href="../">›</a>
     <div><div class="title">استوديو الذكاء الاصطناعي</div><div class="sub">بيتناقشوا ويطلعوا المخرج النهائي جاهز</div></div>
+    <div class="wtimer" id="wtimer" title="وقت الشغل"><span class="wdot"></span><span id="wtime">00:00</span></div>
   </div>
   <div class="pane">
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px">
+        <b>محادثاتي</b>
+        <span class="tag" id="sesscount" style="margin:0">0</span>
+        <button class="btn ghost" id="newsess" style="margin:0;margin-inline-start:auto">+ محادثة جديدة</button>
+      </div>
+      <div id="sesslist" class="sesslist"><div class="hint">لسه مفيش محادثات محفوظة</div></div>
+      <div class="hint" id="sessnote">كل محادثة بتتحفظ لوحدها على الجهاز، وقافلة الصفحة أو عملت ريفريش مش بتمسحها.</div>
+    </div>
+
+    <details class="card" id="cloudcard">
+      <summary style="cursor:pointer;font-weight:600">حفظ على سيرفر بتملكه (اختياري)</summary>
+      <div class="hint">صفحة GitHub ثابتة ومش بتقدر تحفظ بيانات على السيرفر لوحدها. عشان المحادثات تتحفظ على سيرفر حقيقي وتفضل معاك على أي جهاز: اعمل توكن GitHub (Fine-grained · صلاحية Contents: Read and write على ريبو واحد بس) وحطه هنا. التوكن بيتحفظ في متصفحك بس، ومش مكتوب جوه كود الصفحة.</div>
+      <input class="in" id="ghtok" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+      <input class="in" id="ghrepo" placeholder="maytark9-web/file-transfer" style="margin-top:8px" spellcheck="false">
+      <div class="btns" style="margin-top:10px">
+        <button class="btn ghost" id="ghpush">ارفع المحادثات</button>
+        <button class="btn ghost" id="ghpull">نزّل من السيرفر</button>
+      </div>
+      <div class="hint" id="ghstat"></div>
+    </details>
+
     <div class="card">
       <div class="tabs">
         <div class="tab on" data-mode="text">نص أو برومبت</div>
@@ -187,6 +223,6 @@ select.in{appearance:none}
     <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص. الكود اللي بتتولد بيشتغل في صندوق معزول جوه الصفحة.</div>
   </div>
 </div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
