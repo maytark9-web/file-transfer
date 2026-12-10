@@ -940,7 +940,9 @@
         );
       } catch (e) {}
       const clean = String(out || '').replace(/^["'`\s]+|["'`\s]+$/g, '');
-      if (clean && /[a-z]/i.test(clean)) return { prompt: clean, translated: true };
+      if (clean.length >= 8 && /[a-z]/i.test(clean) && !/[\u0600-\u06FF]/.test(clean)) {
+        return { prompt: clean, translated: true };
+      }
       return { prompt: text, translated: false };
     }
 
