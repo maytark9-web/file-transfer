@@ -200,6 +200,62 @@ function paintChosen(p,model,extra){
     if(el) el.textContent=model?('الموديل اللي هيشتغل: '+model+(extra||'')):'';
   }catch(e){}
 }
+
+/* ---------- Arabic -> English image prompt ---------- */
+const AR_EN={
+ 'شخص':'person','راجل':'man','ست':'woman','امرأة':'woman','ولد':'boy','بنت':'girl','طفل':'child','اطفال':'children','عيلة':'family',
+ 'راجل عجوز':'old man','ست كبيرة':'elderly woman','صياد':'fisherman','رائد فضاء':'astronaut','قطة':'cat','كلب':'dog',
+ 'رصيف محطة':'train platform','رصيف':'platform','محطة':'station','قطر':'train','مترو':'metro','شارع':'street','حارة':'alley',
+ 'حارة مصرية':'old Egyptian alley','بيت':'house','سطح':'rooftop','سطح بيت':'house rooftop','مكتبة':'library','كتب':'books',
+ 'استاد كورة':'football stadium','استاد':'stadium','ملعب':'pitch','مطبخ':'kitchen','حلة':'cooking pot','قهوة بلدي':'traditional Egyptian cafe',
+ 'قهوة':'cafe','صحرا':'desert','قافلة':'caravan','النيل':'Nile river','نهر':'river','بحر':'sea','جبل':'mountain','غابة':'forest',
+ 'مدينة':'city','قرية':'village','اوضة':'room','أوضة':'room','باب':'door','شباك':'window','سلم':'stairs','كورنيش':'corniche',
+ 'شارع مطر':'rainy street','موتوسيكل':'motorcycle','عربية':'car','أتوبيس':'bus','مركب':'boat','طيارة ورق':'paper plane','طيارة':'airplane',
+ 'شبكة':'fishing net','شمس':'sun','نور':'light','ضوء':'light','ظلال':'shadows','نيون':'neon lights','كشاف':'spotlight','لمبة':'street lamp',
+ 'لمبة صفرا':'yellow street lamp','ضباب':'fog','بخار':'steam','مطر':'rain','تلج':'snow','رمل':'sand','سحاب':'clouds','سما':'sky',
+ 'الصبح':'morning','الفجر':'dawn','الشروق':'sunrise','الغروب':'sunset','بالليل':'at night','الليل':'night','الضهر':'noon','العصر':'afternoon',
+ 'الساعة ٧':'at 7 AM','الساعة 7':'at 7 AM','فاضي':'empty','لوحده':'alone','قديم':'old','كبيرة':'large','كبير':'big','صغيرة':'small','صغير':'small',
+ 'طويلة':'long','طويل':'long','واسع':'wide','هادي':'quiet','بارد':'cold','دافي':'warm','غامق':'dark','ساطع':'bright','واقعي':'realistic',
+ 'واقف':'standing','قاعد':'sitting','بيمشي':'walking','بيجري':'running','بيطير':'flying','بينام':'sleeping','بيشرب':'drinking','بياكل':'eating',
+ 'بيصطاد':'fishing','بيقرا':'reading','شايل':'carrying','بيمسك':'holding','بيستنى':'waiting','شاي':'tea','سينمائي':'cinematic',
+ 'صورة':'photograph','لقطة':'shot','فيلم':'film','طاير':'flying','طايرة':'flying','من غير نص':'no text',
+ 'على':'on','في':'in','من':'from','مع':'with','تحت':'under','فوق':'above','جوه':'inside','بره':'outside','و':'and','قبل':'before','بعد':'after'
+};
+function stripAr(s){ return String(s||'').replace(/[\u064B-\u0652\u0670\u0640]/g,''); }
+function glossaryTranslate(ar){
+  const txt=stripAr(ar).replace(/[،.,؛:!?()"']/g,' ').replace(/\s+/g,' ').trim();
+  const toks=txt.split(' ');
+  const out=[]; let i=0, hit=0, total=0;
+  while(i<toks.length){
+    let matched=false;
+    for(let n=3;n>=1;n--){
+      const chunk=toks.slice(i,i+n).join(' ');
+      if(AR_EN[chunk]){ out.push(AR_EN[chunk]); i+=n; hit+=n; total+=n; matched=true; break; }
+    }
+    if(!matched){
+      const t=toks[i];
+      if(/[\u0600-\u06FF]/.test(t)){ total++; }
+      else if(t) out.push(t);
+      i++;
+    }
+  }
+  let en=out.join(' ').replace(/\s+/g,' ').trim();
+  if(!en) en='';
+  return {en:'cinematic photograph, '+en, coverage: total? (hit/total) : 1};
+}
+async function toEnglishImagePrompt(topic){
+  if(!/[\u0600-\u06FF]/.test(topic)) return {en:topic,how:'إنجليزي أصلاً'};
+  const g=glossaryTranslate(topic);
+  const p=PROVIDERS.find(x=>enabled[x.id]&&pkey(x.id));
+  if(p){
+    try{
+      const t=await ask(p,'أنت مترجم برومبتات صور. ترجم وصف الصورة لبرومبت إنجليزي موجز بكلمات مفتاحية، من غير شرح ومن غير علامات اقتباس.','الوصف:\n'+topic+'\n\nاكتب البرومبت الإنجليزي بس.',140,0.2);
+      const clean=String(t||'').replace(/```/g,'').replace(/\n+/g,' ').trim();
+      if(/[a-z]{3}/i.test(clean)) return {en:clean.slice(0,600),how:'ترجمة '+p.name};
+    }catch(e){}
+  }
+  return {en:g.en,how:'قاموس داخلي'};
+}
 function errMsg(j,r){
   const e=j&&j.error;
   const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
@@ -1092,7 +1148,11 @@ async function hfImage(prompt){
   if(!r.ok || ct.indexOf('image/')!==0){
     const txt=await r.text().catch(()=> '');
     let m=txt; try{ const j=JSON.parse(txt); m=(j.error&&(j.error.message||j.error))||j.message||txt; }catch(e){}
-    throw new Error('Hugging Face '+r.status+' · '+String(m).slice(0,120));
+    const sm=String(m);
+    if(r.status===403 || /insufficient permission|authentication method/i.test(sm)){
+      throw new Error('التوكن بتاع Hugging Face مالوش إذن ينادي موديلات الصور · افتح huggingface.co/settings/tokens واعمل توكن Fine-grained وفعّل عليه "Make calls to Inference Providers"');
+    }
+    throw new Error('Hugging Face '+r.status+' · '+sm.slice(0,120));
   }
   const b=await r.blob();
   const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
@@ -1125,32 +1185,44 @@ async function runImage(){
   const demo=$('#demo').checked;
   if(!topic){ toast('اكتب وصف الصورة الأول'); $('#topic').focus(); return; }
   $('#final').style.display='none'; $('#codestage').style.display='none'; $('#chat').style.display='none';
-  $('#imgout').style.display='block'; $('#imgslot').innerHTML=''; $('#imgtag').textContent='بيولّد الصورة…';
-  monOpen(); monClear(); monStep('بيولّد الصورة…');
+  $('#imgout').style.display='block'; $('#imgslot').innerHTML=''; $('#imgtag').textContent='بيجهز الوصف…';
+  monOpen(); monClear(); monStep('بيجهز الوصف…');
   const hfk=(LS.get('hf_key','')||'').trim();
-  const plan=keys.gemini?'Gemini':(hfk?'Hugging Face':'Pollinations');
-  monRow('img',plan+' · بيرسم…');
   try{
-    let url,model,note='';
+    const tr=await toEnglishImagePrompt(topic);
+    const prompt=tr.en;
+    monRow('tr','الوصف بالإنجليزي ('+tr.how+')');
+    monText('tr',prompt.slice(0,200));
+    monStep('بيولّد الصورة…');
+    let url,model,note='',fallback=false;
     if(demo){ await sleep(900); url=demoImage(topic); model='وضع التجربة'; }
     else if(keys.gemini){
-      try{ const r=await genImage(topic); url=r.url; model='Gemini · '+r.model; }
+      try{ const r=await genImage(prompt); url=r.url; model='Gemini · '+r.model; }
       catch(e){
-        note='Gemini مردش ('+String(e&&e.message||e).slice(0,70)+')';
+        note='Gemini مردش ('+String(e&&e.message||e).slice(0,90)+')';
         if(hfk){
-          try{ const r2=await hfImage(topic); url=r2.url; model=r2.model; }
-          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,80)+')'; const p=await pollinationsImage(topic,note+' · جربت Pollinations'); url=p.url; model=p.model; }
-        } else { note+=' · جربت Pollinations المجاني'; const p=await pollinationsImage(topic,note); url=p.url; model=p.model; }
+          try{ const r2=await hfImage(prompt); url=r2.url; model=r2.model; }
+          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,120)+')'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
+        } else { note+=' · مفيش مفتاح Hugging Face'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
       }
     } else if(hfk){
-      try{ const r=await hfImage(topic); url=r.url; model=r.model; }
-      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,90)+')'; const p=await pollinationsImage(topic,note+' · جربت Pollinations'); url=p.url; model=p.model; }
-    } else { const p=await pollinationsImage(topic,''); url=p.url; model=p.model; }
+      try{ const r=await hfImage(prompt); url=r.url; model=r.model; }
+      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,120)+')'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
+    } else {
+      note='مفيش مفتاح Gemini ولا Hugging Face، فالصورة من الخدمة المجانية';
+      const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true;
+    }
     lastImage=url;
     if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
     const img=document.createElement('img'); img.alt=topic;
     let done=false;
-    img.onload=function(){ if(done) return; done=true; $('#imgtag').textContent='اتعملت بـ '+model+(note?' · '+note:'')+' · '+topic; monDone('img','الصورة جاهزة ('+model+')',false); monStep('خلص · الصورة جاهزة'); logLine('✓','ok','الصورة اتعملت بـ '+model); };
+    const label=fallback?'بديل مجاني بعلامة مائية · '+model:model;
+    img.onload=function(){
+      if(done) return; done=true;
+      $('#imgtag').textContent=(fallback?'الصورة دي من البديل المجاني ('+model+') وفيها علامة مائية — مش من المسار الأساسي · ':'اتعملت بـ ')+model+(note?' · '+note:'')+' · الوصف اللي اتبعت: '+prompt.slice(0,120);
+      monDone('img','الصورة جاهزة ('+label+')',fallback); monStep(fallback?'خلص · بس دي صورة البديل المجاني':'خلص · الصورة جاهزة');
+      logLine(fallback?'!':'✓',fallback?'work':'ok','الصورة اتعملت بـ '+model+' · الوصف الإنجليزي: '+prompt.slice(0,80));
+    };
     img.onerror=function(){ if(done) return; done=true; $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+(note?' · '+note:'')+' · جرّب تاني'; monDone('img','فشل',true); monStep('فشل'); };
     img.src=url;
     $('#imgslot').appendChild(img);
@@ -1158,7 +1230,7 @@ async function runImage(){
     setTimeout(function(){ if(!done){ $('#imgtag').textContent='الصورة بتتعمل لسه ('+model+')… استنى شوية أو جرّب تاني'; } },15000);
     $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){
-    $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,200);
+    $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,220);
     monDone('img','فشل',true); monStep('فشل');
   }
 }
@@ -1166,14 +1238,24 @@ async function genImage(prompt){
   const key=keys.gemini;
   try{ await autoImageModel(); }catch(e){}
   const models=[migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')),'gemini-3.1-flash-image','gemini-3-pro-image'];
-  let last=null;
-  for(const m of models){
+  let last=null; const tried=new Set();
+  for(let mi=0;mi<models.length;mi++){
+    const m=models[mi];
+    if(tried.has(m)) continue;
+    tried.add(m);
     try{
       const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent?key='+encodeURIComponent(key),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
       const j=await r.json().catch(()=>({}));
-      if(!r.ok){ last=new Error(errMsg(j,r)); continue; }
+      if(!r.ok){
+        const em=errMsg(j,r);
+        if(isRetiredMsg(em)){
+          const s=suggestedModel(em);
+          if(s && !tried.has(s)){ LS.set('ai_model_img',s); models.splice(mi+1,0,s); last=new Error(em); continue; }
+        }
+        last=new Error(em); continue;
+      }
       const parts=(((j.candidates||[])[0]||{}).content||{}).parts||[];
       const p=parts.find(x=>x.inlineData&&x.inlineData.data);
       if(p) return {url:'data:'+((p.inlineData.mimeType)||'image/png')+';base64,'+p.inlineData.data, model:m};
