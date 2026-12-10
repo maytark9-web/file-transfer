@@ -185,7 +185,7 @@ function paintKeys(){
   const g = ((LS.get('ai_keys', {}) || {}).gemini || '').trim();
   $('hfkey').value = hf;
   $('gkey').value = g;
-  $('keystate').innerHTML = 'HF: ' + (hf ? '<span class="ok">مفتاح موجود</span>' : '<span class="bad">مفيش مفتاح — الصور هتطلع من Pollinations بس</span>') +
+  $('keystate').innerHTML = 'HF: ' + (hf ? '<span class="ok">مفتاح موجود</span>' : '<span class="bad">مفيش مفتاح — Cloudflare بيشتغل من غير مفتاح، Pollinations اختياري</span>') +
     ' · Gemini: ' + (g ? '<span class="ok">مفتاح موجود</span>' : 'مفيش مفتاح') +
     ' · Cloudflare: <span class="ok">مش محتاج مفتاح</span>';
 }
