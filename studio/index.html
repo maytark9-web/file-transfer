@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=14" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=13" defer></script>
+  <script src="app.js?v=14" defer></script>
 </head>
 <body>
   <header class="top">
@@ -28,10 +28,19 @@
         </div>
         <div class="composer">
           <div class="chips" id="chatChips" hidden></div>
+          <div class="attach-row" id="chatAttach" hidden>
+            <div class="attach-thumb">
+              <img id="chatThumb" alt="الصورة المرفقة" />
+              <button type="button" class="thumb-x" id="chatThumbX" aria-label="شيل الصورة">✕</button>
+            </div>
+            <span class="hint">الصورة هتتبعت مع الرسالة</span>
+          </div>
           <div class="composer-inner">
-            <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو اطلب كود، أو أخبار..."></textarea>
+            <button type="button" class="btn cam-btn" id="camBtn" aria-label="صوّر أو اختار صورة">📷</button>
+            <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو صوّر حاجة واسأل عنها..."></textarea>
             <button class="btn primary" id="chatSend">إرسال</button>
           </div>
+          <input type="file" id="camInput" accept="image/*" capture="environment" hidden />
         </div>
       </div>
     </section>
@@ -57,7 +66,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=13" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=14" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>

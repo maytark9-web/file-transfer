@@ -43,7 +43,16 @@ const store = (function () {
 })();
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+    return;
+  } catch (e) {}
+  for (let i = 0; i < store.messages.length; i++) {
+    if (store.messages[i].photo) {
+      delete store.messages[i].photo;
+      try { localStorage.setItem(KEY, JSON.stringify(store)); return; } catch (e) {}
+    }
+  }
 }
 
 function toast(msg) {
@@ -165,7 +174,15 @@ function renderChat() {
 function messageNode(m) {
   const wrap = el('div', 'msg ' + (m.role === 'user' ? 'user' : 'bot'));
   if (m.role === 'user') {
-    wrap.appendChild(el('div', 'bubble', m.text || ''));
+    const bubble = el('div', 'bubble', '');
+    if (m.photo) {
+      const im = document.createElement('img');
+      im.src = m.photo;
+      im.alt = 'صورة مرفقة';
+      bubble.appendChild(im);
+    }
+    if (m.text) bubble.appendChild(document.createTextNode(m.text));
+    wrap.appendChild(bubble);
     return wrap;
   }
   const card = el('div', 'card');
@@ -309,16 +326,82 @@ async function streamNews(question, onText, onSources, signal) {
   return acc;
 }
 
+/* ---------- a photo with the message ---------- */
+let chatPhoto = '';
+const CAM_MAX = 1024;
+const CAM_QUALITY = 0.8;
+
+function renderAttach() {
+  const row = $('#chatAttach');
+  if (!row) return;
+  if (chatPhoto) {
+    $('#chatThumb').src = chatPhoto;
+    row.hidden = false;
+  } else {
+    row.hidden = true;
+    $('#chatThumb').removeAttribute('src');
+  }
+}
+
+async function onPhotoPicked(ev) {
+  const f = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ''));
+      r.onerror = () => reject(new Error('مش قادر أقرا الصورة'));
+      r.readAsDataURL(f);
+    });
+    chatPhoto = await shrink(dataUrl, CAM_MAX, CAM_QUALITY);
+    renderAttach();
+    $('#chatInput').focus();
+  } catch (e) {
+    toast('مش قادر أفتح الصورة: ' + errText(e));
+  }
+}
+
+async function streamWithPhoto(text, photo, onText, signal) {
+  const res = await fetch(API_CHAT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user: text || 'شوف الصورة دي وقولي إيه اللي فيها', image: photo, stream: true }),
+    signal
+  });
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '');
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+    const m = (j && (j.error || j.message)) || raw;
+    const err = new Error(String(m || ('HTTP ' + res.status)).slice(0, 240));
+    err.status = res.status;
+    err.code = j && j.code;
+    throw err;
+  }
+  let acc = '';
+  await readSSE(res, (ev) => {
+    if (typeof ev.text !== 'string' || !ev.text) return;
+    if (ev.done) acc = ev.text;
+    else acc = ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text;
+    onText(acc);
+  }, signal);
+  return acc;
+}
+
 async function sendChat() {
   if (busy) { if (abortCtl) abortCtl.abort(); return; }
   const input = $('#chatInput');
   const text = input.value.trim();
-  if (!text) return;
+  const photo = chatPhoto;
+  if (!text && !photo) return;
 
-  store.messages.push({ role: 'user', text });
+  store.messages.push({ role: 'user', text, photo: photo || '' });
   const reply = { role: 'assistant', text: '' };
   store.messages.push(reply);
   input.value = '';
+  chatPhoto = '';
+  renderAttach();
   renderChat();
   save();
 
@@ -329,7 +412,11 @@ async function sendChat() {
   const news = RX_NEWS.test(text);
 
   try {
-    if (news) {
+    if (photo) {
+      reply.intent = 'صورة + سؤال';
+      await streamWithPhoto(text, photo, (t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
+      if (!reply.text) paintStream('');
+    } else if (news) {
       reply.intent = 'أخبار';
       reply.sources = [];
       await streamNews(text, (t) => { reply.text = t; paintStream(t); }, (srcs) => {
@@ -344,6 +431,9 @@ async function sendChat() {
   } catch (e) {
     if (e && e.name === 'AbortError') {
       if (!reply.text) reply.text = '_تم إيقاف الرد._';
+    } else if (photo && /image|photo|صورة|صور|multimodal/i.test(errText(e) + ' ' + String(e.code || ''))) {
+      reply.text = '**الصورة ما اتبعتتش.**\n\nالسيرفر لسه بياخد نص بس في المحادثة (' + errText(e) + '). الصورة محفوظة في رسالتك فوق، جرّب تبعتها تاني بعد شوية.';
+      reply.intent = 'صورة + سؤال';
     } else {
       reply.text = '**السيرفر مش راد دلوقتي.**\n\n' + errText(e) + '\n\nمفيش رد بديل محلي — الصفحة دي مبتبعتش رد قالب. جرّب تاني بعد شوية.';
       reply.intent = 'خطأ';
@@ -665,7 +755,7 @@ function loadImage(dataUrl) {
 }
 
 /* every source goes through this before it is sent, even one the page just generated */
-async function shrink(dataUrl, maxSide) {
+async function shrink(dataUrl, maxSide, quality) {
   const im = await loadImage(dataUrl);
   const w = im.naturalWidth || im.width;
   const h = im.naturalHeight || im.height;
@@ -680,7 +770,7 @@ async function shrink(dataUrl, maxSide) {
   cx.fillStyle = '#ffffff';
   cx.fillRect(0, 0, tw, th);
   cx.drawImage(im, 0, 0, tw, th);
-  return c.toDataURL('image/jpeg', 0.92);
+  return c.toDataURL('image/jpeg', quality || 0.92);
 }
 
 function renderGrid() {
@@ -1278,6 +1368,9 @@ function renderExamples() {
 
 /* ---------- bindings ---------- */
 $('#chatSend').addEventListener('click', sendChat);
+$('#camBtn').addEventListener('click', () => $('#camInput').click());
+$('#camInput').addEventListener('change', onPhotoPicked);
+$('#chatThumbX').addEventListener('click', () => { chatPhoto = ''; renderAttach(); });
 $('#chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
 });
@@ -1303,3 +1396,4 @@ renderRules();
 renderExamples();
 renderPresets();
 renderUsage();
+renderAttach();
