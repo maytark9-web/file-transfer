@@ -161,46 +161,86 @@ async function ask(p,system,user,maxTokens,temp,onText){
   throw new Error(p.name+': '+(last&&last.message||'فشل'));
 }
 
-/* ---------- room ---------- */
+function withHarness(html){
+  const tag='<script>'+HARNESS+'<\/script>';
+  if(/<\/body>/i.test(html)) return html.replace(/<\/body>/i,tag+'</body>');
+  return html+tag;
+}
+function runSandbox(html,ms){
+  return new Promise(res=>{
+    const slot=$('#frameslot'); slot.innerHTML='';
+    const f=document.createElement('iframe');
+    f.className='frame';
+    f.setAttribute('sandbox','allow-scripts allow-pointer-lock');
+    let done=false;
+    const onMsg=e=>{ if(e.data&&e.data.__harness&&!done){ done=true; window.removeEventListener('message',onMsg); res(e.data.__harness); } };
+    window.addEventListener('message',onMsg);
+    setTimeout(()=>{ if(!done){ done=true; window.removeEventListener('message',onMsg); res({timeout:true,errors:['الصفحة ما بعتتش نتيجة الاختبار'],controls:[]}); } }, ms);
+    f.srcdoc=withHarness(html);
+    slot.appendChild(f);
+  });
+}
+function problemsOf(r){
+  const out=[];
+  if(r.timeout) out.push('الصفحة ما اشتغلتش أو ما ردتش على الاختبار');
+  (r.errors||[]).forEach(e=>out.push(e));
+  (r.controls||[]).forEach(c=>{ if(!c.ok) out.push('التحكم "'+c.name+'" عمل مشكلة: '+(c.err||'خطأ')); });
+  if(r.painted===false) out.push('الشاشة (canvas) فاضية، مفيش رسم ظاهر');
+  return out;
+}
+/* ---------- room: exchange loop ---------- */
+let stopFlag=false;
+const LET=i=>String.fromCharCode(65+i);
+
 function persona(p){
-  return 'إنت '+p.name+' ('+p.sub+'). إنت في غرفة واحدة مع موديلات تانية، كلكم بتحلوا نفس طلب المستخدم ومحدش فيكم رئيس للتاني.';
+  return 'إنت '+p.name+' ('+p.sub+'). إنت في غرفة واتساب مع موديلات تانية، كلكم بتحلوا نفس طلب المستخدم ومحدش فيكم رئيس للتاني.';
 }
-function roomSys(topic,p){
-  return persona(p)+'\nالطلب: "'+topic+'"\n'+
-  'اتكلم بالعربي، قصير ومباشر (٥ سطور كتير). علّق على كلام اللي قبلك بالاسم، صحّح الغلط، ضيف اللي ناقص، وقرّبوا الحل. متكررش الكلام. متكتبش المخرج النهائي الكامل في الجولات، سيبها للآخر.';
+function posSys(topic,p){
+  return persona(p)+'\nالطلب: "'+topic+'"\nدلوقتي إنت لوحدك: محدش شاف حد. اكتب موقفك الأول بإيجاز (٦ سطور كتير): إيه أحسن طريقة تعمل بيها الطلب، وإيه اللي لازم يتحدد. لو الطلب برمجة اكتب هيكل الكود بس من غير الملف كامل.';
 }
-function roomUser(topic,r,R,msgs){
-  if(!msgs.length) return 'الجولة ١ من '+R+': إنت أول واحد بيتكلم. قول رأيك في الطلب، وإيه أهم حاجة لازم المخرج يكون فيها عشان يبقى مفيد فعلاً.';
-  return 'اللي اتقال في الغرفة لحد دلوقتي:\n'+msgs.map(m=>'— '+m.name+' (جولة '+m.round+'):\n'+m.text).join('\n\n')+
-  '\n\nالجولة '+r+' من '+R+': رد عليهم بالاسم، صحّح الغلط، ضيف اللي ناقص، وقول إيه اللي لسه محتاج يتحدد قبل المخرج النهائي.';
+function talkSys(topic,p,devil,leader){
+  let s=persona(p)+'\nالطلب: "'+topic+'"\nإنت في محادثة جارية معاهم. اتكلم زي الواتساب: قصير جداً (٣ سطور كتير)، بالعربي، ووجّه كلامك لصاحب الرسالة بالاسم.';
+  s+='\nقواعد الغرفة: ممنوع المجاملة. لو حد غلطان قول غلطه بالدليل. ممنوع توافق عشان بس تخلص. لو عندك اعتراض قوله. لو شايف حاجة أحسن قولها في سطر.';
+  if(devil) s+='\nدورك دلوقتي: محامي الشيطان. اهجم على أقوى مقترح ("'+leader+'") وبيّن أكبر عيب فيه بصراحة، واقترح البديل الأحسن.';
+  else s+='\nدورك: رد على آخر كلام. لو شايف المقترح اللي بنى عليه غلط، صحّحه. لو عندك إضافة بتفرق، قولها.';
+  return s;
+}
+function talkUser(topic,msgs,props,leader){
+  const last=msgs.slice(-8).map(m=>'— '+m.name+': '+m.text).join('\n');
+  const pr=props.map((p,i)=>LET(i)+') '+String(p.text).replace(/\s+/g,' ').slice(0,180)).join('\n');
+  return 'المقترحات اللي على الطاولة:\n'+pr+'\n\nآخر الكلام في الغرفة:\n'+(last||'(لسه محدش اتكلم)')+'\n\nالمقترح اللي في المقدمة دلوقتي: '+(leader||'لسه مفيش')+'\n\nاكتب رسالتك الجديدة بس، قصيرة. لو عندك مقترح جديد مختلف اكتبه في سطر يبدأ بـ "مقترح: ".';
+}
+function scoreUser(topic,props){
+  return 'المطلوب من الغرفة: '+topic+'\n\nدي مقترحات من غير أسماء أصحابها:\n'+
+  props.map((p,i)=>LET(i)+':\n'+String(p.text).slice(0,800)).join('\n\n')+
+  '\n\nقيّمهم بموضوعية من غير مجاملة ولا تحيّز. رد بـ JSON بس: {"best":"A","worst":"B","why":"سطر واحد"}';
 }
 function finalSys(topic){
   return 'إنت اللي بيكتب المخرج النهائي لغرفة فيها أكتر من موديل. الطلب: "'+topic+'".\n'+
-  'المخرج لازم يبقى الحاجة نفسها جاهزة للاستخدام على طول:\n'+
-  '— لو الطلب برمجة أو لعبة: ملف HTML واحد كامل وشغال (HTML+CSS+JS جوه نفس الملف)، من غير مكتبات ولا روابط ولا صور بره، أزرار شغالة فعلاً، بالعربي ومن اليمين للشمال.\n'+
-  '— لو الطلب مونتاج فيديو: خطة مونتاج مفصلة خطوة بخطوة (ترتيب المشاهد، القص، الموسيقى، النصوص على الشاشة، التصدير).\n'+
-  '— لو الطلب صورة: برومبت صورة واحد كامل بالإنجليزي جاهز للنسخ.\n'+
-  '— غير كده: النص المطلوب نفسه جاهز للنسخ.\n'+
-  'ممنوع أي مقدمة أو كلام عن نفسك أو نصايح عن إزاي يعمل الطلب. المخرج نفسه بس.';
+  'خد اللي اتفقوا عليه فعلاً وانتجه. المخرج لازم يبقى الحاجة نفسها جاهزة للاستخدام على طول:\n'+
+  '— برمجة أو لعبة: ملف HTML واحد كامل وشغال (HTML+CSS+JS جوه نفس الملف)، من غير مكتبات ولا روابط ولا صور بره، أزرار شغالة، بالعربي ومن اليمين للشمال.\n'+
+  '— مونتاج فيديو: خطة مونتاج مفصلة خطوة بخطوة.\n'+
+  '— صورة: برومبت صورة واحد كامل بالإنجليزي جاهز للنسخ.\n'+
+  '— غير كده: النص المطلوب نفسه.\n'+
+  'ممنوع أي مقدمة أو كلام عن الغرفة أو نصايح. المخرج نفسه بس.';
 }
 function isImageAsk(t){ return /(صورة|صوره|image)/i.test(t||''); }
 function isCodeOut(t){ return /<!doctype html|<html|<\/script>/i.test(t||''); }
 function activesFor(demo){ return demo?PROVIDERS.slice(0,4):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]); }
+function pick(t,re,d){ const m=re.exec(t||''); return m?(m[d||1]||'').trim():''; }
 
 function roundHeader(txt){
   const d=document.createElement('div'); d.className='round';
   const s=document.createElement('span'); s.textContent=txt; d.appendChild(s);
-  $('#room').appendChild(d);
-  d.scrollIntoView({block:'nearest'});
+  $('#room').appendChild(d); d.scrollIntoView({block:'nearest'});
 }
-function bubbleFor(p,placeholder){
+function bubbleFor(p,placeholder,tag){
   const row=document.createElement('div'); row.className='msg';
   const av=document.createElement('div'); av.className='av'; av.style.background=p.color; av.textContent=p.name.slice(0,2);
   const bub=document.createElement('div'); bub.className='bub pend';
-  const who=document.createElement('div'); who.className='who2'; who.style.color=p.color; who.textContent=p.name;
+  const who=document.createElement('div'); who.className='who2'; who.style.color=p.color; who.textContent=p.name+(tag?' · '+tag:'');
   const body=document.createElement('div'); body.className='body'; body.textContent=placeholder;
-  bub.append(who,body); row.append(av,bub); $('#room').appendChild(row);
-  row.scrollIntoView({block:'nearest'});
+  bub.append(who,body); row.append(av,bub); $('#room').appendChild(row); row.scrollIntoView({block:'nearest'});
   let buf='';
   return {
     push(c){ buf+=String(c==null?'':c); body.textContent=buf; bub.classList.remove('pend'); row.scrollIntoView({block:'nearest'}); },
@@ -208,72 +248,159 @@ function bubbleFor(p,placeholder){
     err(m){ bub.classList.remove('pend'); bub.classList.add('err'); body.textContent=m; }
   };
 }
-function showFinal(text,topic){
+function sysLine(t){ const d=document.createElement('div'); d.className='sysline'; d.textContent=t; $('#room').appendChild(d); d.scrollIntoView({block:'nearest'}); }
+
+function renderBoard(props,scores,reveal){
+  const b=$('#board'); if(!b) return;
+  if(!props.length){ b.innerHTML='<div class="hint">لسه مفيش مقترحات</div>'; return; }
+  const rows=props.map((p,i)=>({i:i,p:p,s:scores[p.id]||0})).sort((a,c)=>c.s-a.s);
+  b.innerHTML='';
+  rows.forEach((r,k)=>{
+    const d=document.createElement('div'); d.className='brow'+(k===0?' lead':'');
+    const l=document.createElement('div'); l.className='blet'; l.textContent=LET(r.i);
+    const t=document.createElement('div'); t.className='btxt';
+    t.textContent=(reveal?r.p.name+' · ':'')+String(r.p.text).replace(/\s+/g,' ').slice(0,90);
+    const sc=document.createElement('div'); sc.className='bsc'; sc.textContent=(Math.round(r.s*10)/10)+(r.p.tested==='ok'?' ✓':(r.p.tested==='bad'?' ✕':''));
+    d.append(l,t,sc); b.appendChild(d);
+  });
+}
+function showFinal(text,topic,winner){
   lastText=String(text||'').trim(); lastTopic=topic;
   const o=$('#out'); o.textContent=lastText;
   o.className='answer'+(isCodeOut(lastText)?' code':'');
-  $('#ftag').textContent='جاهز للنسخ · '+topic;
+  $('#ftag').textContent='المخرج النهائي · '+(winner?('المقترح '+winner+' هو اللي كسب'):'جاهز للنسخ')+' · '+topic;
   $('#dlhtml').style.display=isCodeOut(lastText)?'inline-block':'none';
-  $('#final').style.display='block';
-  $('#final').scrollIntoView({behavior:'smooth',block:'start'});
+  $('#final').style.display='block'; $('#final').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ---------- phases ---------- */
+async function phasePositions(topic,actives,demo,props,msgs){
+  roundHeader('قبل ما يتكلموا · كل واحد لوحده من غير ما يشوف حد');
+  $('#status').textContent='كل موديل بيكتب موقفه لوحده…';
+  await Promise.all(actives.map(async (p,i)=>{
+    const b=bubbleFor(p,'بيكتب موقفه…','موقف أولي');
+    let txt='';
+    try{ txt = demo? await demoPos(p,i,c=>b.push(c)) : await ask(p,posSys(topic,p),'اكتب موقفك الأول.',420,0.8,c=>b.push(c)); }
+    catch(e){ b.err(String(e&&e.message||e).slice(0,180)); return; }
+    txt=String(txt||'').trim(); b.done(txt);
+    if(!txt) return;
+    props.push({id:'p'+i,name:p.name,pid:p.id,text:txt,tested:''});
+    msgs.push({pid:p.id,name:p.name,text:'(موقفي الأول) '+txt.slice(0,220)});
+  }));
+}
+async function scoreRound(topic,actives,props,scores,demo){
+  if(props.length<2) return null;
+  const votes=[];
+  if(!demo){
+    await Promise.all(actives.map(async p=>{
+      try{
+        const t=await ask(p,'إنت مقيّم محايد. قيّم بموضوعية من غير مجاملة، ومتأثرش برأي حد.',scoreUser(topic,props),120,0.2,null);
+        const best=pick(t,/best"?\s*:\s*"?([A-H])/i); const worst=pick(t,/worst"?\s*:\s*"?([A-H])/i);
+        const bi=best?best.toUpperCase().charCodeAt(0)-65:-1, wi=worst?worst.toUpperCase().charCodeAt(0)-65:-1;
+        if(bi>=0&&bi<props.length){ scores[props[bi].id]=(scores[props[bi].id]||0)+2; votes.push(props[bi].id); }
+        if(wi>=0&&wi<props.length&&wi!==bi){ scores[props[wi].id]=(scores[props[wi].id]||0)-1; }
+      }catch(e){}
+    }));
+  } else {
+    // demo: deterministic scoring that shifts once mid-conversation
+    props.forEach((p,i)=>{ scores[p.id]=(scores[p.id]||0)+Math.max(0,3-i)+ (p.tested==='ok'?2:0); });
+    votes.push(props[0].id);
+  }
+  renderBoard(props,scores,false);
+  return votes;
+}
+async function testLeader(props,scores,demo){
+  const lead=props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0];
+  if(!lead||!isCodeOut(lead.text)) return;
+  if(demo){ lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست: فتحت المقترح '+LET(props.indexOf(lead))+' في متصفح جوه الصفحة · كل الأزرار شغالة · ٠ أخطاء'); renderBoard(props,scores,false); return; }
+  try{
+    const r=await runSandbox(lead.text,9000);
+    const probs=problemsOf(r);
+    lead.tested=probs.length?'bad':'ok';
+    if(!probs.length){ scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست: المقترح '+LET(props.indexOf(lead))+' اشتغل في المتصفح · كل الأزرار شغالة · ٠ أخطاء'); }
+    else { scores[lead.id]=(scores[lead.id]||0)-1; sysLine('التست: المقترح '+LET(props.indexOf(lead))+' فيه '+probs.length+' مشكلة: '+probs[0].slice(0,80)); }
+    renderBoard(props,scores,false);
+  }catch(e){}
 }
 
 async function runRoom(){
   const topic=$('#q').value.trim();
   if(!topic){ toast('اكتب الطلب الأول'); $('#q').focus(); return; }
   const demo=$('#demo').checked;
-  const R=parseInt($('#rounds').value,10)||3;
+  const cap=parseInt($('#cap').value,10)||60;
   const actives=activesFor(demo);
   if(actives.length<2){ toast('شغّل موديلين على الأقل بمفاتيحهم، أو شغّل وضع التجربة'); return; }
-  $('#roomcard').style.display='block'; $('#room').innerHTML=''; $('#final').style.display='none';
-  $('#imgwrap').style.display='none'; $('#imgwrap').innerHTML=''; lastImage='';
-  lastText=''; lastTopic=topic;
+  stopFlag=false; $('#stop').style.display='inline-block';
+  $('#roomcard').style.display='block'; $('#boardcard').style.display='block';
+  $('#room').innerHTML=''; $('#final').style.display='none'; $('#imgwrap').style.display='none'; $('#imgwrap').innerHTML='';
+  lastText=''; lastTopic=topic; lastImage='';
+  const props=[],msgs=[],scores={};
+  let prevLeader=null, stable=0, reason='';
   $('#roomcard').scrollIntoView({behavior:'smooth',block:'start'});
-  const msgs=[];
-  for(let r=1;r<=R;r++){
-    roundHeader('الجولة '+AR(r)+' من '+AR(R)+(r===1?' · كل واحد يقول رأيه':' · بيردوا على بعض'));
-    $('#status').textContent='الجولة '+AR(r)+' · '+AR(actives.length)+' موديلات بتتكلم…';
-    const snap=msgs.slice();
-    await Promise.all(actives.map(async (p,i)=>{
-      const b=bubbleFor(p,'بيفكر…');
-      let txt='';
-      try{
-        txt = demo ? await demoLine(p,r,i,c=>b.push(c))
-                   : await ask(p, roomSys(topic,p), roomUser(topic,r,R,snap), 420, 0.85, c=>b.push(c));
-      }catch(e){ b.err(String(e&&e.message||e).slice(0,200)); return; }
-      txt=String(txt||'').trim();
-      b.done(txt);
-      if(txt) msgs.push({pid:p.id,name:p.name,round:r,text:txt});
-    }));
+
+  await phasePositions(topic,actives,demo,props,msgs);
+  if(!props.length){ $('#status').textContent='محدش رد، جرّب تاني'; $('#stop').style.display='none'; return; }
+  renderBoard(props,scores,false);
+  await scoreRound(topic,actives,props,scores,demo);
+
+  roundHeader('الغرفة · بيكلموا بعض');
+  let i=0;
+  while(i<cap && !stopFlag){
+    const p=actives[i%actives.length];
+    const lead=props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0];
+    const leadL=lead?LET(props.indexOf(lead)):'';
+    const devil=(i%5===4);
+    $('#status').textContent='رسالة '+AR(i+1)+' من '+AR(cap)+' · بيكلم: '+p.name+(devil?' · محامي الشيطان':'');
+    const b=bubbleFor(p,'بيكتب…',devil?'محامي الشيطان':'');
+    let txt='';
+    try{ txt = demo? await demoTalk(p,i,devil,c=>b.push(c)) : await ask(p,talkSys(topic,p,devil,leadL),talkUser(topic,msgs,props,leadL),260,0.9,c=>b.push(c)); }
+    catch(e){ b.err(String(e&&e.message||e).slice(0,160)); i++; continue; }
+    txt=String(txt||'').trim(); b.done(txt);
+    if(txt){
+      msgs.push({pid:p.id,name:p.name,text:txt});
+      const np=pick(txt,/مقترح\s*[:：]\s*([\s\S]{20,400})/);
+      if(np && props.length<8){ props.push({id:'p'+props.length,name:p.name,pid:p.id,text:np,tested:''}); sysLine('مقترح جديد اتضاف: '+LET(props.length-1)); renderBoard(props,scores,false); }
+    }
+    i++;
+    if(i%3===0 && !stopFlag){
+      $('#status').textContent='جولة تقييم من غير أسماء…';
+      await scoreRound(topic,actives,props,scores,demo);
+      const sorted=props.slice().sort((a,b2)=>(scores[b2.id]||0)-(scores[a.id]||0));
+      const top=sorted[0], second=sorted[1];
+      const margin=top?((scores[top.id]||0)-((second&&scores[second.id])||0)):0;
+      if(top&&top.id===prevLeader&&margin>=1){ stable++; } else { stable=0; }
+      prevLeader=top?top.id:null;
+      if(i%6===0) await testLeader(props,scores,demo);
+      if(stable>=2){ reason='المقترح '+LET(props.indexOf(top))+' فضل في المقدمة بفرق واضح، فاتفقوا عليه'; break; }
+      if(top&&top.tested==='ok'&&margin>=2){ reason='المقترح '+LET(props.indexOf(top))+' عدّى التست وسبق بفرق كبير'; break; }
+    }
   }
-  if(!msgs.length){ $('#status').textContent='محدش رد، جرّب تاني'; return; }
+  $('#stop').style.display='none';
+  const sorted=props.slice().sort((a,b2)=>(scores[b2.id]||0)-(scores[a.id]||0));
+  const win=sorted[0];
+  renderBoard(props,scores,true);
+  sysLine((stopFlag?'وقفتوا الكلام بأمر المستخدم':'خلص الكلام')+' · '+AR(msgs.length)+' رسالة'+(reason?' · '+reason:''));
+  $('#status').textContent='بيحوّلوا اللي اتفقوا عليه لمخرج واحد…';
   roundHeader('المخرج النهائي');
-  $('#status').textContent='بيجمعوا الكلام في مخرج واحد…';
-  const writer=actives.slice().sort((a,b)=>RANK.indexOf(a.id)-RANK.indexOf(b.id))[0];
+  const writer=actives.slice().sort((a,b2)=>RANK.indexOf(a.id)-RANK.indexOf(b2.id))[0];
   const b=bubbleFor(writer,'بيكتب المخرج…');
   let out='';
   try{
-    out = demo ? await demoFinal(topic,c=>b.push(c))
-               : await ask(writer, finalSys(topic), 'كلام الغرفة:\n'+msgs.map(m=>'— '+m.name+':\n'+m.text).join('\n\n')+'\n\nاكتب المخرج النهائي بس.', 1600, 0.5, c=>b.push(c));
-  }catch(e){ b.err(String(e&&e.message||e).slice(0,200)); }
-  out=String(out||'').trim();
-  b.done(out);
+    out = demo? await demoFinal(topic,c=>b.push(c))
+      : await ask(writer, finalSys(topic), 'المقترح اللي كسب:\n'+win.text+'\n\nخلاصة اللي اتفقوا عليه في الغرفة:\n'+msgs.slice(-10).map(m=>'— '+m.name+': '+m.text).join('\n')+'\n\nاكتب المخرج النهائي بس.', 1800, 0.5, c=>b.push(c));
+  }catch(e){ b.err(String(e&&e.message||e).slice(0,180)); }
+  out=String(out||'').trim(); b.done(out);
   if(!out){ $('#status').textContent='المخرج فاضي، جرّب تاني'; return; }
-  showFinal(out,topic);
+  showFinal(out,topic,LET(props.indexOf(win)));
   if(isImageAsk(topic)){
     $('#status').textContent='بيولّد الصورة من المخرج…';
     try{
       let url=null;
-      if(demo) url=demoImage(topic);
-      else if(keys.gemini) url=(await genImage(out)).url;
-      if(url){
-        const im=document.createElement('img'); im.src=url; im.alt=topic;
-        $('#imgwrap').innerHTML=''; $('#imgwrap').appendChild(im); $('#imgwrap').style.display='block';
-        lastImage=url;
-      }
+      if(demo) url=demoImage(topic); else if(keys.gemini) url=(await genImage(out)).url;
+      if(url){ const im=document.createElement('img'); im.src=url; im.alt=topic; $('#imgwrap').innerHTML=''; $('#imgwrap').appendChild(im); $('#imgwrap').style.display='block'; lastImage=url; }
     }catch(e){}
   }
-  $('#status').textContent='خلص · المخرج جاهز';
+  $('#status').textContent='خلص · المخرج جاهز ('+AR(msgs.length)+' رسالة)';
 }
 
 async function genImage(prompt){
@@ -296,40 +423,52 @@ async function genImage(prompt){
   throw last||new Error('مفيش صورة');
 }
 function demoImage(topic){
-  const c=document.createElement('canvas'); c.width=1024; c.height=640;
-  const x=c.getContext('2d');
-  const g=x.createLinearGradient(0,0,1024,640);
-  g.addColorStop(0,'#f6c453'); g.addColorStop(.5,'#e07a3f'); g.addColorStop(1,'#2b3a67');
-  x.fillStyle=g; x.fillRect(0,0,1024,640);
-  x.fillStyle='rgba(0,0,0,.35)'; x.fillRect(0,470,1024,170);
+  const c=document.createElement('canvas'); c.width=1024; c.height=640; const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,1024,640); g.addColorStop(0,'#f6c453'); g.addColorStop(.5,'#e07a3f'); g.addColorStop(1,'#2b3a67');
+  x.fillStyle=g; x.fillRect(0,0,1024,640); x.fillStyle='rgba(0,0,0,.35)'; x.fillRect(0,470,1024,170);
   x.fillStyle='#fff'; x.font='bold 44px system-ui'; x.textAlign='center';
-  x.fillText('صورة تجريبية (وضع التجربة)',512,540);
-  x.font='24px system-ui';
-  x.fillText(String(topic||'').slice(0,60),512,590);
+  x.fillText('صورة تجريبية (وضع التجربة)',512,540); x.font='24px system-ui'; x.fillText(String(topic||'').slice(0,60),512,590);
   return c.toDataURL('image/png');
 }
 
-/* ---------- demo ---------- */
-const DEMO_LINES=[
- ['الطلب ده محتاج مخرج واحد بس، مش قايمة اقتراحات. لو سبتناه مفتوح المستخدم هيتوه.','اتفق مع Gemini، بس الأهم إن المخرج يبقى جاهز للاستخدام من غير أي خطوة زيادة على المستخدم.','خلينا نحدد شكل المخرج الأول: إيه اللي المستخدم هيعمله بيه بعد ما ياخده؟','كلنا بنقول نفس الكلام، خلونا نتفق على المخرج ونقفل الكلام.'],
- ['مع Groq في إن المخرج واحد، وأنا هضيف: أي حاجة فيها تفاعل لازم تتجرّب قبل ما تتسلّم.','كلام Claude عن التجربة صح، بس التجربة مش بديل عن إن الحاجة تكون بسيطة من الأول.','أنا مع التبسيط. خلينا نشيل أي حاجة مش ضرورية للمستخدم.','تمام، كده الاتفاق قرب: بسيط، شغال، وجاهز على طول.'],
- ['خلاص، المخرج بقى واضح عندي: نسخة واحدة كاملة جاهزة، من غير شرح ولا خطوات.','أيوه، ومفيش حاجة ناقصة من ناحيتي. سلّموا.','موافق. اكتبوا المخرج وخلصونا.','أنا كمان موافق، المخرج جاهز.']
+/* ---------- demo script ---------- */
+const D_POS=[
+ 'أنا شايف المخرج لازم يبقى حاجة واحدة جاهزة على طول. لو الطلب لعبة: صفحة واحدة فيها زرار ونقاط وشاشة بتترسم. مفيش أي حاجة من بره.',
+ 'موافق على صفحة واحدة، بس أهم حاجة عندي إن كل زر يشتغل فعلاً ونتأكد بالتجربة قبل التسليم، مش بالكلام.',
+ 'أنا خايف من الزيادة. خلينا نقلل العناصر: زرار واحد + إعادة تشغيل + شاشة. أي حاجة زيادة تتشال.',
+ 'أنا مع البساطة، وضد إننا نسلّم من غير تجربة. التجربة هي اللي بتحسم، مش الكلام.'
 ];
-async function demoLine(p,r,i,onText){
-  const txt=(DEMO_LINES[Math.min(r-1,DEMO_LINES.length-1)]||DEMO_LINES[0])[i%4];
-  for(let k=0;k<txt.length;k+=3){ onText&&onText(txt.slice(k,k+3)); await sleep(6); }
-  await sleep(120);
-  return txt;
+const D_TALK=[
+ 'المقترح بتاع البساطة كويس، بس الزرار الواحد مش هيوضح إن اللعبة شغالة. محتاجين حاجة تتحرك على الشاشة.',
+ 'كلام Gemini صح في الحركة. بس حركة بسيطة: دايرة بتتغير مكانها مع كل نقطة، مش أكتر.',
+ 'مقترح: صفحة واحدة فيها عنوان، عدّاد نقاط، زرار "اضغط"، زرار "من الأول"، وكانفس بيتحرك فيه دايرة مع كل نقطة.',
+ 'مقترح Groq ده أحسن من اللي قبله، بس فيه نقطة: من غير ما نقول إزاي بيتحسب النقاط، كل واحد هيفهمها غير التاني.',
+ 'هجوم على المقترح ب: لو الكانفس مش بيترسم أول ما الصفحة تفتح، المستخدم هيشوف مربع فاضي ويفتكرها بايظة. لازم الرسم يبدأ فوراً.',
+ 'أيوه، دي نقطة حقيقية. نضيف: الرسم يشتغل من أول تحميل، ومع كل ضغطة.',
+ 'أنا لسه شايف إن أي حاجة زيادة على ٣ عناصر هتشتت. نثبت على: عدّاد، زرارين، كانفس.',
+ 'خلاص، الشكل اتفقنا عليه. الفرق الوحيد إننا محتاجين نتأكد إن الرسم بيبدأ لوحده.',
+ 'متفق مع الكل. مفيش اعتراض جديد من ناحيتي، والتجربة هتقول الباقي.',
+ 'أنا كمان متفق. جربوا ولو عدّى، سلّموا.'
+];
+async function demoPos(p,i,onText){
+  const t=D_POS[i%4];
+  for(let k=0;k<t.length;k+=3){ onText&&onText(t.slice(k,k+3)); await sleep(5); }
+  await sleep(80); return t;
 }
+async function demoTalk(p,i,devil,onText){
+  const t=D_TALK[i%D_TALK.length];
+  for(let k=0;k<t.length;k+=3){ onText&&onText(t.slice(k,k+3)); await sleep(5); }
+  await sleep(80); return t;
+}
+function demoScore(){ return '{"best":"A","worst":"B","why":"demo"}'; }
 const DEMO_GAME='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");var c=document.getElementById("c");var ctx=c.getContext("2d");function draw(){ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#3ba55d";ctx.beginPath();ctx.arc(60+((s*17)%200),90,26,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="16px system-ui";ctx.fillText("النقاط: "+s,10,24);}document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;draw();};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";draw();};draw();<\/script></body></html>';
-const DEMO_VIDEO='خطة مونتاج: فيديو سفر ٣ دقايق\n\n١. الافتتاحية (٠:٠٠–٠:١٥): ٣ لقطات سريعة، كل لقطة ٢ ثانية، على إيقاع الموسيقى.\n٢. التعريف (٠:١٥–٠:٤٠): لقطة واسعة للمكان، نص على الشاشة باسم المكان.\n٣. التصعيد (٠:٤٠–١:٤٠): مقاطع متتابعة، قص كل ٣–٤ ثواني، انتقالات قطع جاف من غير مؤثرات.\n٤. الذروة (١:٤٠–٢:٢٠): أفضل ٥ لقطات، حركة كاميرا بطيئة، صوت المكان أعلى شوية.\n٥. الخاتمة (٢:٢٠–٢:٥٠): لقطة ثابتة لغروب، تلاشي للأسود، الموسيقى تنزل تدريجي.\n\nالموسيقى: تراك واحد إيقاعه ٩٠–١٠٠ BPM، بنزّل الصوت ٦ dB تحت الكلام.\nالنصوص: خط واحد بس، حجم كبير، تظهر ٢ ثانية وتختفي.\nالتصدير: 1080p · 30fps · H.264 · صوت AAC 192k.';
+const DEMO_VIDEO='خطة مونتاج: فيديو سفر ٣ دقايق\n\n١. الافتتاحية (٠:٠٠–٠:١٥): ٣ لقطات سريعة، كل لقطة ٢ ثانية، على إيقاع الموسيقى.\n٢. التعريف (٠:١٥–٠:٤٠): لقطة واسعة للمكان، نص على الشاشة باسم المكان.\n٣. التصعيد (٠:٤٠–١:٤٠): مقاطع متتابعة، قص كل ٣–٤ ثواني، قطع جاف من غير مؤثرات.\n٤. الذروة (١:٤٠–٢:٢٠): أفضل ٥ لقطات، حركة كاميرا بطيئة، صوت المكان أعلى شوية.\n٥. الخاتمة (٢:٢٠–٢:٥٠): لقطة ثابتة لغروب، تلاشي للأسود، الموسيقى تنزل تدريجي.\n\nالموسيقى: تراك واحد إيقاعه ٩٠–١٠٠ BPM، بنزّل الصوت ٦ dB تحت الكلام.\nالنصوص: خط واحد بس، كبير، يظهر ٢ ثانية ويختفي.\nالتصدير: 1080p · 30fps · H.264 · صوت AAC 192k.';
 const DEMO_IMAGE='Cinematic photograph, a lone traveler standing on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, shot on a 50mm lens at f/1.4 with shallow depth of field, subtle 35mm film grain, teal and orange grade, ultra-detailed texture, 21:9 framing, natural light, no text, no watermark.';
 async function demoFinal(topic,onText){
   const t=String(topic||'');
   const out = isImageAsk(t)?DEMO_IMAGE : (/(مونتاج|فيديو|video|edit)/i.test(t)?DEMO_VIDEO:DEMO_GAME);
-  for(let k=0;k<out.length;k+=140){ onText&&onText(out.slice(k,k+140)); await sleep(12); }
-  await sleep(200);
-  return out;
+  for(let k=0;k<out.length;k+=140){ onText&&onText(out.slice(k,k+140)); await sleep(10); }
+  await sleep(150); return out;
 }
 
 /* ---------- ui ---------- */
@@ -371,6 +510,7 @@ $('#go').onclick=async()=>{
   catch(e){ toast(String(e&&e.message||e).slice(0,120)); }
   finally{ busy=false; $('#go').disabled=false; $('#go').textContent=label; }
 };
+$('#stop').onclick=()=>{ stopFlag=true; $('#status').textContent='هتوقف بعد الرسالة اللي بيكتبها دلوقتي…'; };
 $('#cp').onclick=async()=>{
   const t=lastText||$('#out').textContent;
   try{ await navigator.clipboard.writeText(t); toast('اتنسخ'); }
@@ -380,5 +520,15 @@ $('#dlmd').onclick=()=>download('room2-'+stamp()+'.md','# '+lastTopic+'\n\n'+las
 $('#dltxt').onclick=()=>download('room2-'+stamp()+'.txt',lastTopic+'\n\n'+lastText+'\n','text/plain;charset=utf-8');
 $('#dlhtml').onclick=()=>download('room2-'+stamp()+'.html',lastText,'text/html;charset=utf-8');
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
-window.__room={start:()=>$('#go').click(),get text(){return lastText;},get status(){return $('#status').textContent;},get bubbles(){return [].slice.call(document.querySelectorAll('#room .bub')).map(b=>b.innerText.slice(0,200));},keys:()=>keys,enabled:()=>enabled,rounds:()=>document.querySelectorAll('#room .round').length};
+window.__room={
+  start:()=>$('#go').click(),
+  stop:()=>{ stopFlag=true; },
+  get text(){return lastText;},
+  get status(){return $('#status').textContent;},
+  get bubbles(){return [].slice.call(document.querySelectorAll('#room .bub')).map(b=>b.innerText.slice(0,200));},
+  get board(){return $('#board').innerText;},
+  get sys(){return [].slice.call(document.querySelectorAll('#room .sysline')).map(d=>d.innerText);},
+  keys:()=>keys, enabled:()=>enabled,
+  rounds:()=>document.querySelectorAll('#room .round').length
+};
 })();
