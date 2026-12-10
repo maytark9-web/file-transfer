@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#075E54">
-<title>تدريب ذكاء اصطناعي</title>
+<title>استوديو الذكاء الاصطناعي</title>
 <style>
 :root{--g:#075E54;--g2:#128C7E;--bg:#efeae2;--in:#fff;--line:#e2ddd5}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
 body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#d9d2c8;color:#111}
-#app{min-height:100dvh;max-width:780px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column}
+#app{min-height:100dvh;max-width:820px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column}
 .hdr{background:var(--g);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;min-height:58px}
 .hdr .title{font-size:17px;font-weight:600}
 .hdr .sub{font-size:12px;opacity:.85}
@@ -18,13 +18,17 @@ body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background
 .pane{flex:1;padding:14px}
 .card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
 .lbl{font-size:13px;color:#667781;margin:10px 0 6px}
-.in{width:100%;font-size:16px;padding:11px 12px;border:1px solid #d5d0c8;border-radius:10px;background:#fff;color:#111;outline:none}
+.in{width:100%;font-size:16px;padding:11px 12px;border:1px solid #d5d0c8;border-radius:10px;background:#fff;color:#111;outline:none;font-family:inherit}
 .in:focus{border-color:var(--g2)}
+textarea.in{min-height:86px;resize:vertical;line-height:1.6}
 select.in{appearance:none}
 .btn{display:block;width:100%;margin-top:14px;font-size:16px;padding:12px;border:0;border-radius:10px;background:var(--g2);color:#fff;cursor:pointer;font-weight:600}
 .btn:disabled{opacity:.55}
 .btn.ghost{background:#eef0f0;color:var(--g);width:auto;padding:9px 14px;font-size:14px;font-weight:500;display:inline-block;margin:0 0 0 6px}
 .hint{font-size:12.5px;color:#667781;line-height:1.65;margin-top:8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tab{flex:1;text-align:center;padding:11px 6px;border-radius:11px;background:#e7e2da;color:#54656f;font-size:14px;font-weight:600;cursor:pointer;border:2px solid transparent}
+.tab.on{background:#fff;color:var(--g);border-color:var(--g2)}
 .prov{border:1px solid #e6e1d9;border-radius:12px;padding:10px;margin-top:10px}
 .prov.off{opacity:.55}
 .prow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -47,38 +51,88 @@ select.in{appearance:none}
 .bub.err .who{color:#a4282a}
 .final{display:none}
 .answer{font-size:15.5px;line-height:1.85;white-space:pre-wrap;word-break:break-word;margin-top:10px;user-select:text}
-.final ol{margin:10px 0 0;padding-inline-start:22px}
-.final li{margin-bottom:9px;line-height:1.65;font-size:15px}
 .btns{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;max-width:86%;text-align:center}
 .tag{font-size:11.5px;color:#8a938f;margin-top:6px}
+.stage{display:none}
+.frame{width:100%;height:440px;border:0;border-radius:12px;background:#0b0b0b;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.log{margin-top:12px;font-size:13px;line-height:1.7}
+.log .line{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #f0ece5}
+.log .line .st{flex:0 0 auto;font-weight:700}
+.ok{color:#0b6b3a}.bad{color:#a4282a}.work{color:#8a5a00}
+.code{background:#1e1e1e;color:#d6e2d6;border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5;direction:ltr;text-align:left;max-height:260px;overflow:auto;white-space:pre;margin-top:10px}
+#imgout{display:none}
+#imgout img{width:100%;border-radius:12px;display:block}
+
+.monwrap{display:none}
+.monitor{background:#0b1220;border-radius:14px;padding:12px;box-shadow:inset 0 0 0 1px #1d2a44, 0 2px 10px rgba(0,0,0,.25);direction:rtl}
+.monhead{display:flex;align-items:center;gap:8px;color:#9fb4d8;font-size:12.5px;margin-bottom:8px}
+.mondot{width:9px;height:9px;border-radius:50%;background:#3ba55d;box-shadow:0 0 8px #3ba55d}
+.monrow{border-top:1px solid #16233c;padding:7px 0}
+.monrow:first-child{border-top:0}
+.mname{font-size:12px;color:#7fd7a5;font-weight:700;display:flex;gap:6px;align-items:center}
+.mname .sp{color:#f0c66b;font-size:11px}
+.mtext{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.55;color:#cfe3d6;max-height:74px;overflow:hidden;white-space:pre-wrap;word-break:break-word;margin-top:3px;direction:ltr;text-align:left}
+.mtext:empty:before{content:'…';color:#43597f}
+.montest{border-top:1px solid #16233c;margin-top:6px;padding-top:6px;font-size:12px;color:#9fb4d8;max-height:120px;overflow:auto}
+.montest .t{padding:2px 0}
+.montest .t.ok{color:#7fd7a5}.montest .t.bad{color:#ff9b9b}
+
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;align-items:start}
+.col{min-width:0}
+.colh{font-size:12px;color:#667781;margin-bottom:6px;font-weight:600}
+.split .code{margin-top:0;height:440px;max-height:440px;overflow:auto}
+@media(max-width:700px){.split{grid-template-columns:1fr}.split .code{height:200px;max-height:200px}.frame{height:340px}}
 </style>
 </head>
 <body>
 <div id="app">
   <div class="hdr">
     <a class="back" href="../">›</a>
-    <div><div class="title">تدريب ذكاء اصطناعي</div><div class="sub">الموديلات بتتناقش وتطلع المخرج النهائي جاهز للنسخ</div></div>
+    <div><div class="title">استوديو الذكاء الاصطناعي</div><div class="sub">بيتناقشوا ويطلعوا المخرج النهائي جاهز</div></div>
   </div>
   <div class="pane">
     <div class="card">
+      <div class="tabs">
+        <div class="tab on" data-mode="text">نص أو برومبت</div>
+        <div class="tab" data-mode="code">لعبة أو برنامج</div>
+        <div class="tab" data-mode="image">صورة</div>
+      </div>
       <div class="lbl" style="margin-top:0">الطلب بتاعك</div>
-      <input id="topic" class="in" placeholder="مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح">
-      <div class="lbl">عدد جولات النقاش</div>
-      <select id="rounds" class="in">
-        <option value="1">جولة واحدة</option>
-        <option value="2" selected>جولتين</option>
-        <option value="3">٣ جولات</option>
-      </select>
+      <textarea id="topic" class="in" placeholder="مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح"></textarea>
+      <div id="roundswrap">
+        <div class="lbl">عدد جولات النقاش</div>
+        <select id="rounds" class="in">
+          <option value="1">جولة واحدة</option>
+          <option value="2" selected>جولتين</option>
+          <option value="3">٣ جولات</option>
+        </select>
+      </div>
     </div>
     <div class="card">
       <b>مفاتيح الموديلات</b>
-      <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها.</div>
+      <div class="hint">المفاتيح بتتحفظ في المتصفح بس، ومش بتتبعت لأي مكان غير سيرفر الشركة اللي المفتاح بتاعها. الصور محتاجة مفتاح Gemini.</div>
       <div id="provs"></div>
       <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (ردود وهمية، من غير أي مفاتيح)</label>
-      <button class="btn" id="go">ابدأ التدريب</button>
+      <button class="btn" id="go">ابدأ</button>
+      <button class="btn ghost" id="monshow" style="width:100%;margin-top:8px">افتح الشاشة (تشوف اللي بيحصل لحظة بلحظة)</button>
+    </div>
+
+
+    <div class="card monwrap" id="monwrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        <b>الشاشة</b>
+        <span class="tag" id="monsub" style="margin:0">بص على اللي بيحصل لحظة بلحظة</span>
+        <button class="btn ghost" id="monhide" style="margin-inline-start:auto;margin:0">اقفل الشاشة</button>
+      </div>
+      <div class="monitor" style="margin-top:10px">
+        <div class="monhead"><span class="mondot"></span><span id="monstep">جاهز</span></div>
+        <div id="monrows"></div>
+        <div class="montest" id="montest"></div>
+      </div>
     </div>
     <div class="chat" id="chat"><div class="msgs" id="msgs"></div></div>
+
     <div class="card final" id="final">
       <b>المخرج النهائي</b>
       <div class="tag" id="finaltag"></div>
@@ -89,9 +143,38 @@ select.in{appearance:none}
         <button class="btn ghost" id="dltxt">تحميل .txt</button>
       </div>
     </div>
-    <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص.</div>
+
+    <div class="card stage" id="codestage">
+      <b id="codetitle">اللعبة شغالة</b>
+      <div class="tag" id="codetag"></div>
+      <div class="split">
+        <div class="col">
+          <div class="colh">الكود اللي بيتكتب</div>
+          <pre class="code" id="codebox">…</pre>
+        </div>
+        <div class="col">
+          <div class="colh">النتيجة (شغالة)</div>
+          <div id="frameslot"></div>
+        </div>
+      </div>
+      <div class="log" id="testlog"></div>
+      <div class="btns">
+        <button class="btn ghost" id="dlhtml">تحميل اللعبة</button>
+      </div>
+    </div>
+
+    <div class="card" id="imgout">
+      <b>الصورة</b>
+      <div class="tag" id="imgtag"></div>
+      <div id="imgslot" style="margin-top:10px"></div>
+      <div class="btns">
+        <button class="btn ghost" id="dlimg">تحميل الصورة</button>
+      </div>
+    </div>
+
+    <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص. الكود اللي بتتولد بيشتغل في صندوق معزول جوه الصفحة.</div>
   </div>
 </div>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
