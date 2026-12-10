@@ -127,10 +127,12 @@ function blobToDataUrl(blob){
 
 // السحابة: الـWorker بياخد JSON وبيرجّع SSE
 async function cloudAsk(text, imageDataUrl){
+  const body = { user: text || "شوف الصورة دي وقولي إيه اللي فيها", stream:true };
+  if (imageDataUrl) body.image = imageDataUrl;   // مفيش صورة = مفيش حقل صورة خالص
   const res = await fetch(API_CLOUD, {
     method:"POST",
     headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({ user: text || "شوف الصورة دي وقولي إيه اللي فيها", image: imageDataUrl || "", stream:true })
+    body: JSON.stringify(body)
   });
   if (!res.ok){
     const raw = await res.text().catch(()=> "");
@@ -380,8 +382,9 @@ sendBtn.onclick = async ()=>{
       im.onload = () => im.scrollIntoView({behavior:"smooth", block:"end"});
     });
   }catch(e){
-    wait.textContent = e && e.both ? String(e.message)
-      : "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.";
+    wait.textContent = (e && e.both) ? String(e.message)
+      : (e && e.status ? String(e.message)
+      : "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.");
     wait.classList.add("err");
   }
 };
