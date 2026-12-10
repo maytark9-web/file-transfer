@@ -60,6 +60,12 @@ select.in{appearance:none}
 .imgwrap img{width:100%;border-radius:10px;display:block}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99}
 .tag{display:inline-block;font-size:11px;background:#eef0f0;color:#54656f;border-radius:6px;padding:3px 8px}
+.sysline{text-align:center;font-size:11.5px;color:#0b6b3a;background:#e6f4ec;border-radius:8px;padding:6px 10px;margin:8px 0;line-height:1.5}
+.brow{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;border:1px solid #ece7df;margin-bottom:6px;background:#fbfaf8}
+.brow.lead{border-color:#128C7E;background:#eefaf4}
+.blet{flex:0 0 24px;width:24px;height:24px;border-radius:50%;background:#e7e2da;color:#0b6b3a;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
+.btxt{flex:1;font-size:12.5px;line-height:1.45;color:#111;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bsc{flex:0 0 auto;font-size:12px;font-weight:700;color:#0b6b3a;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -73,13 +79,16 @@ select.in{appearance:none}
     <div class="card">
       <div class="lbl" style="margin-top:0">الطلب</div>
       <textarea id="q" class="in" placeholder="مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط — أو: خطة مونتاج لفيديو سفر ٣ دقايق — أو: برومبت صورة سينمائية"></textarea>
-      <div class="lbl">عدد جولات الكلام</div>
-      <select id="rounds" class="in">
-        <option value="2">جولتين</option>
-        <option value="3" selected>٣ جولات</option>
-        <option value="4">٤ جولات</option>
+      <div class="lbl">أقصى عدد رسايل في الغرفة</div>
+      <select id="cap" class="in">
+        <option value="30">٣٠ رسالة (سريع)</option>
+        <option value="60" selected>٦٠ رسالة</option>
+        <option value="150">١٥٠ رسالة</option>
+        <option value="1000">١٠٠٠ رسالة (الحد الأقصى)</option>
       </select>
+      <div class="hint">الكلام بيقف لوحده أول ما يوصلوا لاتفاق واضح، مش لازم يكمّلوا للآخر.</div>
       <button class="btn" id="go">افتح الغرفة</button>
+      <button class="btn ghost" id="stop" style="display:none;width:100%;margin-top:8px">وقّف الكلام دلوقتي</button>
       <label class="chk"><input type="checkbox" id="demo"> وضع التجربة (من غير أي مفاتيح)</label>
     </div>
 
@@ -87,6 +96,12 @@ select.in{appearance:none}
       <b>الموديلات في الغرفة</b>
       <div class="hint">شغّل اللي عايزه وحط مفتاحه. اللي مفيهوش مفتاح مش هيقعد في الغرفة.</div>
       <div id="provs"></div>
+    </div>
+
+    <div class="card" id="boardcard" style="display:none">
+      <b>المقترحات والتقييم</b>
+      <div class="hint">التقييم من غير أسماء عشان محدش يجامل التاني. الرقم = نقاط من الموديلات، و✓ يعني عدّى التجربة.</div>
+      <div id="board" style="margin-top:8px"></div>
     </div>
 
     <div class="card room" id="roomcard">
@@ -107,9 +122,10 @@ select.in{appearance:none}
       </div>
     </div>
 
+    <div id="frameslot" style="position:absolute;left:-9999px;top:0;width:420px;height:340px;overflow:hidden"></div>
     <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص، ومفاتيحك بتفضل في متصفحك.</div>
   </div>
 </div>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
