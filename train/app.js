@@ -22,6 +22,36 @@ let enabled=LS.get('ai_on',{gemini:true,groq:false,openrouter:false,anthropic:fa
 let busy=false,lastText='',lastTopic='',lastHtml='',lastImage='',mode='text',demoRepairs=0;
 
 /* ---------- provider UI ---------- */
+function monOpen(){ $('#monwrap').style.display='block'; }
+function monClose(){ $('#monwrap').style.display='none'; }
+function monStep(t){ $('#monstep').textContent=t; }
+function monClear(){ $('#monrows').innerHTML=''; $('#montest').innerHTML=''; Object.keys(rows).forEach(k=>delete rows[k]); }
+function monRow(id,title){
+  const d=document.createElement('div'); d.className='monrow';
+  const n=document.createElement('div'); n.className='mname'; n.innerHTML='<span class="sp">●</span>'+esc(title);
+  const t=document.createElement('div'); t.className='mtext';
+  d.append(n,t); $('#monrows').appendChild(d);
+  rows[id]={d,n,t,buf:''};
+  return rows[id];
+}
+function monText(id,chunk){
+  const r=rows[id]; if(!r) return;
+  r.buf+=chunk;
+  r.t.textContent=r.buf.length>600?'…'+r.buf.slice(-600):r.buf;
+  r.t.scrollTop=r.t.scrollHeight;
+}
+function monDone(id,label,bad){
+  const r=rows[id]; if(!r) return;
+  r.n.innerHTML='<span class="sp" style="color:'+(bad?'#ff9b9b':'#7fd7a5')+'">'+(bad?'✕':'✓')+'</span>'+esc(label);
+}
+function monTest(t,cls){
+  const d=document.createElement('div'); d.className='t '+(cls||''); d.textContent=t;
+  $('#montest').appendChild(d); $('#montest').scrollTop=$('#montest').scrollHeight;
+}
+window.addEventListener('message',e=>{ if(e.data&&e.data.__harnessStep) monTest(e.data.__harnessStep); });
+
+/* ---------- provider calls ---------- */
+
 function buildProvs(){
   const box=$('#provs'); box.innerHTML='';
   PROVIDERS.forEach(p=>{
