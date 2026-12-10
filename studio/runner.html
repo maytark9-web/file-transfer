@@ -9,29 +9,15 @@
 <body>
 <script>
 /* Isolated preview runner. Lives in an iframe with sandbox="allow-scripts" only, so it has an
-   opaque origin and cannot touch the Studio page: it can only post messages. The same script
-   re-injects itself into every program it renders, so later runs keep working after document.write. */
+   opaque origin and cannot touch the Studio page: it can only post messages.
+   One program per document: the page reloads this file before every run, so a program can
+   declare the same const twice without blowing up, and a run is never fired before we are up. */
 (function () {
-  var SELF = (document.currentScript && document.currentScript.textContent) || '';
-  var SHIM = '<scr' + 'ipt>' + SELF + '</scr' + 'ipt>';
-
-  function inject(code) {
-    var lower = code.toLowerCase();
-    var at = lower.indexOf('</head>');
-    if (at >= 0) return code.slice(0, at) + SHIM + code.slice(at);
-    var b = lower.indexOf('<body');
-    if (b >= 0) {
-      var c = code.indexOf('>', b);
-      if (c >= 0) return code.slice(0, c + 1) + SHIM + code.slice(c + 1);
-    }
-    return SHIM + code;
-  }
-
-  var sent = false;
+  var started = false;
   function post(o) { try { parent.postMessage(o, '*'); } catch (e) {} }
   function fail(msg, line) {
-    if (sent) return;
-    sent = true;
+    if (started) return;
+    started = true;
     post({ kino: 'err', msg: String(msg || 'خطأ غير معروف').slice(0, 600), line: line || 0 });
   }
   window.onerror = function (m, s, l, c, e) { fail((e && e.message) ? e.message : m, l); return false; };
@@ -44,19 +30,27 @@
     try { ce.apply(console, arguments); } catch (e) {}
     fail(Array.prototype.slice.call(arguments).join(' '), 0);
   };
-  function ok() { if (!sent) { sent = true; post({ kino: 'ok' }); } }
-  if (document.readyState === 'complete') setTimeout(ok, 700);
-  else window.addEventListener('load', function () { setTimeout(ok, 700); });
 
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!d || d.type !== 'run' || typeof d.code !== 'string') return;
+    if (started) return;
     try {
       document.open();
-      document.write(inject(d.code));
+      document.write(d.code);
       document.close();
-    } catch (e) {}
+    } catch (e) {
+      fail((e && e.message) ? e.message : String(e), 0);
+      return;
+    }
+    setTimeout(function () {
+      if (!started) { started = true; post({ kino: 'ok' }); }
+    }, 800);
   });
+
+  function ready() { post({ kino: 'ready' }); }
+  if (document.readyState === 'complete') setTimeout(ready, 0);
+  else window.addEventListener('load', function () { setTimeout(ready, 0); });
 })();
 </script>
 </body>

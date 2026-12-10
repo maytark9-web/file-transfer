@@ -148,8 +148,12 @@ function modelOrder() {
 }
 
 function errText(e) {
-  const m = e && e.message ? e.message : String(e || '');
-  return m.slice(0, 300);
+  const m = (e && e.message ? e.message : String(e || '')).slice(0, 300);
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(m)) {
+    return 'الشبكة واقعة أو السيرفر مش متاح دلوقتي';
+  }
+  if (/aborted|abort/i.test(m)) return 'اتلغى الطلب';
+  return m;
 }
 
 /* ---------- chat ---------- */
@@ -452,36 +456,55 @@ const frame = $('#canvasFrame');
 const editor = $('#canvasEditor');
 let pendingRun = null;
 
-function runnerReady() {
-  return frame && frame.contentWindow;
-}
-
-function postRun(code) {
-  if (!runnerReady()) return false;
-  frame.contentWindow.postMessage({ type: 'run', code: String(code || '') }, '*');
-  return true;
-}
-
+/* Every run gets a fresh runner document: the iframe is reloaded, the runner says "ready",
+   and only then does the code go in. That kills the two old bugs — a run fired at a runner
+   that had not loaded yet (silence for 6 seconds) and a second run re-declaring the same const. */
 window.addEventListener('message', (ev) => {
   if (!frame || ev.source !== frame.contentWindow) return;
   const d = ev.data || {};
+  if (d.kino === 'ready') { if (pendingRun && pendingRun.deliver) pendingRun.deliver(); return; }
   if (d.kino !== 'ok' && d.kino !== 'err') return;
   if (!pendingRun) return;
   const p = pendingRun;
   pendingRun = null;
-  clearTimeout(p.timer);
-  if (d.kino === 'ok') p.resolve({ ok: true });
-  else p.resolve({ ok: false, msg: (d.msg || 'خطأ') + (d.line ? ' (سطر ' + d.line + ')' : '') });
+  if (d.kino === 'ok') p.finish({ ok: true });
+  else p.finish({ ok: false, msg: (d.msg || 'خطأ') + (d.line ? ' (سطر ' + d.line + ')' : '') });
 });
 
 function runAndWait(code, timeoutMs) {
   return new Promise((resolve) => {
-    if (!postRun(code)) { resolve({ ok: false, msg: 'المعاينة مش جاهزة' }); return; }
+    if (!frame) { resolve({ ok: false, msg: 'المعاينة مش موجودة' }); return; }
+    if (pendingRun) { clearTimeout(pendingRun.timer); pendingRun.finish({ ok: false, msg: 'اتلغى عشان في تشغيل جديد' }); }
+    let sent = false;
+    let settled = false;
+    const finish = (r) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (pendingRun && pendingRun.finish === finish) pendingRun = null;
+      resolve(r);
+    };
     const timer = setTimeout(() => {
-      if (pendingRun && pendingRun.resolve === resolve) pendingRun = null;
-      resolve({ ok: false, msg: 'مفيش أي رد من المعاينة في ' + Math.round((timeoutMs || 6000) / 1000) + ' ثانية — يمكن الكود واقف في حلقة لا نهائية' });
+      finish({ ok: false, msg: 'مفيش أي رد من المعاينة في ' + Math.round((timeoutMs || 6000) / 1000) + ' ثانية — يمكن الكود واقف في حلقة لا نهائية' });
     }, timeoutMs || 6000);
-    pendingRun = { resolve, timer };
+    pendingRun = {
+      finish: finish,
+      timer: timer,
+      deliver: () => {
+        if (sent || settled) return;
+        sent = true;
+        try {
+          frame.contentWindow.postMessage({ type: 'run', code: String(code || '') }, '*');
+        } catch (e) {
+          finish({ ok: false, msg: 'مش قادر أبعت الكود للمعاينة' });
+        }
+      }
+    };
+    try {
+      frame.src = 'runner.html?t=' + Date.now();
+    } catch (e) {
+      finish({ ok: false, msg: 'مش قادر أفتح المعاينة' });
+    }
   });
 }
 
