@@ -18,6 +18,11 @@
   </div>
 
   <div class="pane">
+    <div class="modeswitch">
+      <div class="mtab on" data-m="img">صور</div>
+      <div class="mtab" data-m="code">كود · ٦ محاور</div>
+    </div>
+    <div id="paneImg">
 
     <div class="card">
       <b>١. المفاتيح</b>
@@ -96,6 +101,50 @@
       <div class="hint" id="expinfo"></div>
     </div>
 
+    </div><!-- /paneImg -->
+
+    <div id="paneCode" style="display:none">
+      <div class="card">
+        <b>١. الموديلات النصية</b>
+        <div class="hint">نفس مفاتيح تبويب الصور. HF بيشتغل بموديل محادثة على مفتاحك، وGemini بيختار أول موديل flash متاح لوحده.</div>
+        <div id="cprovs"></div>
+        <div class="lbl">موديل Hugging Face</div>
+        <input class="in" id="hfmodel" autocomplete="off" placeholder="Qwen/Qwen2.5-72B-Instruct">
+      </div>
+      <div class="card">
+        <b>٢. المهام</b>
+        <div class="hint">١٢ مهمة ثابتة في ٦ محاور، نفسها بالحرف على كل موديل. المحاور ١ و٣ و٤ و٥ الكود اللي بيرجع بيتنفّذ فعلاً على اختبارات جوه صندوق معزول. المحور ٢ بيتقاس كمان بعدد السطور اللي اتغيّرت. المحور ٦ مش بيتنفّذ: بيتحكم عليه انت من الطلب والرد.</div>
+        <div id="ctasks" class="chips"></div>
+        <button class="btn" id="cstart">ابدأ اختبار الكود</button>
+        <button class="btn ghost" id="cstop" style="display:none">وقّف</button>
+      </div>
+      <div class="card">
+        <b>٣. التقدّم</b>
+        <div class="bar"><div class="barin" id="cbar"></div></div>
+        <div class="hint" id="cprog">لسه مبدأش.</div>
+        <div id="cfails"></div>
+      </div>
+      <div class="card">
+        <b>٤. النتائج</b>
+        <div id="caxisfilter" class="chips"></div>
+        <div class="hint" id="cinfo"></div>
+        <div class="tblwrap"><table class="tbl" id="ctable"></table></div>
+      </div>
+      <div class="card">
+        <b>٥. تفاصيل مهمة</b>
+        <div class="hint">اضغط على أي صف في الجدول: بتشوف الطلب كامل، الرد كامل، وكل اختبار بالناتج الفعلي.</div>
+        <div id="cdetail"></div>
+      </div>
+      <div class="card">
+        <b>٦. تصدير</b>
+        <div class="btns">
+          <button class="btn ghost" id="ccsv">CSV</button>
+          <button class="btn ghost" id="cjson">JSON كامل بالردود</button>
+          <button class="btn ghost" id="cmd">Markdown</button>
+        </div>
+        <div class="hint" id="cexpinfo"></div>
+      </div>
+    </div>
     <div class="hint" style="text-align:center;padding-bottom:24px">الصفحة بتكلم سيرفر كل شركة مباشرة من المتصفح، ومفيش سيرفر بتاعنا في النص. النتائج بتتحفظ في المتصفح فالتحديث مش بيضيّع الشغل.</div>
   </div>
 </div>
@@ -103,6 +152,8 @@
 <div class="lb" id="lb"><img id="lbimg" alt=""><div class="lbt" id="lbt"></div></div>
 
 <script src="prompts.js"></script>
+<script src="tasks.js"></script>
 <script src="app.js?v=2"></script>
+<script src="code.js?v=1"></script>
 </body>
 </html>
