@@ -1231,9 +1231,9 @@ async function composeTurnaround(parts){
   try{ return c.toDataURL('image/png'); }catch(e){ return null; }
 }
 const TURN_VIEWS=[
-  {ar:'قدام',en:'front view, subject facing the camera, symmetrical'},
-  {ar:'جنب',en:'side profile view, subject facing right, 90 degrees'},
-  {ar:'ضهر',en:'full back view, subject seen from behind'}
+  {ar:'ضهر',en:'full back view, subject seen from behind, tail visible'},
+  {ar:'وش',en:'front view, subject facing the camera, symmetrical, face fully visible'},
+  {ar:'جنب',en:'side profile view, subject facing right, 90 degrees'}
 ];
 async function runTurnaround(topic,prompt){
   const seed=Math.floor(Math.random()*1000000);
@@ -1271,7 +1271,7 @@ async function runTurnaround(topic,prompt){
   }
   if(cur){ cur.image=lastImage; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
   const why=parts[0].errs&&parts[0].errs.length?' · '+parts[0].errs.join(' · '):'';
-  $('#imgtag').textContent='لوحة ٣٦٠ (قدام · جنب · ضهر) · '+models+(anyFallback?' · الصور دي من البديل المجاني وفيها علامة مائية — مش من المسار الأساسي':'')+why;
+  $('#imgtag').textContent='لوحة ٣٦٠ (ضهر · وش · جنب من الشمال لليمين) · '+models+(anyFallback?' · الصور دي من البديل المجاني وفيها علامة مائية — مش من المسار الأساسي':'')+why;
   monStep(anyFallback?'خلص · اللوحة جاهزة (بديل مجاني)':'خلص · اللوحة جاهزة');
   logLine(anyFallback?'!':'✓',anyFallback?'work':'ok','لوحة ٣٦٠ اتعملت بـ '+models);
   $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
