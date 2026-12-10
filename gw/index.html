@@ -576,6 +576,26 @@
       border: 1px solid rgba(255,255,255,0.08);
     }
 
+    .src-list {
+      margin-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 8px;
+    }
+    .src-head {
+      font-size: 11px;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 4px;
+    }
+    .src-item {
+      display: block;
+      text-decoration: none;
+      padding: 3px 0;
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+    .src-pub { color: #a8c7fa; margin-inline-end: 6px; }
+    .src-title { color: rgba(255,255,255,0.8); }
+    .src-item:hover .src-title { color: #fff; text-decoration: underline; }
     .img-dl {
       display: inline-block;
       margin-top: 8px;
@@ -884,7 +904,7 @@
     }
 
     /* ---------- intent: Kino reads the message and decides, he never picks a mode ---------- */
-    const INTENT_LABELS = { code: 'كود', image: 'صورة', explain: 'شرح', chat: 'محادثة' };
+    const INTENT_LABELS = { code: 'كود', image: 'صورة', explain: 'شرح', chat: 'محادثة', news: 'أخبار' };
     const IMAGE_MODEL = 'gemini-3.1-flash-image';
 
     function normalizeAr(t) {
@@ -1254,6 +1274,32 @@ function withCSP(html){
             }
           }
 
+          if (Array.isArray(m.sources) && m.sources.length) {
+            const list = document.createElement('div');
+            list.className = 'src-list';
+            const head = document.createElement('div');
+            head.className = 'src-head';
+            head.textContent = 'المصادر';
+            list.appendChild(head);
+            m.sources.forEach(s => {
+              if (!s || !/^https?:\/\//i.test(String(s.url || ''))) return;
+              const a = document.createElement('a');
+              a.className = 'src-item';
+              a.href = s.url;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              const pub = document.createElement('span');
+              pub.className = 'src-pub';
+              pub.textContent = String(s.source || '');
+              const ttl = document.createElement('span');
+              ttl.className = 'src-title';
+              ttl.textContent = String(s.title || s.url);
+              a.append(pub, ttl);
+              list.appendChild(a);
+            });
+            if (list.children.length > 1) col.appendChild(list);
+          }
+
           row.append(spark, col);
           turn.appendChild(row);
         }
@@ -1578,6 +1624,55 @@ function withCSP(html){
       throw last || new Error('مفيش موديل رد');
     }
 
+    /* ---------- news: the server reads the headlines, the page only shows them ---------- */
+    const RX_NEWS = /(أخبار|اخبار|خبر|آخر تطورات|اخر تطورات|news|headlines)/i;
+    function looksLikeNews(t) { return RX_NEWS.test(String(t || '')); }
+
+    async function streamNews(question, onToken, signal, msg) {
+      const res = await fetch(PROXY_HEALTH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ news: true, user: question, stream: true }),
+        signal
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        let m = errBody;
+        try {
+          const j = JSON.parse(errBody);
+          m = (j.error && j.error.message) || j.message || errBody;
+        } catch {}
+        throw new Error(String(m || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let acc = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const raw = line.slice(6).trim();
+          if (!raw || raw === '[DONE]') continue;
+          try {
+            const ev = JSON.parse(raw);
+            if (Array.isArray(ev.sources)) {
+              msg.sources = ev.sources.filter(s => s && /^https?:\/\//i.test(String(s.url || '')));
+            }
+            if (typeof ev.text === 'string' && ev.text) {
+              acc = ev.text.indexOf(acc) === 0 ? ev.text : (acc + ev.text);
+              onToken(acc);
+            }
+          } catch {}
+        }
+      }
+      return acc;
+    }
+
     async function sendMessage() {
       if (busy) {
         if (controller) controller.abort();
@@ -1645,6 +1740,10 @@ function withCSP(html){
           const r = await generateImage(text);
           assistantMsg.image = { dataUrl: r.dataUrl, prompt: r.prompt, translated: r.translated };
           if (r.caption) assistantMsg.text = r.caption;
+        } else if (intent === 'chat' && looksLikeNews(text)) {
+          assistantMsg.intent = 'news';
+          renderStream();
+          await streamNews(text, onToken, controller.signal, assistantMsg);
         } else {
           const history = chat.messages.slice(0, -1);
           await streamFromGemini(history, onToken, controller.signal, intent);
