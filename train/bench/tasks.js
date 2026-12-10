@@ -137,7 +137,7 @@ Return ONLY one \`\`\`html code block with the whole page.`,
   `},
 
 /* ================= axis 4 ================= */
-{ id:'4a', axis:4, kind:'html', mode:'run', title:'تطبيق مهام مع localStorage و API خارجي',
+{ id:'4a', axis:4, kind:'html', mode:'run', net:'https://jsonplaceholder.typicode.com', title:'تطبيق مهام مع localStorage و API خارجي',
   prompt:`Write a complete single-file HTML task list app. It must:
 - save tasks in localStorage so they survive a reload,
 - load extra tasks from https://jsonplaceholder.typicode.com/todos?_limit=2 with fetch,

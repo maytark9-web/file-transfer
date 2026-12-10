@@ -79,30 +79,70 @@ function extractBlock(text, kind){
   return s.trim();
 }
 
-/* ---------- sandbox runner ---------- */
+/* ---------- sandbox runner ----------
+   One execution path only. The frame is sandbox="allow-scripts" with NO allow-same-origin, so the document
+   gets an opaque origin: model code cannot touch this page's DOM, cookies or localStorage. On top of that:
+   - a CSP meta inside the runner document: default-src 'none', no connect-src, no frame-src, no object-src;
+   - a network shim installed BEFORE any model code, so fetch/XHR/WebSocket/sendBeacon are refused even if
+     the CSP were ever dropped. One task (4a) gets a canned fetch for one URL so its test is deterministic
+     and still leaves the machine: nothing in the runner can reach the real network. */
+const RUNNER_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+const S_OPEN = '<scr' + 'ipt>', S_CLOSE = '</scr' + 'ipt>';
+
+function runnerShim(netAllow){
+  const allow = JSON.stringify(netAllow || '');
+  return S_OPEN + '(function(){' +
+    'window.__ls={};window.__lsW=0;window.__lsR=0;' +
+    'var m={getItem:function(k){window.__lsR++;return (k in window.__ls)?window.__ls[k]:null},setItem:function(k,v){window.__lsW++;window.__ls[k]=String(v)},removeItem:function(k){delete window.__ls[k]},clear:function(){window.__ls={}},key:function(i){return Object.keys(window.__ls)[i]||null}};' +
+    'try{Object.defineProperty(window,"localStorage",{value:m,configurable:true})}catch(e){}' +
+    'window.__netBlocked=0;window.__allowUrl=' + allow + ';' +
+    'var canned=[{id:1,title:"a"},{id:2,title:"b"}];' +
+    'window.fetch=function(u){var url=String((u&&u.url)||u);' +
+      'if(window.__allowUrl&&url.indexOf(window.__allowUrl)===0){return Promise.resolve(new Response(JSON.stringify(canned),{status:200,headers:{"Content-Type":"application/json"}}));}' +
+      'window.__netBlocked++;return Promise.reject(new Error("الشبكة مقفولة جوه صندوق الاختبار"));};' +
+    'var blk=function(n){return function(){window.__netBlocked++;throw new Error("الشبكة مقفولة جوه صندوق الاختبار: "+n)}};' +
+    'window.XMLHttpRequest=blk("xhr");window.WebSocket=blk("ws");window.EventSource=blk("sse");' +
+    'try{if(navigator&&navigator.sendBeacon)navigator.sendBeacon=function(){window.__netBlocked++;return false}}catch(e){}' +
+    'window.onerror=function(msg){window.__err=String(msg)};' +
+    'window.addEventListener("unhandledrejection",function(e){window.__err=String((e.reason&&e.reason.message)||e.reason)});' +
+    '})();' + S_CLOSE;
+}
+
+function runnerPayload(id, opts){
+  return S_OPEN + '(function(){setTimeout(function(){(async function(){' +
+    'var out=[];' +
+    'var T=async function(name,fn){try{var r=await fn();out.push({name:name,pass:!!(r&&r.pass),got:String(r&&r.got!==undefined?r.got:"").slice(0,180),want:String(r&&r.want!==undefined?r.want:"").slice(0,110)});}catch(e){out.push({name:name,pass:false,got:"threw: "+String((e&&e.message)||e).slice(0,180),want:""});}};' +
+    'if(window.__err&&/SyntaxError|Unexpected token/i.test(window.__err)){out.push({name:"الكود بيتنفّذ",pass:false,got:String(window.__err).slice(0,150),want:""});}' +
+    'var run=async function(){' + (opts.harness || '') + '\n};' +
+    'try{await run();}catch(e){out.push({name:"الهارنس نفسه",pass:false,got:"threw: "+String((e&&e.message)||e).slice(0,160),want:""});}' +
+    'parent.postMessage({bench:' + JSON.stringify(id) + ',results:out,err:window.__err||null,netBlocked:window.__netBlocked||0},"*");' +
+    '})();},' + (opts.kind === 'html' ? 700 : 0) + ');})();' + S_CLOSE;
+}
+
 function runHarness(opts){
   return new Promise(resolve => {
     const id = 'j' + Math.random().toString(36).slice(2);
     const frame = document.createElement('iframe');
-    frame.setAttribute('sandbox','allow-scripts');
+    frame.setAttribute('sandbox','allow-scripts');   /* never allow-same-origin */
+    frame.setAttribute('referrerpolicy','no-referrer');
+    frame.setAttribute('allow','');
     frame.style.cssText = 'position:fixed;inset-inline-start:-9999px;top:0;width:900px;height:600px;border:0';
-    const shim = '<scr' + 'ipt>window.__ls={};window.__lsW=0;window.__lsR=0;(function(){var m={getItem:function(k){window.__lsR++;return (k in window.__ls)?window.__ls[k]:null},setItem:function(k,v){window.__lsW++;window.__ls[k]=String(v)},removeItem:function(k){delete window.__ls[k]},clear:function(){window.__ls={}},key:function(i){return Object.keys(window.__ls)[i]||null}};try{Object.defineProperty(window,"localStorage",{value:m,configurable:true})}catch(e){}})();window.onerror=function(m){window.__err=String(m)};window.addEventListener("unhandledrejection",function(e){window.__err=String((e.reason&&e.reason.message)||e.reason)});</scr' + 'ipt>';
-    const evalPart = opts.kind === 'js'
-      ? 'try{ (0,eval)(' + JSON.stringify(opts.code) + '); }catch(e){ codeErr=String((e&&e.message)||e).slice(0,180); out.push({name:"الكود بيتنفّذ",pass:false,got:codeErr,want:""}); }'
-      : '';
-    const body =
-      '<scr' + 'ipt>(function(){setTimeout(function(){(async function(){' +
-      'var out=[];var codeErr=null;' +
-      'var T=async function(name,fn){try{var r=await fn();out.push({name:name,pass:!!(r&&r.pass),got:String(r&&r.got!==undefined?r.got:"").slice(0,180),want:String(r&&r.want!==undefined?r.want:"").slice(0,110)});}catch(e){out.push({name:name,pass:false,got:"threw: "+String((e&&e.message)||e).slice(0,180),want:""});}};' +
-      evalPart +
-      'if(!codeErr){var run=async function(){' + opts.harness + '\n};try{await run();}catch(e){out.push({name:"الهارنس نفسه",pass:false,got:"threw: "+String((e&&e.message)||e).slice(0,160),want:""});}}' +
-      'parent.postMessage({bench:' + JSON.stringify(id) + ',results:out,err:window.__err||null},"*");' +
-      '})();},' + (opts.kind === 'html' ? 700 : 0) + ');})();</scr' + 'ipt>';
-    const doc = opts.kind === 'html' ? (String(opts.code || '') + shim + body) : ('<!doctype html><meta charset="utf-8">' + shim + body);
+    const head = '<meta http-equiv="Content-Security-Policy" content="' + RUNNER_CSP + '">' + runnerShim(opts.net);
+    const payload = runnerPayload(id, opts);
+    let doc;
+    if (opts.kind === 'html'){
+      let code = String(opts.code || '');
+      if (/<head[^>]*>/i.test(code)) doc = code.replace(/<head[^>]*>/i, m => m + head) + payload;
+      else if (/<html[^>]*>/i.test(code)) doc = code.replace(/<html[^>]*>/i, m => m + head) + payload;
+      else doc = '<!doctype html><html><head>' + head + '</head><body>' + code + payload + '</body></html>';
+    } else {
+      const safe = String(opts.code || '').replace(/<\/script/gi, '<\\/script');
+      doc = '<!doctype html><html><head>' + head + '</head><body>' + S_OPEN + safe + S_CLOSE + payload + '</body></html>';
+    }
 
     let done = false;
     const finish = r => { if (done) return; done = true; window.removeEventListener('message', onMsg); clearTimeout(timer); try{ frame.remove(); }catch(e){} resolve(r); };
-    const onMsg = ev => { if (ev && ev.data && ev.data.bench === id) finish({ results:ev.data.results || [], err:ev.data.err || null }); };
+    const onMsg = ev => { if (ev && ev.data && ev.data.bench === id) finish({ results:ev.data.results || [], err:ev.data.err || null, netBlocked:ev.data.netBlocked || 0 }); };
     window.addEventListener('message', onMsg);
     const timer = setTimeout(() => finish({ timeout:true, results:[] }), opts.timeoutMs || 30000);
     frame.srcdoc = doc;
@@ -283,7 +323,7 @@ async function crank(){
             const code = extractBlock(a.text, t.kind);
             const run = await runHarness({ kind:t.kind, code, harness:t.harness });
             CS.results[key] = { st:'ok', model:a.model, answer:a.text, code, tests:run.results, err:run.err,
-                                timeout:!!run.timeout, diff:t.original ? diffStat(t.original, code) : null, ts:Date.now() };
+                                timeout:!!run.timeout, netBlocked:run.netBlocked || 0, diff:t.original ? diffStat(t.original, code) : null, ts:Date.now() };
           }
         }catch(e){
           CS.results[key] = { st:'err', err:String(e && e.message || e).replace(/\s+/g,' ').slice(0,220), ts:Date.now() };
