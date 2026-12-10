@@ -8,12 +8,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 const PROVIDERS=[
  {id:'hf',name:'Hugging Face',sub:'مفتاح واحد للمحادثة والكود والصور · مجاني',color:'#FFB400',model:'Qwen/Qwen2.5-72B-Instruct',fallbacks:['meta-llama/Llama-3.1-70B-Instruct','Qwen/Qwen2.5-Coder-32B-Instruct','meta-llama/Llama-3.1-8B-Instruct','meta-llama/Llama-3.2-3B-Instruct']},
- {id:'gemini',name:'Gemini',sub:'Google AI Studio',color:'#4285F4',model:'gemini-2.5-flash',fallbacks:['gemini-2.0-flash','gemini-1.5-flash']},
- {id:'groq',name:'Groq',sub:'Groq Cloud',color:'#F55036',model:'llama-3.3-70b-versatile',fallbacks:['llama-3.1-8b-instant','openai/gpt-oss-20b']},
+ {id:'gemini',name:'Gemini',sub:'Google AI Studio',color:'#4285F4',model:'gemini-3.5-flash-lite',fallbacks:['gemini-3.6-flash','gemini-3.8-flash-lite','gemini-3.8-flash']},
+ {id:'groq',name:'Groq',sub:'Groq Cloud',color:'#F55036',model:'llama-3.3-70b-versatile',fallbacks:['llama-3.1-8b-instant','qwen/qwen3.8-27b']},
  {id:'openrouter',name:'OpenRouter',sub:'openrouter.ai',color:'#6E56CF',model:'openrouter/auto',fallbacks:['meta-llama/llama-3.3-70b-instruct']},
- {id:'anthropic',name:'Anthropic',sub:'Claude',color:'#D97757',model:'claude-3-5-haiku-latest',fallbacks:['claude-3-7-sonnet-latest']},
- {id:'openai',name:'OpenAI',sub:'ChatGPT',color:'#10A37F',model:'gpt-4o-mini',fallbacks:['gpt-4.1-mini']},
- {id:'xai',name:'xAI',sub:'Grok',color:'#1f2937',model:'grok-4',fallbacks:['grok-3','grok-3-mini','grok-2-1212']}
+ {id:'anthropic',name:'Anthropic',sub:'Claude',color:'#D97757',model:'claude-haiku-5-5',fallbacks:['claude-sonnet-5-5']},
+ {id:'openai',name:'OpenAI',sub:'ChatGPT',color:'#10A37F',model:'gpt-6',fallbacks:['gpt-5']},
+ {id:'xai',name:'xAI',sub:'Grok',color:'#1f2937',model:'grok-4.7',fallbacks:['grok-4']}
 ];
 const RANK=['hf','anthropic','openai','gemini','xai','openrouter','groq'];
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
@@ -109,6 +109,20 @@ async function testProviderKey(p,statEl,btn){
   }finally{ btn.disabled=false; paintWillUse(); }
 }
 
+const MODEL_MIGRATE={"gemini-2.5-flash": "gemini-3.5-flash-lite", "gemini-2.0-flash": "gemini-3.5-flash-lite", "gemini-1.5-flash": "gemini-3.5-flash-lite", "gemini-2.5-flash-image": "gemini-3.1-flash-image", "gemini-2.5-flash-image-preview": "gemini-3.1-flash-image", "gemini-2.0-flash-preview-image-generation": "gemini-3.1-flash-image", "claude-3-5-haiku-latest": "claude-haiku-5-5", "claude-3-7-sonnet-latest": "claude-sonnet-5-5", "gpt-4o-mini": "gpt-6", "gpt-4.1-mini": "gpt-6", "grok-4": "grok-4.7", "grok-3": "grok-4.7", "grok-3-mini": "grok-4.7", "grok-2-1212": "grok-4.7"};
+const migrateModel=v=>(!v?v:(MODEL_MIGRATE[v]||v));
+function suggestedModel(msg){
+  const m=String(msg||'');
+  let x=m.match(/models\/([A-Za-z0-9._\-]+)/);
+  if(x) return x[1];
+  x=m.match(/(?:update your code to use|use|switch to|try)\s+[`"']?([A-Za-z0-9][A-Za-z0-9._\-\/]{2,60})/i);
+  return x?String(x[1]).replace(/[`"'.,)]+$/,''):'';
+}
+function isRetiredMsg(msg){ return /no longer available|not available to new users|retired|decommission|deprecat|not found|does not exist|unsupported model|invalid model|unknown model/i.test(String(msg||'')); }
+let usedModel='',modelNote='';
+function paintModel(p){
+  try{ const el=document.getElementById('modelline'); if(el) el.textContent='آخر رد جه من: '+p.name+' · '+usedModel+(modelNote?' · '+modelNote:''); }catch(e){}
+}
 function errMsg(j,r){
   const e=j&&j.error;
   const m=(e&&e.message)||(typeof e==='string'?e:null)||(j&&j.message)||null;
@@ -236,14 +250,28 @@ async function callStream(p,key,model,system,user,maxTokens,temp,onText){
 }
 async function ask(p,system,user,maxTokens,temp,onText){
   const key=pkey(p.id);
-  const models=[LS.get('ai_model_'+p.id,p.model)].concat(p.fallbacks||[]).filter(Boolean);
-  let last=null;
-  for(const m of models){
+  const models=[migrateModel(LS.get('ai_model_'+p.id,p.model))].concat((p.fallbacks||[]).map(migrateModel)).filter(Boolean);
+  let last=null; const tried=new Set();
+  for(let i=0;i<models.length;i++){
+    const m=models[i];
+    if(tried.has(m)) continue;
+    tried.add(m);
     try{
-      return onText?await callStream(p,key,m,system,user,maxTokens,temp,onText):await callOnce(p,key,m,system,user,maxTokens,temp);
+      const out=onText?await callStream(p,key,m,system,user,maxTokens,temp,onText):await callOnce(p,key,m,system,user,maxTokens,temp);
+      usedModel=m; paintModel(p);
+      return out;
     }catch(e){
       last=e;
       const msg=String(e&&e.message||'');
+      if(isRetiredMsg(msg)){
+        const s=suggestedModel(msg);
+        if(s && !tried.has(s)){
+          modelNote='الموديل '+m+' اتشال من '+p.name+' · اتنقلت لـ '+s;
+          try{ LS.set('ai_model_'+p.id,s); }catch(err){}
+          models.splice(i+1,0,s);
+          continue;
+        }
+      }
       if(!/model|404|not found|does not exist|decommission|deprecat/i.test(msg)) break;
     }
   }
@@ -686,7 +714,7 @@ function logLine(st,cls,txt){
 function showFinal(text,topic){
   lastText=String(text||'').trim(); lastTopic=topic;
   $('#out').textContent=lastText;
-  $('#finaltag').textContent='جاهز للنسخ · '+topic;
+  $('#finaltag').textContent='جاهز للنسخ · '+topic+(usedModel?' · '+usedModel:'');
   $('#final').style.display='block';
   $('#final').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -1059,7 +1087,7 @@ async function runImage(){
 }
 async function genImage(prompt){
   const key=keys.gemini;
-  const models=[LS.get('ai_model_img','gemini-2.5-flash-image'),'gemini-2.5-flash-image-preview','gemini-2.0-flash-preview-image-generation'];
+  const models=[migrateModel(LS.get('ai_model_img','gemini-3.1-flash-image')),'gemini-3.1-flash-image','gemini-3-pro-image'];
   let last=null;
   for(const m of models){
     try{
@@ -1353,7 +1381,7 @@ buildSrcUI();
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
 if(location.search.indexOf('code')>=0){ setMode('code'); }
 sessBoot();
-window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox,testKey:testProviderKey,willUse:()=>($('#willuse')||{}).textContent,
+window.__studio={start:()=>$('#go').click(),setMode:setMode,get text(){return lastText;},get html(){return lastHtml;},get image(){return lastImage;},get log(){return $('#testlog').innerText;},get monitor(){return $('#monrows').innerText;},keys:()=>keys,sandbox:runSandbox,testKey:testProviderKey,suggest:msg=>suggestedModel(msg),retired:msg=>isRetiredMsg(msg),migrate:v=>migrateModel(v),willUse:()=>($('#willuse')||{}).textContent,
  sessions:()=>dbAll(),session:()=>cur,newSession:t=>startSession(t,mode),loadSession:id=>loadSession(id),
  timer:()=>$('#wtime').textContent,ghPush:()=>ghPush(),ghPull:()=>ghPull()};
 })();
