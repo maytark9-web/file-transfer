@@ -233,6 +233,8 @@ const DEMO_R2=[
 ];
 const DEMO_FINAL='Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog and long shadows, shot on a 50mm lens at f/1.4 with shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra-detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.';
 
+const DEMO_SCOPE='نطاق الشغل:\n١) هيتعمل: لعبة بسيطة في ملف HTML واحد، زرار بيزوّد النقاط، زرار إعادة، وشاشة بتترسم فيها دايرة بتتحرك مع كل نقطة.\n٢) هيشتغل: كل الأزرار، الشاشة، عدّاد النقاط، ويشتغل على الموبايل والكمبيوتر.\n٣) هيتشال: أي حاجة مش لازمة للعبة الأساسية.\n٤) مش هيكون موجود: ٣D، ولا صوت، ولا حفظ نتايج، ولا أكتر من لاعب، ولا ملفات بحجم جيجابايت (دي محتاجة محرك ألعاب مش صفحة ويب).\n٥) حجم الملف المتوقع: ٢–٥ كيلوبايت.';
+const DEMO_CONTRACT=['لعبة بضغط على دايرة','النقاط بتزيد مع الضغط','زرار إعادة من الأول'];
 const DEMO_GAME_BAD='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";restartGame();};var ctx=document.getElementById("c").getContext("2d");<\/script></body></html>';
 const DEMO_GAME_FIXED='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");var c=document.getElementById("c");var ctx=c.getContext("2d");function draw(){ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#3ba55d";ctx.beginPath();ctx.arc(60+((s*17)%200),90,26,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="16px system-ui";ctx.fillText("النقاط: "+s,10,24);}document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;draw();};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";draw();};draw();<\/script></body></html>';
 
@@ -539,6 +541,51 @@ function liveCode(id,chunk){
   const b=$('#codebox');
   if(b){ b.textContent=liveBuf[id]; b.scrollTop=b.scrollHeight; }
 }
+
+/* ---------- contract + scope ---------- */
+const SYS_SCOPE='إنت بتكتب نطاق شغل صادق قبل البناء. اللي بنعمله ملف HTML واحد بيشتغل في المتصفح على أي جهاز (كيلوبايتات، مش جيجابايت، ومش محرك ألعاب زي Unity أو Unreal). اكتب بالعربي في نقاط قصيرة: ١) إيه اللي هيتعمل بالظبط ٢) إيه اللي هيشتغل ٣) إيه اللي هيتشال ٤) إيه اللي مش هيكون موجود خالص ٥) حجم الملف المتوقع. ممنوع أي وعد مستحيل.';
+const P_SCOPE=(t,notes)=>'الطلب: '+t+(notes?'\n\nمعلومات من المصادر:\n'+notes:'')+'\n\nاكتب النطاق.';
+const SYS_CONTRACT='إنت بتحوّل طلب المستخدم لعقد تنفيذ. رد بـ JSON بس: مصفوفة نصوص، كل عنصر شرط واحد محدد وقابل للفحص (الموضوع، التحكم، الميزات، الشكل). من ٣ لـ ٨ عناصر. مثال: ["لعبة سباق سيارات","زرار بدء","عداد سرعة"]. ممنوع أي كلام تاني.';
+const SYS_VERIFY='إنت مراجع صارم. بتقارن اللي اتبنى بالطلب الأصلي بند بند. مش بتجامل. رد بـ JSON بس: {"missing":["..."],"substituted":["..."]}';
+const P_VERIFY=(t,contract,html)=>'الطلب الأصلي: '+t+'\n\nالعقد:\n'+contract.map((c,i)=>(i+1)+'. '+c).join('\n')+'\n\nالكود اللي اتبنى (نص):\n'+String(html).slice(0,7000)+'\n\nقارن بند بند: هل المبني هو نفس اللي اتطلب؟ اذكر اللي ناقص في missing، واللي اتعمل بداله حاجة تانية في substituted. لو تمام رد {"missing":[],"substituted":[]}.';
+function tokensOf(s){ return String(s||'').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>3); }
+function contractCheck(html,contract){
+  const h=String(html||'').toLowerCase(); const miss=[];
+  (contract||[]).forEach(item=>{
+    const toks=tokensOf(item);
+    if(!toks.length) return;
+    const hit=toks.some(t=>h.indexOf(t)>=0);
+    if(!hit) miss.push(item);
+  });
+  return miss;
+}
+function parseArr(t){
+  const m=/\[[\s\S]*\]/.exec(String(t||''));
+  if(!m) return null;
+  try{ const j=JSON.parse(m[0]); return Array.isArray(j)?j.map(x=>String(x)).filter(Boolean):null; }catch(e){ return null; }
+}
+function parseGaps(t){
+  const m=/\{[\s\S]*\}/.exec(String(t||''));
+  if(!m) return {missing:[],substituted:[]};
+  try{ const j=JSON.parse(m[0]); return {missing:(j.missing||[]).map(String),substituted:(j.substituted||[]).map(String)}; }catch(e){ return {missing:[],substituted:[]}; }
+}
+function fallbackContract(t){
+  return String(t||'').split(/[،,.\n]| و /).map(x=>x.trim()).filter(x=>x.length>4).slice(0,6);
+}
+function renderContract(list,gaps){
+  const el=$('#contract'); if(!el) return;
+  el.innerHTML='';
+  const t=document.createElement('div'); t.style.cssText='font-size:12.5px;color:#667781;margin-bottom:6px'; t.textContent='العقد اللي هنقيس عليه قبل التسليم:';
+  el.appendChild(t);
+  list.forEach((c,i)=>{
+    const d=document.createElement('div');
+    const bad=(gaps||[]).some(g=>String(g).trim()===String(c).trim());
+    d.style.cssText='font-size:13px;line-height:1.8;color:'+(bad?'#a4282a':'#0b6b3a');
+    d.textContent=(bad?'✕ ':'✓ ')+(i+1)+'. '+c;
+    el.appendChild(d);
+  });
+}
+
 async function runCode(){
   const topic=$('#topic').value.trim();
   const demo=$('#demo').checked;
@@ -547,17 +594,36 @@ async function runCode(){
   $('#final').style.display='none'; $('#imgout').style.display='none'; $('#chat').style.display='none';
   $('#codestage').style.display='block'; $('#testlog').innerHTML=''; $('#codebox').textContent='…'; $('#frameslot').innerHTML='';
   $('#codetitle').textContent='بيبني…'; $('#codetag').textContent='';
+  $('#scopecard').style.display='none'; $('#scope').textContent=''; $('#contract').innerHTML=''; $('#gaps').style.display='none'; $('#gaps').textContent='';
   lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={};
   monOpen(); monClear(); monStep('الموديلات بتكتب الكود…');
   try{
-    monStep('بيدور في المتصفح على أفكار للطلب…');
-    logLine('⌕','work','المتصفح بيدور على أفكار للطلب…');
+    monStep('بيدور بره على الطلب ده معناه إيه…');
+    logLine('⌕','work','بيدور بره على الطلب ده معناه إيه…');
     const lq=(cleanQuery(topic)||'').replace(/[^\x00-\x7F]/g,' ').replace(/\s+/g,' ').trim();
-    const ideaQ=lq||'javascript simple app example code';
-    const ideaSrcs=await webSearch(ideaQ);
-    browseRender([ideaQ],ideaSrcs);
-    logLine('↗','work','المتصفح جاب '+AR(ideaSrcs.length)+' نتيجة');
-    const notes=ideaSrcs.length?('\n\nمصادر من المتصفح (استخدمها كأفكار):\n'+ideaSrcs.map(x=>'- '+x.t).join('\n')):'';
+    const qs=[lq||'simple html5 game example'].concat(lq?[lq+' gameplay mechanics',lq+' how it works']:[]);
+    const seen={}, srcs=[];
+    for(const q of qs.slice(0,3)){
+      try{ const r=await webSearch(q); (r||[]).forEach(x=>{ if(!seen[x.u]){ seen[x.u]=1; srcs.push(x); } }); }catch(e){}
+    }
+    browseRender(qs.slice(0,3),srcs);
+    logLine('↗','work','المتصفح جاب '+AR(srcs.length)+' نتيجة');
+    const notes=srcs.length?srcs.slice(0,8).map(x=>'- '+x.t+' ('+x.s+')').join('\n'):'';
+    monStep('بيكتب نطاق الشغل قبل ما يبني…');
+    logLine('⌂','work','بيكتب نطاق الشغل: إيه اللي هيتعمل وإيه اللي مش هيتعمل…');
+    let scopeText='';
+    try{ scopeText = demo? DEMO_SCOPE : await ask(actives[0],SYS_SCOPE,P_SCOPE(topic,notes),700,0.4,null); }catch(e){ scopeText=''; }
+    if(scopeText){
+      $('#scope').textContent=scopeText;
+      $('#scopetag').textContent='اتكتب قبل البناء · '+topic;
+      $('#scopecard').style.display='block';
+      logLine('✓','ok','النطاق اتكتب');
+    }
+    let contract=[];
+    try{ const ct = demo? DEMO_CONTRACT : await ask(actives[0],SYS_CONTRACT,'الطلب: '+topic,220,0.2,null); contract=parseArr(ct)||fallbackContract(topic); }catch(e){ contract=fallbackContract(topic); }
+    if(!contract.length) contract=fallbackContract(topic);
+    renderContract(contract,[]);
+    logLine('✓','ok','العقد: '+AR(contract.length)+' بند هنقيس عليهم قبل التسليم');
     logLine('١','work','الموديلات بتكتب الكود، كل واحد لوحده…');
     const drafts=[];
     await Promise.all(actives.map(async (p)=>{
@@ -633,14 +699,40 @@ async function runCode(){
       html=extractHtml(demo?await demoFix(c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}):await ask(byId(drafts[0][0]),SYS_CODE,P_FIX(topic,html,probs,srcs,guidance),6000,0.3,c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}));
       monDone('fix'+attempt,'نسخة مصلّحة جاهزة للاختبار',false);
     }
+    let gaps=contractCheck(html,contract), subs=[];
+    if(!demo && ok && contract.length){
+      monStep('بيقارن المبني بطلبك بند بند…');
+      logLine('⌂','work','بيقارن المبني بطلبك بند بند…');
+      try{
+        const v=await ask(byId(drafts[0][0]),SYS_VERIFY,P_VERIFY(topic,contract,html),300,0.1,null);
+        const g=parseGaps(v);
+        subs=g.substituted.slice(0,4);
+        g.missing.forEach(m=>{ if(gaps.indexOf(m)<0) gaps.push(m); });
+      }catch(e){}
+    }
+    if(ok && gaps.length){
+      logLine('✎','bad','المبني مش مطابق للطلب في '+AR(gaps.length)+' بند: '+gaps.join(' · ').slice(0,150));
+      monStep('بيصلّح اللي ناقص عن الطلب…');
+      try{
+        const fixed=extractHtml(await ask(byId(drafts[0][0]),SYS_CODE,'المطلوب الأصلي: '+topic+'\n\nالكود الحالي:\n'+html+'\n\nالمراجع لقى إن دي ناقصة أو اتعمل بدالها حاجة تانية:\n'+gaps.concat(subs).map((x,i)=>(i+1)+'. '+x).join('\n')+'\n\nعدّل الكود عشان ينفّذ المطلوب الأصلي بالظبط، وسيب كل حاجة تانية شغالة. رد بالملف كامل بالكود بس.',6000,0.3,null));
+        if(fixed && fixed.length>200){ html=fixed; const r2=await runSandbox(html,9000); ok=problemsOf(r2).length===0; gaps=contractCheck(html,contract); logLine(ok?'✓':'✕',ok?'ok':'bad','بعد التعديل: '+(ok?'التست عدّى':'لسه فيه مشاكل')+' · فاضل '+AR(gaps.length)+' بند مش مطابق'); }
+      }catch(e){ logLine('·','work','مقدرتش أصلّح الفرق: '+String(e&&e.message||e).slice(0,80)); }
+    }
+    renderContract(contract,gaps);
+    if(gaps.length||subs.length){
+      $('#gaps').style.display='block';
+      $('#gaps').textContent='اللي مقدرتش أعمله زي ما طلبت: '+gaps.join(' · ')+(subs.length?' · واتعمل بداله: '+subs.join(' · '):'');
+    }
     lastHtml=html;
     if(cur){ cur.code=html; cur.topic=topic||cur.topic; cur.mode='code'; touch(); renderSessions(); }
     $('#codebox').textContent=html;
-    monStep(ok?'خلص · اللعبة جاهزة':'خلص · فيه مشاكل لسه');
-    $('#codetitle').textContent=ok?'اللعبة جاهزة ومتجرّبة':'اللعبة فيها مشاكل لسه';
-    $('#codetag').textContent=(ok?'اختبرت كل زر ومدخل والشاشة قبل التسليم · ':'فيه مشاكل مش متصلحة · ')+topic;
+    const full=ok&&!gaps.length;
+    monStep(full?'خلص · اللعبة جاهزة':'خلص · فيه حاجة ناقصة');
+    $('#codetitle').textContent=full?'اللعبة جاهزة ومتجرّبة':(ok?'مقدرتش أعمل كل حاجة زي ما طلبت':'اللعبة فيها مشاكل لسه');
+    $('#codetag').textContent=(full?'اختبرت كل زر ومدخل والشاشة، والمبني مطابق لطلبك · ':(ok?'التست عدّى بس فيه بنود من طلبك مش متعملة · ':'فيه مشاكل مش متصلحة · '))+topic;
     $('#codebox').textContent=html;
-    if(ok) logLine('★','ok','خلصت: اللعبة اتجرّبت زي ما المستخدم هيستخدمها وكل الأزرار اشتغلت');
+    if(full) logLine('★','ok','خلصت: اللعبة اتجرّبت زي ما المستخدم هيستخدمها وكل الأزرار اشتغلت، والمبني مطابق للطلب');
+    else if(ok) logLine('★','work','خلصت بس فيه '+AR(gaps.length)+' بند من طلبك مش متعمل، ومكتوبين فوق');
   }catch(e){
     logLine('✕','bad','فشل: '+String(e&&e.message||e).slice(0,200));
     monStep('فشل: '+String(e&&e.message||e).slice(0,80));
