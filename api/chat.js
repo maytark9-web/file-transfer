@@ -44,6 +44,19 @@ function available() {
   return out;
 }
 
+const HITS = new Map();
+const WINDOW_MS = 60 * 1000;
+const MAX_PER_WINDOW = 30;
+
+function rateLimited(req) {
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket && req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const cur = HITS.get(ip);
+  if (!cur || now - cur.start > WINDOW_MS) { HITS.set(ip, { start: now, n: 1 }); return false; }
+  cur.n += 1;
+  return cur.n > MAX_PER_WINDOW;
+}
+
 function sseWrite(res, obj) {
   res.write('data: ' + JSON.stringify(obj) + '\n\n');
 }
@@ -222,6 +235,10 @@ module.exports = async function handler(req, res) {
 
   let body;
   try { body = await readBody(req); } catch (e) { res.statusCode = 400; return res.end(JSON.stringify({ error: e.message })); }
+
+  if (rateLimited(req)) { res.statusCode = 429; return res.end(JSON.stringify({ error: 'طلبات كتير في وقت قصير، استنى شوية' })); }
+
+  if (body.maxTokens && body.maxTokens > 4000) body.maxTokens = 4000;
 
   const provider = body.provider || 'gemini';
   if (!ENV[provider]) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'مزوّد غير مدعوم: ' + provider })); }
