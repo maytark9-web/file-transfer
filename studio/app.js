@@ -6,6 +6,8 @@ const API_GEMINI = WORKER + '/api/gemini/v1beta/models/';
 const API_CHAT = WORKER + '/api/chat';
 const API_IMAGE = WORKER + '/api/image';
 const API_EDIT = WORKER + '/api/edit';
+const LOCAL = 'http://127.0.0.1:8000';
+const LOCAL_CHAT = LOCAL + '/api/chat';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 const KEY = 'kino_studio_v2';
 
@@ -205,8 +207,16 @@ function messageNode(m) {
     });
     if (box.childNodes.length) wrap.appendChild(box);
   }
-  if (m.intent || m.model) {
+  if (m.image) {
+    const im = document.createElement('img');
+    im.src = m.image;
+    im.alt = 'صورة من الرد';
+    im.className = 'reply-img';
+    card.appendChild(im);
+  }
+  if (m.intent || m.model || m.via) {
     const meta = el('div', 'msg-meta');
+    if (m.via) meta.appendChild(el('span', 'chip via', m.via === 'local' ? 'محلي' : (m.via === 'cloud' ? 'سحابة' : 'مفيش رد')));
     if (m.intent) meta.appendChild(el('span', 'chip', m.intent));
     if (m.model) meta.appendChild(el('span', 'chip', m.model));
     wrap.appendChild(meta);
@@ -393,6 +403,65 @@ async function streamWithPhoto(text, photo, onText, signal) {
   return acc;
 }
 
+/* ---------- local model: Ollama + diffusers behind his own FastAPI ---------- */
+function localMessageText(userText) {
+  const turns = store.messages
+    .slice(-9, -2)
+    .filter((m) => m && m.text && (m.role === 'user' || m.role === 'assistant'))
+    .map((m) => (m.role === 'user' ? 'أنا: ' : 'Kino: ') + m.text)
+    .join('\n');
+  let msg = instructions();
+  if (turns) msg += '\n\nآخر المحادثة:\n' + turns;
+  msg += '\n\nرسالتي دلوقتي:\n' + (userText || 'شوف الصورة دي وقولي إيه اللي فيها');
+  return msg;
+}
+
+function cloudOutage(e) {
+  const m = errText(e) + ' ' + String((e && e.code) || '') + ' ' + String((e && e.status) || '');
+  return /AI_DAILY_LIMIT|QUOTA|RESOURCE_EXHAUSTED|429|rate.?limit|Failed to fetch|NetworkError|الشبكة واقعة|رصيد|خلص/i.test(m);
+}
+
+async function localChat(userText, photo, onText) {
+  const fd = new FormData();
+  fd.append('message', localMessageText(userText));
+  if (photo) {
+    const blob = await (await fetch(photo)).blob();
+    fd.append('image', blob, 'photo.jpg');
+  }
+  const ctl = new AbortController();
+  const kill = setTimeout(() => ctl.abort(), 90000);
+  try {
+    const res = await fetch(LOCAL_CHAT, { method: 'POST', body: fd, signal: ctl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    const t = String((j && (j.reply || j.text)) || '').trim();
+    if (!t) throw new Error('رد فاضي من السيرفر المحلي');
+    onText(t);
+    return { text: t, image: (j && typeof j.image === 'string' && j.image.indexOf('data:') === 0) ? j.image : '' };
+  } finally {
+    clearTimeout(kill);
+  }
+}
+
+async function tryLocal(reply, text, photo, cloudErr) {
+  reply.via = 'local';
+  reply.intent = 'محلي';
+  paintStream('_بجرّب السيرفر المحلي..._');
+  try {
+    const r = await localChat(text, photo, (t) => { reply.text = t; paintStream(t); });
+    reply.text = r.text;
+    if (r.image) reply.image = r.image;
+  } catch (le) {
+    reply.via = 'none';
+    reply.intent = 'مفيش رد';
+    reply.text = '**مفيش رد من السحابة ولا من المحلي.**\n\n'
+      + (cloudErr ? 'السحابة: ' + errText(cloudErr) + '\n\n' : 'انت مختار المحلي بس من الإعدادات.\n\n')
+      + 'المحلي على ' + LOCAL + ' مش راد (' + errText(le) + ').\n\n'
+      + 'شغّل السيرفر المحلي على جهازك (FastAPI على 127.0.0.1:8000) وجرّب تاني. المحلي بيشتغل بس من الجهاز اللي عليه السيرفر، فمن الموبايل مش هيوصله.';
+    paintStream(reply.text);
+  }
+}
+
 async function sendChat() {
   if (busy) { if (abortCtl) abortCtl.abort(); return; }
   const input = $('#chatInput');
@@ -416,6 +485,10 @@ async function sendChat() {
   const news = RX_NEWS.test(text);
 
   try {
+    if (store.forceLocal) {
+      await tryLocal(reply, text, photo, null);
+      return;
+    }
     if (photo) {
       reply.intent = 'صورة + سؤال';
       await streamWithPhoto(text, photo, (t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
@@ -432,14 +505,17 @@ async function sendChat() {
       reply.text = r.text;
       reply.model = r.model;
     }
+    reply.via = 'cloud';
   } catch (e) {
     if (e && e.name === 'AbortError') {
       if (!reply.text) reply.text = '_تم إيقاف الرد._';
     } else if (photo && /image|photo|صورة|صور|multimodal/i.test(errText(e) + ' ' + String(e.code || ''))) {
       reply.text = '**الصورة ما اتبعتتش.**\n\nالسيرفر لسه بياخد نص بس في المحادثة (' + errText(e) + '). الصورة محفوظة في رسالتك فوق، جرّب تبعتها تاني بعد شوية.';
       reply.intent = 'صورة + سؤال';
+    } else if (cloudOutage(e)) {
+      await tryLocal(reply, text, photo, e);
     } else {
-      reply.text = '**السيرفر مش راد دلوقتي.**\n\n' + errText(e) + '\n\nمفيش رد بديل محلي — الصفحة دي مبتبعتش رد قالب. جرّب تاني بعد شوية.';
+      reply.text = '**السيرفر مش راد دلوقتي.**\n\n' + errText(e) + '\n\nمفيش رد قالب بديل من الصفحة. جرّب تاني بعد شوية.';
       reply.intent = 'خطأ';
     }
   } finally {
@@ -1467,10 +1543,19 @@ $('#editBtn').addEventListener('click', () => editImage());
 $('#undoImgBtn').addEventListener('click', imgUndo);
 $('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
 $('#imgFile').addEventListener('change', pickLocalImage);
+$('#forceLocal').addEventListener('change', (e) => {
+  store.forceLocal = !!e.target.checked;
+  save();
+  $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';
+});
 $('#addRuleBtn').addEventListener('click', addRule);
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
 editor.value = store.canvasCode;
+if ($('#forceLocal')) {
+  $('#forceLocal').checked = !!store.forceLocal;
+  $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';
+}
 renderChat();
 renderRules();
 renderExamples();
