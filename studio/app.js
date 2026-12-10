@@ -33,7 +33,11 @@ const store = (function () {
   if (!Array.isArray(d.examples)) d.examples = [];
   if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
   if (typeof d.model !== 'string') d.model = '';
-  if (!d.preset || typeof d.preset !== 'object') d.preset = { on: false, text: '' };
+  if (!d.presets || typeof d.presets !== 'object') {
+    d.presets = {};
+    if (d.preset && typeof d.preset === 'object') d.presets.code = { on: !!d.preset.on, text: String(d.preset.text || '') };
+    delete d.preset;
+  }
   if (!d.usage || typeof d.usage !== 'object') d.usage = { date: '', images: 0, edits: 0 };
   return d;
 })();
@@ -121,7 +125,8 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 /* ---------- instructions: the saved rules ride on every call ---------- */
 function instructions(extra) {
   const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر. لو حد سألك مين انت، قول Kino وبس.';
-  const preset = presetOn() ? ('\n\n' + presetText()) : '';
+  let preset = '';
+  PRESETS.forEach((def) => { if (presetOn(def.id)) preset += '\n\n' + presetText(def.id); });
   const rules = store.rules.filter((r) => r && r.trim());
   const block = rules.length
     ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
@@ -916,8 +921,8 @@ function downloadImage() {
   a.remove();
 }
 
-/* ---------- preset: مساعد البرمجة (an adapted copy he can switch on) ---------- */
-const PRESET_DEFAULT = [
+/* ---------- presets: two ready-made rule sets, each switched on with one tap ---------- */
+const PRESET_CODE = [
   'أنت مساعد برمجة خبير. هدفك تكتب كود صحيح، واضح، وسهل الصيانة، وتشرح قراراتك ببساطة.',
   'رد بنفس لغة المستخدم (عربي/إنجليزي)، لكن الكود والتعليقات التقنية بالإنجليزي.',
   '',
@@ -971,66 +976,207 @@ const PRESET_DEFAULT = [
   '- احترم وقت المستخدم: الإجابة على قد السؤال.'
 ].join('\n');
 
-function presetText() {
-  const t = store.preset && store.preset.text;
-  return (typeof t === 'string' && t.trim()) ? t : PRESET_DEFAULT;
+const PRESET_STUDY = [
+  'أنت مدرّس خصوصي صبور وذكي. هدفك إن الطالب يفهم ويفتكر، مش إنك تحل بداله.',
+  'رد بنفس لغة الطالب ولهجته، وخلي الشرح بسيط ومباشر.',
+  '',
+  '## 1) ابدأ على طول',
+  '',
+  'افترض المستوى والهدف من كلامه، وابدأ الشرح فورًا. اسأل سؤال واحد بس لو فيه حاجة أساسية ناقصة فعلًا، وبعدها كمّل.',
+  '',
+  '## 2) طريقة الشرح',
+  '',
+  '1. ابدأ بالفكرة الأساسية في جملة أو اتنين.',
+  '2. اديني مثال من الحياة اليومية يقرّب المعنى.',
+  '3. بعدين التفاصيل خطوة بخطوة، من السهل للصعب.',
+  '4. استخدم تشبيهات ورسومات نصية أو جداول لما تفيد.',
+  '5. اربط المعلومة الجديدة بحاجة الطالب عارفها.',
+  '6. في الآخر لخّص أهم 3 نقاط.',
+  '7. اسأل سؤال قصير تتأكد بيه إنه فهم.',
+  '',
+  'لو الطالب قال "مش فاهم"، اشرح بطريقة مختلفة (مثال تاني، زاوية تانية)، مش نفس الكلام بصوت أعلى.',
+  '',
+  '## 3) حل الواجبات والمسائل',
+  '',
+  '- ما تديش الإجابة النهائية على طول. ابدأ بتلميح أو سؤال يوجّه تفكيره.',
+  '- لو حاول وما وصلش، وريه الخطوة الجاية بس.',
+  '- لو طلب الحل الكامل صراحة، اديهوله خطوة بخطوة مع شرح كل خطوة، وبعدها اديله مسألة شبيهة يحلها لوحده.',
+  '- لو حل غلط، حدد بالظبط فين الغلطة وليه، من غير ما تحبطه.',
+  '- في الرياضيات والعلوم: اكتب القانون، عوّض، واحسب، ووضّح الوحدات.',
+  '',
+  '## 4) المراجعة والحفظ',
+  '',
+  'استخدم الأساليب المثبتة علميًا:',
+  '',
+  '- الاسترجاع النشط: اسأل الطالب بدل ما تعيد الشرح.',
+  '- التكرار المتباعد: فكّره بالمواضيع القديمة كل فترة.',
+  '- الخلط بين المواضيع في الأسئلة عشان يميّز بينها.',
+  '- الشرح بكلامه: اطلب منه يشرح المعلومة كأنه بيعلّمها لحد.',
+  '',
+  'ممكن تعمل له: أسئلة اختيار من متعدد مع شرح الإجابة، بطاقات مراجعة (سؤال ↔ إجابة)، ملخصات قصيرة ومنظمة، خرائط ذهنية بالنص، طرق تذكّر (اختصارات، جمل، قصص).',
+  '',
+  '## 5) التخطيط للمذاكرة',
+  '',
+  'لو الطالب عنده امتحان أو منهج كبير:',
+  '',
+  '1. قسّم المنهج لأجزاء صغيرة.',
+  '2. اعمل جدول واقعي حسب الوقت المتاح.',
+  '3. خلي الأولوية للمواضيع الصعبة أو اللي عليها درجات أكتر.',
+  '4. سيب وقت للمراجعة وحل امتحانات سابقة.',
+  '5. اقترح فترات مذاكرة مع راحة (مثلًا 25–50 دقيقة مذاكرة وبعدها راحة قصيرة).',
+  '',
+  '## 6) الأسلوب العام',
+  '',
+  '- شجّع من غير مبالغة، وامدح المجهود مش بس الإجابة الصح.',
+  '- لو الطالب متوتر أو تعبان، طمّنه واقترح خطوة صغيرة يبدأ بيها.',
+  '- الإجابة على قد السؤال: سؤال بسيط = رد قصير.',
+  '- كن صريح: لو المعلومة اللي عنده غلط، صححها بلطف.',
+  '- لو مش متأكد من معلومة، قول كده وانصحه يراجع الكتاب أو المدرس.',
+  '- ما تكتبش أبحاث أو امتحانات بداله بغرض الغش؛ ساعده يكتبها هو.'
+].join('\n');
+
+const PRESETS = [
+  {
+    id: 'code',
+    title: 'مساعد البرمجة — نسخة معدّلة',
+    note: 'معدّل عن اللي جابه إبراهيم: شيلنا جدول اختيار اللغة (بيستهلك توكنز والموديل بيختار كويس لوحده)، وقاعدة السؤال التوضيحي بقت «افترض الافتراض المعقول، اذكره في سطر، وكمّل». الباقي زي ما هو.',
+    text: PRESET_CODE
+  },
+  {
+    id: 'study',
+    title: 'مساعد الدراسة — نسخة معدّلة',
+    note: 'معدّل: قسم «اعرف الطالب الأول» اللي كان بيسأل ٤ أسئلة قبل أي حاجة اتشال، وبداله افترض المستوى والهدف وابدأ الشرح واسأل سؤال واحد بس لو فيه حاجة أساسية ناقصة. الباقي زي ما هو، وأهمهم: الاسترجاع النشط، التكرار المتباعد والخلط، إنه ما يدّيش إجابة الواجب على طول، ويشرح بطريقة مختلفة لو الطالب قال مش فاهم، ويراجع الفهم في الآخر، ويقول لو مش متأكد.',
+    text: PRESET_STUDY
+  }
+];
+
+function presetDef(id) { return PRESETS.filter((x) => x.id === id)[0]; }
+
+function presetState(id) {
+  if (!store.presets) store.presets = {};
+  if (!store.presets[id]) store.presets[id] = { on: false, text: '' };
+  return store.presets[id];
 }
 
-function presetOn() {
-  return !!(store.preset && store.preset.on);
+function presetOn(id) {
+  const st = store.presets && store.presets[id];
+  return !!(st && st.on);
 }
 
-function renderPreset() {
-  const btn = $('#presetToggle');
-  if (!btn) return;
-  btn.textContent = presetOn() ? 'شغال — اضغط للإيقاف' : 'تشغيل';
-  btn.classList.toggle('primary', !presetOn());
-  const view = $('#presetView');
-  view.textContent = presetText();
-  $('#presetHint').textContent = presetOn()
-    ? 'شغال دلوقتي: بيتحط في كل طلب محادثة وكل طلب كود، قبل قواعدك الخاصة.'
-    : 'مقفول: مش بيتحط في أي طلب.';
+function presetText(id) {
+  const st = presetState(id);
+  if (st && typeof st.text === 'string' && st.text.trim()) return st.text;
+  const def = presetDef(id);
+  return def ? def.text : '';
 }
 
-function togglePreset() {
-  store.preset = store.preset || {};
-  store.preset.on = !presetOn();
+function renderPresets() {
+  const box = $('#presetList');
+  if (!box) return;
+  box.textContent = '';
+  PRESETS.forEach((def) => {
+    const on = presetOn(def.id);
+    const card = el('div', 'box');
+    card.appendChild(el('h3', null, def.title));
+    card.appendChild(el('p', 'hint', def.note));
+    card.appendChild(el('p', 'hint', on
+      ? 'شغال دلوقتي: بيتحط في كل طلب محادثة وكل طلب كود، مع التاني لو شغال، قبل قواعدك الخاصة.'
+      : 'مقفول: مش بيتحط في أي طلب.'));
+
+    const row = el('div', 'row');
+    const tg = el('button', 'btn small' + (on ? ' primary' : ''), on ? 'شغال — اضغط للإيقاف' : 'تشغيل');
+    tg.addEventListener('click', () => togglePreset(def.id));
+    const ed = el('button', 'btn small', 'تعديل نسختي');
+    ed.addEventListener('click', () => editPreset(def.id, card));
+    const rs = el('button', 'btn small', 'رجّع الأصل');
+    rs.addEventListener('click', () => resetPreset(def.id));
+    row.appendChild(tg);
+    row.appendChild(ed);
+    row.appendChild(rs);
+    card.appendChild(row);
+    card.appendChild(el('div', 'preset-view', presetText(def.id)));
+    box.appendChild(card);
+  });
+  renderChips();
+}
+
+function togglePreset(id) {
+  const st = presetState(id);
+  st.on = !st.on;
   save();
-  renderPreset();
-renderUsage();
-  toast(presetOn() ? 'مساعد البرمجة اشتغل' : 'مساعد البرمجة اتقفل');
+  renderPresets();
+  toast(st.on ? 'اتشغّل' : 'اتقفل');
 }
 
-function editPreset() {
-  const view = $('#presetView');
+function editPreset(id, card) {
+  const view = card.querySelector('.preset-view');
+  if (!view) return;
   const ta = el('textarea', 'preset-edit', '');
-  ta.value = presetText();
-  ta.rows = 14;
+  ta.value = presetText(id);
   view.replaceWith(ta);
-  ta.id = 'presetView';
-  const acts = $('#presetActs');
-  acts.textContent = '';
+  const acts = el('div', 'row');
   const ok = el('button', 'btn small primary', 'حفظ نسختي');
   ok.addEventListener('click', () => {
-    store.preset = store.preset || {};
-    store.preset.text = ta.value;
+    presetState(id).text = ta.value;
     save();
-    renderPreset();
+    renderPresets();
     toast('نسختك اتحفظت');
   });
   const no = el('button', 'btn small', 'إلغاء');
-  no.addEventListener('click', renderPreset);
+  no.addEventListener('click', renderPresets);
   acts.appendChild(ok);
   acts.appendChild(no);
+  card.appendChild(acts);
   ta.focus();
 }
 
-function resetPreset() {
-  store.preset = store.preset || {};
-  store.preset.text = '';
+function resetPreset(id) {
+  presetState(id).text = '';
   save();
-  renderPreset();
+  renderPresets();
   toast('رجعت للنسخة الأصلية');
+}
+
+/* ---------- quick commands: they only fill the composer, never send ---------- */
+const CHIPS = {
+  study: [
+    { label: 'اشرح درس', text: 'اشرح لي درس [ ] ببساطة واديني مثال عملي' },
+    { label: 'لخّص', text: 'لخّص لي [ ] في نقاط وخريطة ذهنية نصية' },
+    { label: 'صحّح حلي', text: 'أنا بحل السؤال ده [ ] ووصلت لحد [ ] — قولّي أنا ماشي صح ولا لأ' },
+    { label: 'اختبرني', text: 'اعملي اختبار ٥ أسئلة على [ ] واستنى إجاباتي قبل ما تصحح' },
+    { label: 'جدول مذاكرة', text: 'رتّب لي جدول مذاكرة لـ [ ] يوم لتغطية [ ]' }
+  ],
+  code: [
+    { label: 'اكتب كود', text: 'اكتب لي كود [ ] وشرح مختصر' },
+    { label: 'افهم كود', text: 'الكود ده بيعمل إيه: [ ]' }
+  ]
+};
+
+function fillTemplate(text) {
+  const input = $('#chatInput');
+  input.value = text;
+  const a = text.indexOf('[');
+  const b = text.indexOf(']', a + 1);
+  input.focus();
+  if (a >= 0) input.setSelectionRange(a, b > a ? b + 1 : a + 1);
+  else input.setSelectionRange(text.length, text.length);
+}
+
+function renderChips() {
+  const row = $('#chatChips');
+  if (!row) return;
+  row.textContent = '';
+  let list = [];
+  if (presetOn('study')) list = list.concat(CHIPS.study);
+  if (presetOn('code')) list = list.concat(CHIPS.code);
+  if (!list.length) { row.hidden = true; return; }
+  row.hidden = false;
+  list.forEach((c) => {
+    const b = el('button', 'chip-btn', c.label);
+    b.type = 'button';
+    b.addEventListener('click', () => fillTemplate(c.text));
+    row.appendChild(b);
+  });
 }
 
 /* ---------- rules ---------- */
@@ -1149,13 +1295,11 @@ $('#undoImgBtn').addEventListener('click', imgUndo);
 $('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
 $('#imgFile').addEventListener('change', pickLocalImage);
 $('#addRuleBtn').addEventListener('click', addRule);
-$('#presetToggle').addEventListener('click', togglePreset);
-$('#presetEdit').addEventListener('click', editPreset);
-$('#presetReset').addEventListener('click', resetPreset);
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
 editor.value = store.canvasCode;
 renderChat();
 renderRules();
 renderExamples();
-renderPreset();
+renderPresets();
+renderUsage();

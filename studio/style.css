@@ -125,3 +125,9 @@ textarea.preset-edit{font-size:12px;line-height:1.7;min-height:220px;font-family
 .tile-wait.bad{color:var(--bad)}
 .tile-acts{display:flex;flex-wrap:wrap;gap:4px}
 .hint.bad{color:var(--bad)}
+
+.chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;max-width:860px;margin:0 auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip-btn{background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:999px;
+  padding:5px 11px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap}
+.chip-btn:hover{background:var(--panel-3);border-color:var(--accent)}
