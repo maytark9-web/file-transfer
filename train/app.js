@@ -16,7 +16,7 @@ const PROVIDERS=[
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
 let keys=LS.get('ai_keys',{});
 let enabled=LS.get('ai_on',{gemini:true,groq:true,openrouter:true,anthropic:false,openai:false});
-let busy=false,lastItems=[],lastTopic='';
+let busy=false,lastText='',lastTopic='';
 
 /* ---------- provider UI ---------- */
 function buildProvs(){
@@ -97,22 +97,22 @@ async function ask(p,system,user){
 }
 
 /* ---------- prompts ---------- */
-const SYS=t=>'أنت مساعد خبير. بتتكلم عربي بسيط ومباشر. الموضوع اللي بتتناقشوا فيه: '+t+'. متكتبش أي مقدمة ولا خاتمة، هات المحتوى بس.';
-const P1=t=>'اكتب 5 مبادئ عملية مختصرة عن: '+t+'\nكل مبدأ في سطر مرقّم لوحده (1. 2. 3. ...)، كل مبدأ جملة واحدة قصيرة.';
-const P2=(t,prev)=>'الموضوع: '+t+'\n\n'+prev+'\n\nراجع الكلام ده: صحّح الغلط، ضيف اللي ناقص، وشيل المتكرر. طلّع قائمة أحسن من 6 لـ 8 بنود، كل بند في سطر مرقّم لوحده، من غير مقدمة.';
-const PF=(t,all)=>'الموضوع: '+t+'\n\nكل اللي قاله المساعدين:\n'+all+'\n\nطلّع القائمة النهائية الموحّدة: من 6 لـ 10 تعليمات تنفيذية واضحة، كل تعليمة في سطر مرقّم واحد، بالعربي، من غير أي مقدمة أو تعليق أو خاتمة.';
+const SYS=t=>'أنت مساعد خبير. المستخدم طلب: '+t+'\nنفّذ الطلب ده بالظبط وأدّي المخرج النهائي جاهز للاستخدام. ما تشرحش إزاي يعمله، وما تدّيش نصائح عامة عن صياغة الطلبات. هات المخرج نفسه بس، من غير مقدمة ولا خاتمة.';
+const P1=t=>'الطلب: '+t+'\n\nنفّذ الطلب ده وأدّي المخرج النهائي جاهز للاستخدام زي ما هو. لو الطلب برومبت لصورة أو فيديو: اكتب البرومبت نفسه بس بكل تفاصيله. لو كود: اكتب الكود كامل. لو نص أو رسالة: اكتب النص. لو قائمة: اكتب القائمة. ممنوع تكتب إزاي يعمل كده أو نصايح عن كتابة الطلب.';
+const P2=(t,prev)=>'الطلب: '+t+'\n\nدي نسخ من موديلات تانية:\n'+prev+'\n\nطلّع نسخة واحدة أحسن: كمّل الناقص، صحّح الغلط، زوّد تفاصيل مفيدة، وشيل التكرار. سيب المخرج النهائي جاهز للاستخدام بنفس نوع الحاجة اللي الطلب طالبها. من غير مقدمة ولا تعليق.';
+const PF=(t,all)=>'الطلب: '+t+'\n\nالمخرج اللي وصل من الموديلات:\n'+all+'\n\nاكتب المخرج النهائي الواحد الأفضل، جاهز للاستخدام زي ما هو، بنفس نوع الحاجة اللي الطلب طالبها (برومبت / كود / نص / قائمة). من غير مقدمة ولا خاتمة ولا تعليق عن الإجابات، وما تشرحش إزاي يستخدمه.';
 
 /* ---------- demo ---------- */
 const DEMO_R1=[
- ['1. حدد الهدف من الطلب في سطر واحد قبل ما تبدأ تكتب.','2. اكتب الجمهور المستهدف وطريقة الرد اللي يناسبه.','3. حدد شكل المخرج: عدد الكلمات، اللغة، والأسلوب.','4. ادّي مثال واحد على الشكل اللي انت عايزه.','5. اطلب من الموديل يسألك لو فيه حاجة ناقصة.'],
- ['1. ابدأ بسياق قصير: مين انت وبتحاول تعمل ايه.','2. اقسم المهمة الكبيرة لخطوات صغيرة مرقّمة.','3. حدد قيود واضحة: الطول، اللغة، وما يقالش.','4. اطلب صيغة مخرج ثابتة تسهل مراجعتها.','5. جرّب وحسّن: عدّل الطلب بدل ما تبدأ من الأول.'],
- ['1. اكتب الطلب كأنك بتشرح لمتدرب جديد.','2. سمّي المخرج المطلوب بالظبط في آخر سطر.','3. ادّي مثالين: واحد صح وواحد غلط.','4. اقفل الطلب بجملة: لو ناقص حاجة اسألني الأول.','5. احفظ الطلبات اللي نجحت في ملف واحد ترجع له.']
+ ['صورة سينمائية لرجل في أواخر التلاتينات، الساعة ٧ الصبح، واقف لوحده على رصيف محطة فاضي، شمس الصبح جاية من الجنب بزاوية منخفضة، ضباب خفيف، عدسة 50mm بفتحة f/1.4، عمق ميدان ضحل، ألوان دافية مع ظلال زرقا، ملمس فيلم 35mm، تفاصيل عالية، من غير أي نص في الصورة.'],
+ ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, shot on a 50mm lens at f/1.4, shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, ultra detailed, no text.'],
+ ['لقطة سينمائية واسعة 21:9: شخص بيستنى القطر الساعة ٧ الصبح، ضوء ذهبي ناعم، بخار خفيف في الهوا، خطوط الرصاص في الكادر، إضاءة طبيعية، تباين عالي، تفاصيل واقعية، ملمس فيلم، من غير نص.']
 ];
 const DEMO_R2=[
- ['1. ابدأ بهدف واحد واضح وجملة واحدة عن الجمهور.','2. قسّم المهمة لخطوات مرقّمة عشان تقدر تراجعها.','3. حدد قيود صريحة: الطول واللغة والأسلوب الممنوع.','4. ادّي مثال على المخرج المطلوب بدل وصفه بالكلام.','5. اطلب من الموديل يسأل قبل ما يبدأ لو فيه نقص.','6. اطلب صيغة مخرج ثابتة (عناوين ونقط) تسهل التعديل.','7. راجع المخرج وعدّل الطلب نفسه مش النتيجة بس.'],
- ['1. اكتب السياق: انت مين وبتحاول توصل لإيه.','2. حدد المهمة في جملة أمر واحدة.','3. ضيف القيود: الطول، اللغة، اللي ممنوع يتقال.','4. ادّي مثالين: صح وغلط، عشان يقلد الصح.','5. اطلب خطوات مرقّمة بدل كلام متصل.','6. اطلب سؤال توضيحي لو فيه حاجة ناقصة.','7. احفظ الطلب الناجح وارجع له بدل ما تبدأ من الأول.']
+ ['Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog, long shadows, 50mm lens at f/1.4, shallow depth of field, 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.'],
+ ['صورة سينمائية سينمائية الطابع لرجل في أواخر التلاتينات على رصيف محطة فاضي الساعة ٧ الصبح، ضوء الشمس الذهبي منخفض من الجنب، ضباب صباحي خفيف، ظلال طويلة، عدسة 50mm f/1.4، عمق ميدان ضحل، حبيبات فيلم 35mm، تدرج تيل وبرتقالي، تفاصيل عالية في الوش والهدوم، كادر 21:9، إضاءة طبيعية، من غير نص ولا علامة مائية.']
 ];
-const DEMO_FINAL=['اكتب الهدف من الطلب في جملة واحدة قبل أي حاجة.','حدد الجمهور والأسلوب واللغة المطلوبة صريح.','اقسم المهمة لخطوات مرقّمة صغيرة.','حدد الطول والقيود والشكل الممنوع.','ادّي مثال واحد على المخرج اللي انت عايزه.','اطلب من الموديل يسأل قبل ما يبدأ لو فيه نقص.','اطلب صيغة مخرج ثابتة (عناوين ونقط مرقّمة).','راجع المخرج وعدّل الطلب نفسه مش النتيجة بس.','احفظ الطلبات اللي نجحت في ملف واحد ترجع له.','كرر التجربة وقارن بين نسختين من نفس الطلب.'];
+const DEMO_FINAL='Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog and long shadows, shot on a 50mm lens at f/1.4 with shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra-detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.';
 async function demoAnswer(p,topic,round,idx){
   await sleep(500+idx*260+Math.random()*400);
   const pool=round===1?DEMO_R1[idx%DEMO_R1.length]:DEMO_R2[idx%DEMO_R2.length];
@@ -121,9 +121,8 @@ async function demoAnswer(p,topic,round,idx){
 }
 async function demoFinal(topic){
   await sleep(900);
-  return DEMO_FINAL.map((t,i)=>(i+1)+'. '+t).join('\n');
+  return DEMO_FINAL;
 }
-
 /* ---------- chat rendering ---------- */
 function clearChat(){ $('#msgs').innerHTML=''; }
 function roundHeader(txt){ const d=document.createElement('div'); d.className='round'; d.innerHTML='<span>'+esc(txt)+'</span>'; $('#msgs').appendChild(d); }
@@ -152,7 +151,7 @@ async function start(){
   if(!actives.length){ toast('حط مفتاح واحد على الأقل، أو شغّل وضع التجربة'); return; }
   busy=true; $('#go').disabled=true; $('#go').textContent='شغال…';
   $('#chat').style.display='block'; $('#final').style.display='none'; clearChat();
-  lastItems=[]; lastTopic=topic;
+  lastText=''; lastTopic=topic;
   const tr={};
   try{
     for(let r=1;r<=R;r++){
@@ -184,9 +183,8 @@ async function start(){
       box.err(String(e&&e.message||e));
       finalText=answered.map(id=>tr[id]).join('\n');
     }
-    const items=parseList(finalText);
-    if(!items.length){ toast('مفيش بنود واضحة في الرد'); return; }
-    showFinal(items,topic);
+    if(!String(finalText||'').trim()){ toast('المخرج فاضي، جرّب تاني'); return; }
+    showFinal(finalText,topic);
   } finally {
     busy=false; $('#go').disabled=false; $('#go').textContent='ابدأ التدريب';
   }
@@ -206,15 +204,14 @@ function parseList(text){
   const seen=new Set();
   return out.filter(t=>{ const k=t.replace(/\s+/g,''); if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,14);
 }
-function showFinal(items,topic){
-  lastItems=items; lastTopic=topic;
-  const ol=$('#list'); ol.innerHTML='';
-  items.forEach(t=>{ const li=document.createElement('li'); li.textContent=t; ol.appendChild(li); });
-  $('#finaltag').textContent=items.length+' تعليمة · '+topic;
+function showFinal(text,topic){
+  lastText=String(text||'').trim(); lastTopic=topic;
+  $('#out').textContent=lastText;
+  $('#finaltag').textContent='جاهز للنسخ · '+topic;
   $('#final').style.display='block';
   $('#final').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function plain(){ return lastItems.map((t,i)=>(i+1)+'. '+t).join('\n'); }
+function plain(){ return lastText; }
 function download(name,text,mime){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([text],{type:mime||'text/plain;charset=utf-8'}));
@@ -236,11 +233,11 @@ $('#cp').onclick=async()=>{
   try{ await navigator.clipboard.writeText(t); toast('اتنسخ'); }
   catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('اتنسخ'); }
 };
-$('#dlmd').onclick=()=>download('instructions-'+stamp()+'.md','# تعليمات: '+lastTopic+'\n\n'+lastItems.map((t,i)=>(i+1)+'. '+t).join('\n')+'\n','text/markdown;charset=utf-8');
-$('#dltxt').onclick=()=>download('instructions-'+stamp()+'.txt','تعليمات: '+lastTopic+'\n\n'+plain()+'\n','text/plain;charset=utf-8');
+$('#dlmd').onclick=()=>download('output-'+stamp()+'.md','# '+lastTopic+'\n\n'+lastText+'\n','text/markdown;charset=utf-8');
+$('#dltxt').onclick=()=>download('output-'+stamp()+'.txt',lastTopic+'\n\n'+lastText+'\n','text/plain;charset=utf-8');
 const again=document.createElement('button'); again.className='btn ghost'; again.textContent='جرب تاني';
 again.onclick=()=>{ $('#final').style.display='none'; $('#chat').style.display='none'; $('#go').scrollIntoView({block:'center'}); };
 $('#final').querySelector('.btns').appendChild(again);
 if(location.search.indexOf('demo')>=0){ $('#demo').checked=true; }
-window.__ai={get items(){return lastItems;},parseList:parseList,start:start,providers:PROVIDERS};
+window.__ai={get text(){return lastText;},start:start,providers:PROVIDERS,keys:()=>keys};
 })();
