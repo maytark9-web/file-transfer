@@ -576,6 +576,17 @@
       border: 1px solid rgba(255,255,255,0.08);
     }
 
+    .img-dl {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #a8c7fa;
+      text-decoration: none;
+      border: 1px solid rgba(168,199,250,0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+    }
+    .img-dl:hover { background: rgba(168,199,250,0.12); }
     .img-meta {
       font-size: 11px;
       color: var(--muted);
@@ -1229,6 +1240,12 @@ function withCSP(html){
             im.src = m.image.dataUrl;
             im.alt = 'صورة من Kino';
             col.appendChild(im);
+            const dl = document.createElement('a');
+            dl.className = 'img-dl';
+            dl.href = m.image.dataUrl;
+            dl.download = 'kino-' + Date.now() + '.png';
+            dl.textContent = 'تنزيل الصورة';
+            col.appendChild(dl);
             if (m.image.prompt) {
               const meta = document.createElement('div');
               meta.className = 'img-meta';
@@ -1300,6 +1317,7 @@ function withCSP(html){
 
     let modelChain = [];
     let lastProbeError = '';
+    let streamImages = [];
 
     const migrateModel = (v) => (!v ? v : (MODEL_MIGRATE[v] || v));
 
@@ -1492,6 +1510,14 @@ function withCSP(html){
               accumulated += delta;
               onToken(accumulated);
             }
+            parts.forEach(p => {
+              const inl = p && (p.inlineData || p.inline_data);
+              if (!inl || !inl.data) return;
+              const mime = inl.mimeType || inl.mime_type || 'image/png';
+              if (String(mime).indexOf('image/') !== 0) return;
+              const url = 'data:' + mime + ';base64,' + inl.data;
+              if (streamImages.indexOf(url) < 0) { streamImages.push(url); onToken(accumulated); }
+            });
           } catch {}
         }
       }
@@ -1500,6 +1526,7 @@ function withCSP(html){
     }
 
     async function streamFromGemini(history, onToken, signal, intent) {
+      streamImages = [];
       const queue = [migrateModel(state.model) || DEFAULT_MODEL].concat(modelChain).filter(Boolean);
       const tried = new Set();
       let last = null;
@@ -1621,6 +1648,7 @@ function withCSP(html){
         } else {
           const history = chat.messages.slice(0, -1);
           await streamFromGemini(history, onToken, controller.signal, intent);
+          if (streamImages.length) assistantMsg.image = { dataUrl: streamImages[0] };
         }
       } catch (err) {
         if (err.name !== 'AbortError') {
