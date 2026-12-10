@@ -989,6 +989,28 @@ async function hfImage(prompt){
   const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
   return {url:url,model:'Hugging Face · FLUX.1-schnell'};
 }
+function pollLast(){ const t=Number(LS.get('poll_ts',0)||0); return t; }
+async function pollinationsImage(prompt,note){
+  const pre=note?note+' · ':'';
+  const left=45-Math.floor((Date.now()-pollLast())/1000);
+  if(left>0 && left<=45) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى '+AR(left)+' ثانية وجرّب تاني');
+  const u=pollinationsUrl(prompt);
+  LS.set('poll_ts',Date.now());
+  let r;
+  try{ r=await fetch(u,{cache:'no-store'}); }
+  catch(e){ return {url:u,model:'Pollinations (مجاني · بعلامة)'}; }
+  const ct=r.headers.get('content-type')||'';
+  if(ct.indexOf('image/')===0){
+    const b=await r.blob();
+    const d=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+    return {url:d,model:'Pollinations (مجاني · بعلامة)'};
+  }
+  const txt=await r.text().catch(()=> '');
+  let m=txt; try{ const j=JSON.parse(txt); m=(j.error&&(j.error.message||j.error))||txt; }catch(e){}
+  const s=String(m);
+  if(/FREE_LIMIT|45 second|limit/i.test(s)) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى شوية وجرّب تاني');
+  throw new Error(pre+'Pollinations: '+s.slice(0,110));
+}
 async function runImage(){
   const topic=$('#topic').value.trim();
   const demo=$('#demo').checked;
@@ -1008,13 +1030,13 @@ async function runImage(){
         note='Gemini مردش ('+String(e&&e.message||e).slice(0,70)+')';
         if(hfk){
           try{ const r2=await hfImage(topic); url=r2.url; model=r2.model; }
-          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,80)+') · جربت Pollinations'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
-        } else { note+=' · جربت Pollinations المجاني'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
+          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,80)+')'; const p=await pollinationsImage(topic,note+' · جربت Pollinations'); url=p.url; model=p.model; }
+        } else { note+=' · جربت Pollinations المجاني'; const p=await pollinationsImage(topic,note); url=p.url; model=p.model; }
       }
     } else if(hfk){
       try{ const r=await hfImage(topic); url=r.url; model=r.model; }
-      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,90)+') · جربت Pollinations'; url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
-    } else { url=pollinationsUrl(topic); model='Pollinations (مجاني · بعلامة)'; }
+      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,90)+')'; const p=await pollinationsImage(topic,note+' · جربت Pollinations'); url=p.url; model=p.model; }
+    } else { const p=await pollinationsImage(topic,''); url=p.url; model=p.model; }
     lastImage=url;
     if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
     const img=document.createElement('img'); img.alt=topic;
