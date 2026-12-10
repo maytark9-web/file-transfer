@@ -21,6 +21,8 @@ async function timedFetch(url, opt, ms){
 
 /* ---------- providers (order = run order; Gemini never first) ---------- */
 const PROVS = [
+  { id:'cf',     name:'Cloudflare', model:'@cf/black-forest-labs/flux-1-schnell', tag:'Cloudflare · flux-1-schnell', free:false,
+    note:'مجاني على حسابك · من غير علامة مائية · مش محتاج مفتاح' },
   { id:'hf',     name:'Hugging Face', model:'black-forest-labs/FLUX.1-schnell', tag:'Hugging Face · FLUX.1-schnell', free:false,
     note:'بمفتاح HF · من غير علامة مائية' },
   { id:'poll',   name:'Pollinations', model:'flux', tag:'Pollinations (مجاني · بعلامة مائية)', free:true,
@@ -31,7 +33,7 @@ const PROVS = [
 const P = id => PROVS.find(p => p.id === id) || { id, tag:id };
 
 /* ---------- state ---------- */
-const DEF = () => ({ prompts:[], sections:[], provs:['hf','poll'], results:{}, running:false, lastPoll:0, gap:3000, filter:'all', savedAt:0 });
+const DEF = () => ({ prompts:[], sections:[], provs:['cf'], results:{}, running:false, lastPoll:0, gap:3000, filter:'all', savedAt:0 });
 let S = DEF();
 
 /* ---------- IndexedDB ---------- */
@@ -117,6 +119,23 @@ async function genHF(prompt){
   return { blob: await r.blob(), model:'Hugging Face · FLUX.1-schnell', free:false };
 }
 
+async function genCF(prompt){
+  const r = await timedFetch('https://maytark-ai.maytark.workers.dev/api/image', {
+    method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ prompt: String(prompt).slice(0,900) })
+  }, 180000);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 429 || j.code === 'AI_DAILY_LIMIT')
+    throw new Error('Cloudflare: خلص رصيد Workers AI المجاني النهاردة (10,000 Neurons) · بيتجدد 00:00 UTC');
+  if (!r.ok || !j.ok || !j.image)
+    throw new Error('Cloudflare ' + r.status + ' · ' + String(j.error || 'مفيش صورة رجعت').replace(/\s+/g,' ').slice(0,150));
+  let blob;
+  try{ blob = await (await fetch(j.image)).blob(); }
+  catch(e){ throw new Error('Cloudflare: الصورة رجعت بس مش قادر أقراها'); }
+  const m = String(j.model || '@cf/black-forest-labs/flux-1-schnell').replace('@cf/','');
+  return { blob, model:'Cloudflare · ' + m, free:false };
+}
+
 async function genPoll(prompt){
   const seed = Math.floor(Math.random() * 1000000);
   const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(String(prompt).slice(0,900)) +
@@ -167,7 +186,8 @@ function paintKeys(){
   $('hfkey').value = hf;
   $('gkey').value = g;
   $('keystate').innerHTML = 'HF: ' + (hf ? '<span class="ok">مفتاح موجود</span>' : '<span class="bad">مفيش مفتاح — الصور هتطلع من Pollinations بس</span>') +
-    ' · Gemini: ' + (g ? '<span class="ok">مفتاح موجود</span>' : 'مفيش مفتاح');
+    ' · Gemini: ' + (g ? '<span class="ok">مفتاح موجود</span>' : 'مفيش مفتاح') +
+    ' · Cloudflare: <span class="ok">مش محتاج مفتاح</span>';
 }
 
 /* ---------- providers UI ---------- */
@@ -340,6 +360,7 @@ async function one(pid, text){
       throw e;
     }
   }
+  if (pid === 'cf') return genCF(text);
   if (pid === 'hf') return genHF(text);
   return genGem(text);
 }
