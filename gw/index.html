@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Gemini Workspace</title>
+  <title>Kino</title>
   <script src="vendor/marked.min.js"></script>
   <link rel="stylesheet" href="vendor/github-dark.min.css" />
   <script src="vendor/highlight.min.js"></script>
@@ -714,7 +714,7 @@
     <header class="topbar">
       <div class="top-start">
         <button class="icon-btn" id="openDrawerBtn" title="القائمة">☰</button>
-        <span class="brand-badge">Gemini</span>
+        <span class="brand-badge">Kino</span>
       </div>
 
       <div class="top-end">
@@ -730,7 +730,7 @@
     <div class="composer-area">
       <div class="composer-box">
         <div class="pending-files" id="pendingFiles"></div>
-        <textarea id="composerInput" rows="1" placeholder="اسأل Gemini عن أي كود، لعبة، شرح، أو ملف..."></textarea>
+        <textarea id="composerInput" rows="1" placeholder="اسأل Kino عن أي كود، لعبة، شرح، أو ملف..."></textarea>
         <div class="composer-bottom">
           <div class="left-tools">
             <button class="icon-btn" id="attachBtn" title="إرفاق ملف أو صورة" style="width:34px;height:34px;font-size:18px;">+</button>
@@ -827,12 +827,12 @@
 
     function systemInstructionByMode() {
       if (state.mode === 'code') {
-        return 'أنت مهندس برمجيات محترف. اكتب أكواداً كاملة وقابلة للتشغيل مع شرح مختصر واضح وأشر إلى الحالات الحدية والأخطاء الشائعة.';
+        return 'اسمك Kino. أنت مهندس برمجيات محترف. اكتب أكواداً كاملة وقابلة للتشغيل مع شرح مختصر واضح وأشر إلى الحالات الحدية والأخطاء الشائعة.';
       }
       if (state.mode === 'explain') {
-        return 'اشرح الفكرة ببساطة وتدرج مع أمثلة عملية مختصرة باللغة العربية.';
+        return 'اسمك Kino. اشرح الفكرة ببساطة وتدرج مع أمثلة عملية مختصرة باللغة العربية.';
       }
-      return 'أنت مساعد ذكي دقيق وواضح ومنظم باللغة العربية.';
+      return 'اسمك Kino. أنت مساعد ذكي دقيق وواضح ومنظم باللغة العربية.';
     }
 
     function renderSidebar() {
