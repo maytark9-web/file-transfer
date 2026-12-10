@@ -225,6 +225,16 @@ async function readSSE(res, onEvent, signal) {
   }
 }
 
+function anySignal(signals) {
+  const c = new AbortController();
+  signals.forEach((s) => {
+    if (!s) return;
+    if (s.aborted) { c.abort(); return; }
+    s.addEventListener('abort', () => c.abort(), { once: true });
+  });
+  return c.signal;
+}
+
 function historyContents() {
   return store.messages
     .filter((m) => m.text && m.role !== 'system')
@@ -236,15 +246,17 @@ async function streamAnswer(onText, signal) {
   let lastErr = null;
   for (const model of [pickModel()].concat(MODELS).filter((m, i, a) => a.indexOf(m) === i)) {
     try {
+      const tmo = new AbortController();
+      const kill = setTimeout(() => tmo.abort(), 75000);
+      const signal2 = signal ? anySignal([signal, tmo.signal]) : tmo.signal;
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: instructions() }] },
-          contents,
-          generationConfig: { thinkingConfig: { thinkingBudget: 0 } }
+          contents
         }),
-        signal
+        signal: signal2
       });
       let acc = '';
       let any = false;
@@ -252,11 +264,16 @@ async function streamAnswer(onText, signal) {
         const parts = (ev.candidates && ev.candidates[0] && ev.candidates[0].content && ev.candidates[0].content.parts) || [];
         const d = parts.map((p) => (p && p.text) || '').join('');
         if (d) { acc += d; any = true; onText(acc); }
-      }, signal);
+      }, signal2);
+      clearTimeout(kill);
       if (any) { store.model = model; save(); return { text: acc, model }; }
       lastErr = new Error('الموديل رجّع رد فاضي');
     } catch (e) {
-      if (e && e.name === 'AbortError') throw e;
+      if (e && e.name === 'AbortError') {
+        if (signal && signal.aborted) throw e;
+        lastErr = new Error('الموديل اتأخر أكتر من ' + Math.round(75000 / 1000) + ' ثانية ومردّش');
+        continue;
+      }
       lastErr = e;
     }
   }
@@ -410,7 +427,7 @@ async function callModel(prompt, extra) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: instructions(extra) }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } }
+          generationConfig: { temperature: 0.4 }
         })
       });
       if (!res.ok) {
