@@ -1548,6 +1548,40 @@ $('#chatInput').addEventListener('keydown', (e) => {
 $('#buildBtn').addEventListener('click', buildProgram);
 $('#runCanvasBtn').addEventListener('click', runCanvas);
 $('#sampleGameBtn').addEventListener('click', () => { editor.value = SAMPLE_GAME; runCanvas(); });
+/* ---------- theme: فاتح / غامق / حسب النظام ---------- */
+const THEME_KEY = 'kino_theme';
+const THEME_PREFS = ['light', 'dark', 'system'];
+const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+function themePref() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return THEME_PREFS.indexOf(v) >= 0 ? v : 'system';
+  } catch (e) { return 'system'; }
+}
+
+function applyTheme(pref) {
+  const p = THEME_PREFS.indexOf(pref) >= 0 ? pref : 'system';
+  const dark = p === 'dark' || (p === 'system' && mqDark && mqDark.matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const row = $('#themeRow');
+  if (row) {
+    Array.prototype.forEach.call(row.querySelectorAll('[data-theme-pref]'), (b) => {
+      b.setAttribute('aria-pressed', b.getAttribute('data-theme-pref') === p ? 'true' : 'false');
+    });
+  }
+}
+
+function setTheme(pref) {
+  const p = THEME_PREFS.indexOf(pref) >= 0 ? pref : 'system';
+  try { localStorage.setItem(THEME_KEY, p); } catch (e) {}
+  applyTheme(p);
+}
+
+if (mqDark && mqDark.addEventListener) {
+  mqDark.addEventListener('change', () => { if (themePref() === 'system') applyTheme('system'); });
+}
+
 $('#copyCanvasBtn').addEventListener('click', async () => {
   const text = editor.value || '';
   if (!text.trim()) { toast('مفيش كود تنسخه'); return; }
@@ -1586,10 +1620,15 @@ $('#forceLocal').addEventListener('change', (e) => {
   save();
   $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';
 });
+$('#themeRow').addEventListener('click', (e) => {
+  const b = e.target.closest ? e.target.closest('[data-theme-pref]') : null;
+  if (b) setTheme(b.getAttribute('data-theme-pref'));
+});
 $('#addRuleBtn').addEventListener('click', addRule);
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
 editor.value = store.canvasCode;
+applyTheme(themePref());
 if ($('#forceLocal')) {
   $('#forceLocal').checked = !!store.forceLocal;
   $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';

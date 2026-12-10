@@ -5,9 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
-  <link rel="stylesheet" href="style.css?v=21" />
+  <script>
+  /* الشكل: بيقرأ الاختيار المحفوظ قبل أي ستايل، عشان الصفحة ما ترمشش بلون غلط */
+  (function(){
+    var pref = 'system';
+    try { pref = localStorage.getItem('kino_theme') || 'system'; } catch(e) {}
+    var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=22" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 </head>
 <body>
   <header class="top">
@@ -74,7 +83,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=21" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=22" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -123,6 +132,15 @@
 
     <section class="view" id="trainView" role="tabpanel">
       <div class="container">
+        <div class="box">
+          <h3>الشكل</h3>
+          <p class="hint">الاختيار بيتحفظ على الجهاز وبيغلب إعداد النظام.</p>
+          <div class="theme-row" id="themeRow" role="group" aria-label="الشكل">
+            <button type="button" class="btn small" data-theme-pref="light" aria-pressed="false">فاتح</button>
+            <button type="button" class="btn small" data-theme-pref="dark" aria-pressed="false">غامق</button>
+            <button type="button" class="btn small" data-theme-pref="system" aria-pressed="false">حسب النظام</button>
+          </div>
+        </div>
         <div id="presetList"></div>
 
         <div class="box">
