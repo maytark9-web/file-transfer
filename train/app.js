@@ -1163,23 +1163,32 @@ function pollLast(){ const t=Number(LS.get('poll_ts',0)||0); return t; }
 async function pollinationsImage(prompt,note,seedIn){
   const pre=note?note+' · ':'';
   const left=45-Math.floor((Date.now()-pollLast())/1000);
-  if(left>0 && left<=45) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى '+AR(left)+' ثانية وجرّب تاني');
-  const u=pollinationsUrl(prompt,seedIn);
-  LS.set('poll_ts',Date.now());
-  let r;
-  try{ r=await fetch(u,{cache:'no-store'}); }
-  catch(e){ return {url:u,model:'Pollinations (مجاني · بعلامة)'}; }
-  const ct=r.headers.get('content-type')||'';
-  if(ct.indexOf('image/')===0){
-    const b=await r.blob();
-    const d=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
-    return {url:d,model:'Pollinations (مجاني · بعلامة)'};
+  if(left>0 && left<=45){ monStep('مستني '+AR(left)+' ثانية لحد ما الخدمة المجانية تسمح…'); await sleep((left+2)*1000); }
+  for(let attempt=0; attempt<3; attempt++){
+    const u=pollinationsUrl(prompt,seedIn);
+    LS.set('poll_ts',Date.now());
+    let r;
+    try{ r=await fetch(u,{cache:'no-store'}); }
+    catch(e){ return {url:u,model:'Pollinations (مجاني · بعلامة)'}; }
+    const ct=r.headers.get('content-type')||'';
+    if(ct.indexOf('image/')===0){
+      const b=await r.blob();
+      const d=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+      return {url:d,model:'Pollinations (مجاني · بعلامة)'};
+    }
+    const txt=await r.text().catch(()=> '');
+    let m=txt; try{ const j=JSON.parse(txt); m=(j.error&&(j.error.message||j.error))||txt; }catch(e){}
+    const s=String(m);
+    const busy=/FREE_LIMIT|45 second|at its limit|SERVICE_UNAVAILABLE|limit/i.test(s);
+    if(busy && attempt<2){
+      monStep('الخدمة المجانية مشغولة · بحاول تاني بعد ٥٠ ثانية ('+AR(attempt+2)+' من ٣)…');
+      await sleep(50000);
+      continue;
+    }
+    if(busy) throw new Error(pre+'الخدمة المجانية رفضت (صورة كل ٤٥ ثانية) بعد ٣ محاولات — استنى دقيقة وجرّب تاني');
+    throw new Error(pre+s.slice(0,110));
   }
-  const txt=await r.text().catch(()=> '');
-  let m=txt; try{ const j=JSON.parse(txt); m=(j.error&&(j.error.message||j.error))||txt; }catch(e){}
-  const s=String(m);
-  if(/FREE_LIMIT|45 second|limit/i.test(s)) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى شوية وجرّب تاني');
-  throw new Error(pre+'Pollinations: '+s.slice(0,110));
+  throw new Error(pre+'الخدمة المجانية مردّتش');
 }
 
 function hfToken(){ return (LS.get('hf_key','')||'').trim(); }
@@ -1200,7 +1209,7 @@ async function imageOnce(prompt,seed,label){
   } else errs.push('Gemini: مفيش مفتاح');
   await waitFreeSlot();
   try{ const p=await pollinationsImage(prompt,'',seed); return {url:p.url,model:p.model,fallback:true,errs}; }
-  catch(e){ errs.push('Pollinations: '+String(e&&e.message||e).slice(0,140)); }
+  catch(e){ errs.push(String(e&&e.message||e).slice(0,160)); }
   throw new Error(errs.join(' · '));
 }
 function loadImg(src){
