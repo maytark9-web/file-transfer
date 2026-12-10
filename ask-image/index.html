@@ -48,6 +48,7 @@ header{padding:14px 16px;font-weight:600;font-size:1.1rem;display:flex;align-ite
 .steps summary{cursor:pointer}
 .steps div{padding:2px 0}
 .msg img{display:block;max-width:100%;border-radius:10px;margin-bottom:6px}
+.msg .via{display:inline-block;margin-top:8px;margin-inline-start:8px;font-size:.72rem;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--bg)}
 .msg .dl{display:inline-block;margin-top:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--accent);text-decoration:none;font-size:.85rem}
 .composer{background:var(--surface);border-top:1px solid var(--line);padding:10px 12px}
 .preview{display:none;position:relative;width:84px;margin-bottom:8px}
@@ -117,17 +118,88 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 
 <script>
 // ========= الإعدادات: حط رابط السيرفر بتاع الذكاء الاصطناعي هنا =========
-const API_URL = "http://127.0.0.1:8000/api/chat";   // سيرفرك المحلي: Ollama + diffusers
+const API_CLOUD = "https://maytark-ai.maytark.workers.dev/api/chat";  // السحابة: بتشتغل من أي جهاز
+const API_LOCAL = "http://127.0.0.1:8000/api/chat";                    // سيرفرك المحلي: Ollama + diffusers
 
-// بتبعت النص والصورة مع بعض للسيرفر، والسيرفر يرجّع { reply: "..." }
-async function sendToAI(text, imageBlob){
-  if (imageBlob) imageBlob = await compressOut(imageBlob);
+function blobToDataUrl(blob){
+  return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result||"")); r.onerror=()=>rej(new Error("bad image")); r.readAsDataURL(blob); });
+}
+
+// السحابة: الـWorker بياخد JSON وبيرجّع SSE
+async function cloudAsk(text, imageDataUrl){
+  const res = await fetch(API_CLOUD, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ user: text || "شوف الصورة دي وقولي إيه اللي فيها", image: imageDataUrl || "", stream:true })
+  });
+  if (!res.ok){
+    const raw = await res.text().catch(()=> "");
+    let j=null; try{ j=JSON.parse(raw); }catch(e){}
+    const err=new Error(String((j&&(j.error||j.message))||raw||("HTTP "+res.status)).slice(0,240));
+    err.status=res.status; err.code=j&&j.code;
+    throw err;
+  }
+  const reader=res.body.getReader(), dec=new TextDecoder();
+  let buf="", acc="";
+  for(;;){
+    const r=await reader.read(); if(r.done) break;
+    buf+=dec.decode(r.value,{stream:true});
+    const lines=buf.split("\n"); buf=lines.pop()||"";
+    for(const line of lines){
+      if(line.indexOf("data: ")!==0) continue;
+      const raw=line.slice(6).trim(); if(!raw||raw==="[DONE]") continue;
+      let ev=null; try{ ev=JSON.parse(raw); }catch(e){ continue; }
+      if(typeof ev.text==="string" && ev.text){
+        acc = ev.done ? ev.text : (ev.text.indexOf(acc)===0 ? ev.text : acc+ev.text);
+      }
+    }
+  }
+  if(!acc.trim()) throw new Error("السحابة ردت من غير كلام");
+  return { reply: acc.trim(), via: "cloud" };
+}
+
+// المحلي: نفس عقد صفحته (multipart) ويرجّع { reply, image }
+async function localAsk(text, imageBlob){
   const fd = new FormData();
   fd.append("message", text);
   if (imageBlob) fd.append("image", imageBlob, "photo.jpg");
-  const res = await fetch(API_URL, { method:"POST", body:fd });
+  const res = await fetch(API_LOCAL, { method:"POST", body:fd });
   if (!res.ok) throw new Error("HTTP " + res.status);
-  return await res.json();   // { reply: "...", image: "data:image/png;base64,..." (اختياري) }
+  const j = await res.json();
+  const reply = String((j && (j.reply || j.text)) || "").trim();
+  if (!reply) throw new Error("المحلي رد من غير كلام");
+  return { reply: reply, image: j.image, via: "local" };
+}
+
+function cloudOutage(e){
+  const m = String((e&&e.message)||"") + " " + String((e&&e.code)||"") + " " + String((e&&e.status)||"");
+  return /AI_DAILY_LIMIT|QUOTA|RESOURCE_EXHAUSTED|429|rate.?limit|Failed to fetch|NetworkError|HTTP 5\d\d/i.test(m);
+}
+
+// بتبعت النص والصورة مع بعض: السحابة الأول، والمحلي لوحده لو السحابة وقعت
+async function sendToAI(text, imageBlob){
+  if (imageBlob) imageBlob = await compressOut(imageBlob);
+  const imageDataUrl = imageBlob ? await blobToDataUrl(imageBlob) : "";
+  let cloudErr = null;
+  try {
+    return await cloudAsk(text, imageDataUrl);
+  } catch(e){
+    if (e && e.name === "AbortError") throw e;
+    if (!cloudOutage(e)) throw e;
+    cloudErr = e;
+  }
+  try {
+    return await localAsk(text, imageBlob);
+  } catch(le){
+    const err = new Error(
+      "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.\n\n" +
+      "السحابة: " + String((cloudErr&&cloudErr.message)||"مش راد") + "\n" +
+      "المحلي (127.0.0.1:8000): " + String((le&&le.message)||"مش راد") +
+      "\n\nالمحلي بيشتغل بس على الكمبيوتر اللي عليه السيرفر."
+    );
+    err.both = true;
+    throw err;
+  }
 }
 // =====================================================================
 
@@ -285,6 +357,10 @@ sendBtn.onclick = async ()=>{
   try{
     const data = await sendToAI(text, img);
     await typeWriter(wait, data.reply || "");
+    const who = document.createElement("span");
+    who.className = "via";
+    who.textContent = data.via === "local" ? "محلي" : "سحابة";
+    wait.appendChild(who);
     if (data.steps?.length){
       const s = document.createElement("details");
       s.className = "steps";
@@ -304,7 +380,8 @@ sendBtn.onclick = async ()=>{
       im.onload = () => im.scrollIntoView({behavior:"smooth", block:"end"});
     });
   }catch(e){
-    wait.textContent = "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.";
+    wait.textContent = e && e.both ? String(e.message)
+      : "مقدرتش أوصل للسيرفر. اتأكد من رابط API_URL في الكود.";
     wait.classList.add("err");
   }
 };
