@@ -550,21 +550,37 @@
       flex-wrap: wrap;
     }
 
-    .tool-pill {
-      background: var(--surface-2);
-      color: var(--muted);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 12px;
-      cursor: pointer;
+    .model-col {
+      flex: 1;
+      min-width: 0;
     }
 
-    .tool-pill.active {
-      background: rgba(168, 199, 250, 0.16);
-      color: var(--accent);
-      border-color: rgba(168, 199, 250, 0.45);
-      font-weight: 600;
+    .intent-chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1;
+      color: var(--muted);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 999px;
+      padding: 4px 9px;
+      margin-bottom: 7px;
+    }
+
+    .img-out {
+      display: block;
+      max-width: 100%;
+      border-radius: 14px;
+      margin-top: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .img-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+      word-break: break-word;
     }
 
     .submit-btn {
@@ -744,9 +760,6 @@
         <div class="composer-bottom">
           <div class="left-tools">
             <button class="icon-btn" id="attachBtn" title="إرفاق ملف أو صورة" style="width:34px;height:34px;font-size:18px;">+</button>
-            <button class="tool-pill active" data-mode="chat">محادثة</button>
-            <button class="tool-pill" data-mode="code">أكواد وألعاب</button>
-            <button class="tool-pill" data-mode="explain">شرح مبسط</button>
           </div>
           <button class="submit-btn" id="submitBtn">إرسال</button>
         </div>
@@ -795,7 +808,16 @@
     let controller = null;
 
     function persist() {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+      try {
+        const slim = Object.assign({}, state, {
+          chats: state.chats.map(c => Object.assign({}, c, {
+            messages: c.messages.map(m => (m.image && m.image.dataUrl && m.image.dataUrl.length > 400000)
+              ? Object.assign({}, m, { image: null, text: (m.text || '') + '\n\n_(الصورة اتمسحت من الذاكرة بعد إعادة التحميل)_' })
+              : m)
+          }))
+        });
+        localStorage.setItem(STORE_KEY, JSON.stringify(slim));
+      } catch {}
     }
 
     function notify(msg) {
@@ -835,11 +857,133 @@
       }
     }
 
-    function systemInstructionByMode() {
-      if (state.mode === 'code') {
+    /* ---------- intent: Kino reads the message and decides, he never picks a mode ---------- */
+    const INTENT_LABELS = { code: 'كود', image: 'صورة', explain: 'شرح', chat: 'محادثة' };
+    const IMAGE_MODEL = 'gemini-3.1-flash-image';
+
+    function normalizeAr(t) {
+      return String(t || '')
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+        .replace(/[\u0625\u0623\u0622]/g, '\u0627')
+        .replace(/\u0649/g, '\u064A')
+        .replace(/\u0629/g, '\u0647')
+        .toLowerCase();
+    }
+
+    const RX_IMAGE = /(ارسم|ارسمل|رسم لي|اعمل(?:ي|لي)? (?:صوره|صور)|صمم(?:ي|لي)? (?:صوره|صور)|صور لي|توليد صوره|draw|sketch|paint|generate (?:an? )?image|create (?:an? )?image|make (?:an? )?image|image of|picture of)/i;
+    const RX_IMAGE_WEAK = /(صوره|صور|image|picture|design|تصميم)/i;
+    const RX_CODE = /(كود|برمج|برمجه|لعبه|سكربت|داله|فانكشن|كلاس|html|css|javascript|typescript|python|بايثون|جافا|java\b|c\+\+|c#|php|rust|golang|sql|react|node\.?js|\bapi\b|console\.log|\bfunction\b|\bconst\b|\blet\b|\bdef\b|\bimport\b|\bnpm\b|\bpip\b|\bgit\b|\bbug\b|ايرور|ارور|صلح|اصلح|عدل الكود|مش شغال|build|fix|debug|refactor|implement)/i;
+    const RX_EXPLAIN = /(اشرح|اشرحلي|وضح|وضحلي|شرح|فسر|فسرلي|بسط|ببساطه|مبسط|explain|simplify|in simple terms)/i;
+    const RX_MAKE = /(اعمل|اعملي|اعمللي|سوي|سويلي|انشئ|انشئلي|اصنع|جهز|حضر|create|make|build|generate|design)/i;
+
+    function detectIntentLocal(text, atts) {
+      const t = normalizeAr(text);
+      if (!t.trim()) return { intent: 'chat', sure: true };
+      const hasImageAtt = (atts || []).some(a => a && String(a.mime || '').indexOf('image/') === 0);
+      if (RX_IMAGE.test(t)) return { intent: 'image', sure: true };
+      const code = RX_CODE.test(t);
+      const explain = RX_EXPLAIN.test(t);
+      if (code && explain) return { intent: null, sure: false };
+      if (code) return { intent: 'code', sure: true };
+      if (explain) return { intent: 'explain', sure: true };
+      if (RX_IMAGE_WEAK.test(t) && !hasImageAtt) return { intent: null, sure: false };
+      if (RX_MAKE.test(t)) return { intent: null, sure: false };
+      return { intent: 'chat', sure: true };
+    }
+
+    async function quickText(prompt, maxTokens) {
+      const model = migrateModel(state.model) || DEFAULT_MODEL;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const ask = (withThink) => {
+        const b = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: maxTokens || 8 }
+        };
+        if (withThink) b.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+      };
+      let res = await ask(true);
+      if (res.status === 400) res = await ask(false);
+      if (!res.ok) return '';
+      const j = await res.json();
+      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+      return parts.map(p => (p && p.text) || '').join('').trim();
+    }
+
+    async function classifyIntent(text, atts) {
+      const local = detectIntentLocal(text, atts);
+      if (local.sure) return local.intent;
+      try {
+        const raw = await quickText(
+          'صنّف رسالة المستخدم إلى نوع واحد فقط:\n' +
+          'code: يطلب كود أو برمجة أو إصلاح كود أو لعبة.\n' +
+          'image: يطلب توليد صورة.\n' +
+          'explain: يطلب شرح أو تبسيط فكرة.\n' +
+          'chat: كلام عادي.\n' +
+          'أجب بكلمة واحدة فقط من هذه الأربع بدون أي إضافة.\n\nالرسالة:\n' + text,
+          6
+        );
+        const w = String(raw || '').toLowerCase();
+        const hit = ['image', 'code', 'explain', 'chat'].filter(k => w.indexOf(k) >= 0);
+        if (hit.length) return hit[0];
+      } catch (e) {}
+      return 'chat';
+    }
+
+    async function translateForImage(text) {
+      if (!/[\u0600-\u06FF]/.test(text)) return { prompt: text, translated: false };
+      let out = '';
+      try {
+        out = await quickText(
+          'حوّل الوصف التالي إلى جملة إنجليزية واحدة قصيرة ومناسبة لتوليد صورة. أخرج الجملة الإنجليزية فقط بدون أي شرح أو علامات تنصيص.\n\n' + text,
+          120
+        );
+      } catch (e) {}
+      const clean = String(out || '').replace(/^["'`\s]+|["'`\s]+$/g, '');
+      if (clean && /[a-z]/i.test(clean)) return { prompt: clean, translated: true };
+      return { prompt: text, translated: false };
+    }
+
+    async function generateImage(text) {
+      if (!state.apiKey) throw new Error('أضف مفتاح Gemini API من القائمة الجانبية عشان أقدر أولّد صورة.');
+      const tr = await translateForImage(text);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: tr.prompt }] }],
+            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+          })
+        });
+      } catch (e) {
+        throw new Error('مش قادر أوصل لموديل الصور ' + IMAGE_MODEL + ' — ' + (e.message || 'خطأ شبكة'));
+      }
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        let msg = body;
+        try { const j = JSON.parse(body); msg = (j.error && j.error.message) || body; } catch (e) {}
+        throw new Error('موديل الصور ' + IMAGE_MODEL + ' رفض الطلب: ' + String(msg || ('HTTP ' + res.status)).slice(0, 240));
+      }
+      const j = await res.json();
+      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+      const imgPart = parts.filter(p => p && (p.inlineData || p.inline_data))[0];
+      const inline = imgPart ? (imgPart.inlineData || imgPart.inline_data) : null;
+      const caption = parts.map(p => (p && p.text) || '').join(' ').trim();
+      if (!inline || !inline.data) {
+        throw new Error('موديل الصور ' + IMAGE_MODEL + ' رجّع نص من غير صورة' + (caption ? ': ' + caption.slice(0, 160) : '.'));
+      }
+      const mime = inline.mimeType || inline.mime_type || 'image/png';
+      return { dataUrl: 'data:' + mime + ';base64,' + inline.data, prompt: tr.prompt, translated: tr.translated, caption };
+    }
+
+    function systemInstructionFor(intent) {
+      if (intent === 'code') {
         return 'اسمك Kino. أنت مهندس برمجيات محترف. اكتب أكواداً كاملة وقابلة للتشغيل مع شرح مختصر واضح وأشر إلى الحالات الحدية والأخطاء الشائعة.';
       }
-      if (state.mode === 'explain') {
+      if (intent === 'explain') {
         return 'اسمك Kino. اشرح الفكرة ببساطة وتدرج مع أمثلة عملية مختصرة باللغة العربية.';
       }
       return 'اسمك Kino. أنت مساعد ذكي دقيق وواضح ومنظم باللغة العربية.';
@@ -1046,12 +1190,38 @@ function withCSP(html){
           spark.className = 'gemini-spark';
           spark.textContent = '✦';
 
+          const col = document.createElement('div');
+          col.className = 'model-col';
+
+          if (m.intent && INTENT_LABELS[m.intent]) {
+            const chip = document.createElement('div');
+            chip.className = 'intent-chip';
+            chip.textContent = INTENT_LABELS[m.intent];
+            chip.title = 'Kino اعتبر رسالتك: ' + INTENT_LABELS[m.intent];
+            col.appendChild(chip);
+          }
+
           const body = document.createElement('div');
           body.className = 'model-body';
           body.innerHTML = safeHTML(m.text || '');
           buildCodeBlocks(body);
+          col.appendChild(body);
 
-          row.append(spark, body);
+          if (m.image && m.image.dataUrl) {
+            const im = document.createElement('img');
+            im.className = 'img-out';
+            im.src = m.image.dataUrl;
+            im.alt = 'صورة من Kino';
+            col.appendChild(im);
+            if (m.image.prompt) {
+              const meta = document.createElement('div');
+              meta.className = 'img-meta';
+              meta.textContent = 'الوصف اللي اتبعت للموديل: ' + m.image.prompt;
+              col.appendChild(meta);
+            }
+          }
+
+          row.append(spark, col);
           turn.appendChild(row);
         }
 
@@ -1240,11 +1410,11 @@ function withCSP(html){
       });
     }
 
-    async function streamOneModel(model, history, onToken, signal) {
+    async function streamOneModel(model, history, onToken, signal, intent) {
       const contents = historyToContents(history);
       const mkBody = (withThink) => {
         const b = {
-          systemInstruction: { parts: [{ text: systemInstructionByMode() }] },
+          systemInstruction: { parts: [{ text: systemInstructionFor(intent) }] },
           contents
         };
         if (withThink) b.generationConfig = { thinkingConfig: { thinkingBudget: 0 } };
@@ -1314,7 +1484,7 @@ function withCSP(html){
       return accumulated;
     }
 
-    async function streamFromGemini(history, onToken, signal) {
+    async function streamFromGemini(history, onToken, signal, intent) {
       if (!state.apiKey) {
         throw new Error('أضف مفتاح Gemini API أولاً من القائمة الجانبية.');
       }
@@ -1328,7 +1498,7 @@ function withCSP(html){
         if (tried.has(m)) continue;
         tried.add(m);
         try {
-          const out = await streamOneModel(m, history, onToken, signal);
+          const out = await streamOneModel(m, history, onToken, signal, intent);
           if (state.model !== m) {
             state.model = m;
             state.modelFor = (state.apiKey || '').slice(-6);
@@ -1346,7 +1516,7 @@ function withCSP(html){
             if (s && !tried.has(s)) {
               tried.add(s);
               try {
-                const out = await streamOneModel(s, history, onToken, signal);
+                const out = await streamOneModel(s, history, onToken, signal, intent);
                 state.model = s;
                 state.modelFor = (state.apiKey || '').slice(-6);
                 persist();
@@ -1417,21 +1587,30 @@ function withCSP(html){
       btn.textContent = 'إيقاف';
       btn.classList.add('stop');
 
-      const lastBody = $('#streamInner').lastElementChild?.querySelector('.model-body');
-
       const onToken = (partial) => {
         assistantMsg.text = partial;
-        if (lastBody) {
-          lastBody.innerHTML = safeHTML(partial);
-          lastBody.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+        const lb = $('#streamInner').lastElementChild?.querySelector('.model-body');
+        if (lb) {
+          lb.innerHTML = safeHTML(partial);
+          lb.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
         }
         const scroller = $('#stream');
         scroller.scrollTop = scroller.scrollHeight;
       };
 
       try {
-        const history = chat.messages.slice(0, -1);
-        await streamFromGemini(history, onToken, controller.signal);
+        const intent = await classifyIntent(text, loadedAtts);
+        assistantMsg.intent = intent;
+        renderStream();
+
+        if (intent === 'image') {
+          const r = await generateImage(text);
+          assistantMsg.image = { dataUrl: r.dataUrl, prompt: r.prompt, translated: r.translated };
+          if (r.caption) assistantMsg.text = r.caption;
+        } else {
+          const history = chat.messages.slice(0, -1);
+          await streamFromGemini(history, onToken, controller.signal, intent);
+        }
       } catch (err) {
         if (err.name !== 'AbortError') {
           assistantMsg.text = `⚠️ **تنبيه:** ${err.message}`;
@@ -1498,16 +1677,6 @@ function withCSP(html){
       e.target.value = '';
       renderPendingFiles();
     };
-
-    document.querySelectorAll('.tool-pill').forEach(pill => {
-      pill.classList.toggle('active', pill.dataset.mode === state.mode);
-      pill.onclick = () => {
-        state.mode = pill.dataset.mode;
-        document.querySelectorAll('.tool-pill').forEach(p => p.classList.toggle('active', p.dataset.mode === state.mode));
-        persist();
-        notify('تم تغيير الوضع');
-      };
-    });
 
     $('#openKeyModalBtn').onclick = () => {
       $('#apiKeyInput').value = state.apiKey || '';
