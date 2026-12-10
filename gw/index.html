@@ -753,7 +753,7 @@
       <label for="apiKeyInput">أدخل مفتاح API الخاص بك (يُحفظ محلياً على جهازك فقط)</label>
       <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
       <label for="customModelInput">اسم موديل مخصص (اختياري)</label>
-      <input type="text" id="customModelInput" placeholder="مثال: gemini-2.5-flash" />
+      <input type="text" id="customModelInput" placeholder="مثال: gemini-3.5-flash-lite" />
       <div class="modal-actions">
         <button class="ghost-btn" style="width:auto;" id="cancelKeyBtn">إلغاء</button>
         <button class="submit-btn" id="saveKeyBtn">حفظ</button>
@@ -773,7 +773,7 @@
       const id = 's_' + Date.now();
       return {
         apiKey: '',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         mode: 'chat',
         activeId: id,
         chats: [{ id, title: 'محادثة جديدة', messages: [] }]
