@@ -233,7 +233,7 @@ const DEMO_R2=[
 ];
 const DEMO_FINAL='Cinematic photograph, a man in his late 30s standing alone on an empty train platform at 7:00 AM, low warm golden sunlight raking from the side, thin morning fog and long shadows, shot on a 50mm lens at f/1.4 with shallow depth of field, subtle 35mm film grain, warm highlights with cool blue shadows, muted teal and orange grade, ultra-detailed skin and fabric texture, cinematic 21:9 framing, natural light, no text, no watermark.';
 
-const DEMO_SCOPE='نطاق الشغل:\n١) هيتعمل: لعبة بسيطة في ملف HTML واحد، زرار بيزوّد النقاط، زرار إعادة، وشاشة بتترسم فيها دايرة بتتحرك مع كل نقطة.\n٢) هيشتغل: كل الأزرار، الشاشة، عدّاد النقاط، ويشتغل على الموبايل والكمبيوتر.\n٣) هيتشال: أي حاجة مش لازمة للعبة الأساسية.\n٤) مش هيكون موجود: ٣D، ولا صوت، ولا حفظ نتايج، ولا أكتر من لاعب، ولا ملفات بحجم جيجابايت (دي محتاجة محرك ألعاب مش صفحة ويب).\n٥) حجم الملف المتوقع: ٢–٥ كيلوبايت.';
+const DEMO_SCOPE='نطاق الشغل:\n١) هيتعمل: لعبة بسيطة في ملف HTML واحد، زرار بيزوّد النقاط، زرار إعادة، وشاشة بتترسم فيها دايرة بتتحرك مع كل نقطة.\n٢) هيشتغل: كل الأزرار، الشاشة، عدّاد النقاط، ويشتغل على الموبايل والكمبيوتر.\n٣) هيتشال: أي حاجة مش لازمة للعبة الأساسية.\n٤) مش هيكون موجود: ٣D، ولا صوت، ولا حفظ نتايج، ولا أكتر من لاعب، ولا ملفات بحجم جيجابايت (دي محتاجة محرك ألعاب مش صفحة ويب).\n٥) حجم الملف اللي هيتسلّم دلوقتي: ٢–٥ كيلوبايت.\n٦) حجم المشروع الحقيقي زي ما الطلب وصفه (كود + أصول + محرك): ٢٠–٥٠ ميجا لو أصول بسيطة من غير محرك، و١٠–٢٠ جيجا لو محرك ألعاب ٣D كامل.\n٧) المسار: جوه الصفحة — اللعبة دي تنفع تتجرّب فوراً في المتصفح، والنسخة الجاهزة اللي هتتسلّم هي ملف HTML واحد.';
 const DEMO_CONTRACT=['لعبة بضغط على دايرة','النقاط بتزيد مع الضغط','زرار إعادة من الأول'];
 const DEMO_GAME_BAD='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";restartGame();};var ctx=document.getElementById("c").getContext("2d");<\/script></body></html>';
 const DEMO_GAME_FIXED='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");var c=document.getElementById("c");var ctx=c.getContext("2d");function draw(){ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#3ba55d";ctx.beginPath();ctx.arc(60+((s*17)%200),90,26,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="16px system-ui";ctx.fillText("النقاط: "+s,10,24);}document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;draw();};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";draw();};draw();<\/script></body></html>';
@@ -543,7 +543,7 @@ function liveCode(id,chunk){
 }
 
 /* ---------- contract + scope ---------- */
-const SYS_SCOPE='إنت بتكتب نطاق شغل صادق قبل البناء. اللي بنعمله ملف HTML واحد بيشتغل في المتصفح على أي جهاز (كيلوبايتات، مش جيجابايت، ومش محرك ألعاب زي Unity أو Unreal). اكتب بالعربي في نقاط قصيرة: ١) إيه اللي هيتعمل بالظبط ٢) إيه اللي هيشتغل ٣) إيه اللي هيتشال ٤) إيه اللي مش هيكون موجود خالص ٥) حجم الملف المتوقع. ممنوع أي وعد مستحيل.';
+const SYS_SCOPE='إنت بتكتب نطاق شغل صادق قبل البناء. اكتب بالعربي في نقاط قصيرة ومرقّمة:\n١) إيه اللي هيتعمل بالظبط\n٢) إيه اللي هيشتغل\n٣) إيه اللي هيتشال\n٤) إيه اللي مش هيكون موجود خالص\n٥) حجم الملف اللي هنطلعه دلوقتي (كيلوبايت عادةً)\n٦) تقدير حجم المشروع الحقيقي زي ما المستخدم وصفه (كود + أصول + محرك): رقم واضح بالميجا أو الجيجا\n٧) آخر سطر بالظبط كده: "المسار: جوه الصفحة" لو ينفع يتعمل ويشتغل جوه المتصفح، أو "المسار: بره الصفحة" لو محتاج محرك ألعاب أو أدوات مش بتشتغل في صفحة ويب.\nممنوع أي وعد مستحيل. لو الطلب ضخم قول الحقيقة في السطر ٦ والمسار.';
 const P_SCOPE=(t,notes)=>'الطلب: '+t+(notes?'\n\nمعلومات من المصادر:\n'+notes:'')+'\n\nاكتب النطاق.';
 const SYS_CONTRACT='إنت بتحوّل طلب المستخدم لعقد تنفيذ. رد بـ JSON بس: مصفوفة نصوص، كل عنصر شرط واحد محدد وقابل للفحص (الموضوع، التحكم، الميزات، الشكل). من ٣ لـ ٨ عناصر. مثال: ["لعبة سباق سيارات","زرار بدء","عداد سرعة"]. ممنوع أي كلام تاني.';
 const SYS_VERIFY='إنت مراجع صارم. بتقارن اللي اتبنى بالطلب الأصلي بند بند. مش بتجامل. رد بـ JSON بس: {"missing":["..."],"substituted":["..."]}';
@@ -615,6 +615,16 @@ async function runCode(){
     try{ scopeText = demo? DEMO_SCOPE : await ask(actives[0],SYS_SCOPE,P_SCOPE(topic,notes),700,0.4,null); }catch(e){ scopeText=''; }
     if(scopeText){
       $('#scope').textContent=scopeText;
+      const mp=/المسار\s*[:：]\s*([^\n]+)/.exec(scopeText);
+      const path=mp?mp[1]:'جوه الصفحة';
+      const out=/بره|خارج|محرك|Unity|Unreal/i.test(path);
+      const pl=$('#pathline');
+      pl.style.display='block';
+      pl.textContent=out?('المسار: الكود والملفات تتسلّم وتتجرّب بره الصفحة · '+path.slice(0,90)):('المسار: بيشتغل جوه الصفحة على أي جهاز · '+path.slice(0,90));
+      pl.style.background=out?'#fdf3e6':'#e6f4ec';
+      pl.style.color=out?'#8a5a12':'#0b6b3a';
+      pl.style.border='1px solid '+(out?'#f0d6ad':'#c9e9d7');
+      logLine(out?'⌂':'✓',out?'work':'ok',out?'المسار: بره الصفحة — هنطلّع الكود والملفات عشان تتجرّب بره':'المسار: جوه الصفحة');
       $('#scopetag').textContent='اتكتب قبل البناء · '+topic;
       $('#scopecard').style.display='block';
       logLine('✓','ok','النطاق اتكتب');
