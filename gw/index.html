@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Gemini Workspace</title>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="vendor/marked.min.js"></script>
+  <link rel="stylesheet" href="vendor/github-dark.min.css" />
+  <script src="vendor/highlight.min.js"></script>
   <style>
     :root {
       --bg: #131314;
@@ -937,7 +937,7 @@
           runner.className = 'live-runner';
           const iframe = document.createElement('iframe');
           iframe.sandbox = 'allow-scripts';
-          iframe.srcdoc = rawCode;
+          iframe.srcdoc = withCSP(rawCode);
           runner.appendChild(iframe);
 
           const runBtn = document.createElement('button');
@@ -956,6 +956,15 @@
         if (runner) shell.appendChild(runner);
       });
     }
+
+
+const RUN_CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'">';
+function withCSP(html){
+  const h=String(html==null?'':html);
+  if(/<head[^>]*>/i.test(h)) return h.replace(/<head[^>]*>/i, m=>m+RUN_CSP);
+  if(/<html[^>]*>/i.test(h)) return h.replace(/<html[^>]*>/i, m=>m+'<head>'+RUN_CSP+'</head>');
+  return RUN_CSP+h;
+}
 
     function renderStream() {
       const inner = $('#streamInner');
@@ -1054,8 +1063,13 @@
       pendingFiles.forEach((f, i) => {
         const chip = document.createElement('div');
         chip.className = 'pending-chip';
-        chip.innerHTML = `<span>${f.name}</span><button title="حذف">×</button>`;
-        chip.querySelector('button').onclick = () => {
+        const chipName = document.createElement('span');
+        chipName.textContent = String(f.name == null ? '' : f.name);
+        const chipX = document.createElement('button');
+        chipX.title = 'حذف';
+        chipX.textContent = '×';
+        chip.append(chipName, chipX);
+        chipX.onclick = () => {
           pendingFiles.splice(i, 1);
           renderPendingFiles();
         };
