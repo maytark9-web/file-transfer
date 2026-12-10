@@ -219,7 +219,7 @@ const PF=(t,all)=>'الطلب: '+t+'\n\nالمخرج اللي وصل من الم
 const SYS_CODE='أنت مبرمج محترف. بتكتب ملف HTML واحد كامل (HTML + CSS + JS كله جوه نفس الملف). ممنوع أي حاجة من بره: ممنوع مكتبات أو روابط CDN أو صور أو خطوط خارجية. ممنوع alert و prompt و confirm. الواجهة بالعربي ومن اليمين للشمال، أزرار كبيرة تتلمس على الموبايل، وكل زر لازم يشتغل فعلاً. لازم يكون فيه زرار إعادة تشغيل واضح. رد بالكود بس، من غير أي شرح ومن غير علامات ```.';
 const P_CODE=t=>'اعمل المطلوب ده كملف HTML واحد كامل وشغال:\n'+t;
 const P_MERGE_CODE=(t,all)=>'المطلوب: '+t+'\n\nدي نسخ كاملة من موديلات مختلفة:\n'+all+'\n\nطلع نسخة واحدة نهائية كاملة: خد أحسن اختيارات كل نسخة، كود نضيف، كل الأزرار بتشتغل، كل حاجة جوه ملف واحد، رد بالكود بس من غير شرح ومن غير علامات ```.';
-const P_FIX=(t,code,problems,sources)=>'المطلوب: '+t+'\n\nالكود الحالي:\n'+code+'\n\nاختبار في متصفح حقيقي لقى المشاكل دي:\n'+problems.map((p,i)=>(i+1)+'. '+p).join('\n')+(sources&&sources.length?'\n\nمصادر موثوقة لقيتها عن المشكلة دي:\n'+sources.map(x=>'- '+x.t).join('\n'):'')+'\n\nصلّح المشاكل دي بالظبط، وسيب كل حاجة تانية شغالة. رد بالملف كامل بالكود بس من غير شرح ومن غير علامات ```.';
+const P_FIX=(t,code,problems,sources,guidance)=>'المطلوب: '+t+'\n\nالكود الحالي:\n'+code+'\n\nاختبار في متصفح حقيقي لقى المشاكل دي:\n'+problems.map((p,i)=>(i+1)+'. '+p).join('\n')+(sources&&sources.length?'\n\nمصادر موثوقة لقيتها عن المشكلة دي:\n'+sources.map(x=>'- '+x.t+' ('+x.s+')').join('\n'):'')+(guidance?'\n\nالحل اللي أكتر من موديل اتفقوا عليه:\n'+guidance:'')+'\n\nصلّح المشاكل دي بالظبط، وسيب كل حاجة تانية شغالة. رد بالملف كامل بالكود بس من غير شرح ومن غير علامات ```.';
 
 /* ---------- demo ---------- */
 const DEMO_R1=[
@@ -340,25 +340,91 @@ function problemsOf(r){
   if(r.painted===false) out.push('الشاشة (canvas) فاضية، مفيش رسم ظاهر');
   return out;
 }
+function cleanQuery(q){
+  let t=String(q||'');
+  t=t.replace(/خطأ في الصفحة:|Uncaught|\bUnhandled\b/gi,' ');
+  const latin=(t.match(/[A-Za-z][A-Za-z0-9_$.:'"()\- ]{2,}/g)||[]).join(' ').replace(/\s+/g,' ').trim();
+  const src=latin||t;
+  return src.split(/\s+/).slice(0,12).join(' ');
+}
+function unent(t){
+  return String(t||'').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+}
 async function lookupSources(q){
   const out=[];
-  const qq=String(q||'').slice(0,140);
+  const query=cleanQuery(q)||String(q||'').slice(0,80);
   try{
-    const r=await fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(qq)+'&format=json&no_html=1&skip_disambig=1');
+    const u='https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q='+encodeURIComponent(query);
+    const r=await fetch(u);
     if(r.ok){
       const j=await r.json();
-      if(j.AbstractText) out.push({t:String(j.AbstractText).slice(0,400),s:j.AbstractURL||'duckduckgo.com'});
-      (j.RelatedTopics||[]).slice(0,3).forEach(x=>{ if(x&&x.Text) out.push({t:String(x.Text).slice(0,300),s:x.FirstURL||''}); });
+      (j.items||[]).slice(0,3).forEach(it=>{ if(it&&it.title) out.push({t:unent(it.title).slice(0,220),s:'stackoverflow.com'}); });
     }
   }catch(e){}
   try{
-    const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&origin=*&srsearch='+encodeURIComponent(qq));
+    const u='https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=2&format=json&origin=*&srsearch='+encodeURIComponent(query);
+    const r=await fetch(u);
     if(r.ok){
       const j=await r.json();
-      ((j.query&&j.query.search)||[]).forEach(x=>out.push({t:String(x.snippet||'').replace(/<[^>]+>/g,'').slice(0,300),s:'en.wikipedia.org/wiki/'+encodeURIComponent(x.title)}));
+      ((j.query&&j.query.search)||[]).forEach(x=>out.push({t:String(x.snippet||'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').slice(0,220),s:'en.wikipedia.org/wiki/'+encodeURIComponent(x.title)}));
     }
   }catch(e){}
-  return out.slice(0,5);
+  if(!out.length){
+    try{
+      const r=await fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1');
+      if(r.ok){
+        const j=await r.json();
+        if(j.AbstractText) out.push({t:String(j.AbstractText).slice(0,220),s:'duckduckgo.com'});
+      }
+    }catch(e){}
+  }
+  return out.slice(0,4);
+}
+async function webSearch(q){
+  const query=cleanQuery(q)||String(q||'').slice(0,80);
+  const out=[];
+  const push=(src,title,url)=>{ const t=String(title||'').replace(/\s+/g,' ').trim(); if(t) out.push({s:src,t:t.slice(0,170),u:url||''}); };
+  await Promise.all([
+    (async()=>{ try{ const r=await fetch('https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.items||[]).slice(0,3).forEach(it=>push('Stack Overflow',unent(it.title),it.link)); }catch(e){} })(),
+    (async()=>{ try{ const r=await fetch('https://api.github.com/search/issues?per_page=3&q='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.items||[]).slice(0,3).forEach(it=>push('GitHub',it.title,it.html_url)); }catch(e){} })(),
+    (async()=>{ try{ const r=await fetch('https://hn.algolia.com/api/v1/search?hitsPerPage=3&query='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); (j.hits||[]).slice(0,3).forEach(it=>push('Hacker News',it.title||it.story_title,it.url||('https://news.ycombinator.com/item?id='+it.objectID))); }catch(e){} })(),
+    (async()=>{ try{ const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=2&format=json&origin=*&srsearch='+encodeURIComponent(query)); if(!r.ok) return; const j=await r.json(); ((j.query&&j.query.search)||[]).forEach(x=>push('Wikipedia',String(x.snippet||'').replace(/<[^>]+>/g,''),'https://en.wikipedia.org/wiki/'+encodeURIComponent(x.title))); }catch(e){} })()
+  ]);
+  const seen={};
+  return out.filter(x=>{ const k=x.t.toLowerCase(); if(seen[k]) return false; seen[k]=1; return true; }).slice(0,8);
+}
+function browseRender(queries,results){
+  $('#browsecard').style.display='block';
+  const box=$('#browseres'); box.innerHTML='';
+  const q=document.createElement('div'); q.className='q'; q.textContent='دورت على: '+queries.join(' · ');
+  box.appendChild(q);
+  if(!results||!results.length){
+    const n=document.createElement('div'); n.className='none'; n.textContent='مفيش نتايج واضحة، هيسأل أكتر من موديل ويجمع اللي متفقين عليه';
+    box.appendChild(n); $('#browsesub').textContent='مفيش نتايج'; return;
+  }
+  results.forEach(x=>{
+    const d=document.createElement('div'); d.className='res';
+    const s=document.createElement('span'); s.className='src'; s.textContent=x.s;
+    const a=document.createElement('a'); a.textContent=x.t; a.href=x.u||'#'; a.target='_blank'; a.rel='noopener';
+    d.append(s,a); box.appendChild(d);
+  });
+  const srcs=[]; results.forEach(x=>{ if(srcs.indexOf(x.s)<0) srcs.push(x.s); });
+  $('#browsesub').textContent=results.length+' نتيجة من '+srcs.join(' · ');
+}
+async function consensus(problem,sources,actives){
+  const sys='أنت مهندس برمجيات خبير. عندك مشكلة في صفحة HTML/JS ومصادر من الويب. قول الحل التقني الصح بخطوات قصيرة ومحددة.';
+  const user='المشكلة:\n'+problem+'\n\nمصادر لقيتها:\n'+(sources.map(x=>'- '+x.t+' ('+x.s+')').join('\n')||'مفيش');
+  const answers=[];
+  await Promise.all(actives.slice(0,3).map(async p=>{
+    try{
+      const t=await ask(p,sys,user,700,0.3);
+      answers.push([p.id,t]); monTest('حل من '+p.name+': '+t.slice(0,70),'ok');
+    }catch(e){ monTest('مقدرتش أسأل '+p.name,'bad'); }
+  }));
+  if(!answers.length) return '';
+  const all=answers.map(a=>'— '+byId(a[0]).name+':\n'+a[1]).join('\n\n');
+  const merged=await ask(byId(answers[0][0]),'أنت بتجمع آراء مهندسين على نفس المشكلة. طلّع الحل اللي الكل متفق عليه، ولو فيه خلاف اختار الأصح بجملة سبب واحدة. باختصار.','المشكلة:\n'+problem+'\n\nالآراء:\n'+all,700,0.3);
+  return merged;
 }
 function extractHtml(text){
   let t=String(text||'').trim();
@@ -477,12 +543,18 @@ async function runCode(){
   lastTopic=topic; lastHtml=''; demoRepairs=0; liveBuf={};
   monOpen(); monClear(); monStep('الموديلات بتكتب الكود…');
   try{
+    monStep('بيدور في المتصفح على أفكار للطلب…');
+    logLine('⌕','work','المتصفح بيدور على أفكار للطلب…');
+    const ideaSrcs=await webSearch(topic);
+    browseRender([cleanQuery(topic)||topic],ideaSrcs);
+    logLine('↗','work','المتصفح جاب '+AR(ideaSrcs.length)+' نتيجة');
+    const notes=ideaSrcs.length?('\n\nمصادر من المتصفح (استخدمها كأفكار):\n'+ideaSrcs.map(x=>'- '+x.t).join('\n')):'';
     logLine('١','work','الموديلات بتكتب الكود، كل واحد لوحده…');
     const drafts=[];
     await Promise.all(actives.map(async (p)=>{
       monRow(p.id,p.name+' · بيكتب كود…');
       try{
-        const code=demo?await demoCode(c=>{monText(p.id,c);liveCode(p.id,c);}):await ask(p,SYS_CODE,P_CODE(topic),4500,0.5,c=>{monText(p.id,c);liveCode(p.id,c);});
+        const code=demo?await demoCode(c=>{monText(p.id,c);liveCode(p.id,c);}):await ask(p,SYS_CODE,P_CODE(topic)+notes,4500,0.5,c=>{monText(p.id,c);liveCode(p.id,c);});
         drafts.push([p.id,code]);
         monDone(p.id,p.name+' كتب '+AR(Math.round(code.length/1024))+' كيلو حرف',false);
         logLine('✓','ok',p.name+' كتب نسخة ('+AR(Math.round(code.length/1024))+' كيلو حرف)');
@@ -524,20 +596,32 @@ async function runCode(){
       logLine('✕','bad','اختبرت '+AR(clicked)+' زر و'+AR(filled)+' مدخل، لقيت '+AR(probs.length)+' مشكلة:');
       probs.slice(0,6).forEach(p=>logLine('·','bad','   '+p.slice(0,160)));
       if(attempt===4) break;
-      monStep('بيدور على حل للمشكلة في مصادر موثوقة…');
-      logLine('⌕','work','بيدور على حل للمشكلة دي في مصادر موثوقة…');
-      const srcs=await lookupSources(probs[0]);
+      monStep('بيدور على حل للمشكلة في المتصفح…');
+      logLine('⌕','work','بيدور على حل للمشكلة دي في المتصفح…');
+      const srcs=await webSearch(probs[0]);
+      browseRender([cleanQuery(probs[0])||probs[0].slice(0,60)],srcs);
       if(srcs.length){
         monTest('لقيت '+srcs.length+' مصدر عن المشكلة','ok');
-        srcs.slice(0,2).forEach(x=>logLine('↗','ok','مصدر: '+x.t.slice(0,110)));
+        srcs.slice(0,2).forEach(x=>logLine('↗','ok','مصدر ('+x.s+'): '+x.t.slice(0,110)));
       }else{
-        monTest('مفيش مصادر واضحة، هيصلّح من نفسه','work');
-        logLine('·','work','مفيش مصادر واضحة، هيصلّح من نفسه');
+        monTest('مفيش مصادر واضحة','work');
+        logLine('·','work','مفيش مصادر واضحة');
+      }
+      let guidance='';
+      if(!demo&&(srcs.length<2||attempt>=2)){
+        monStep('بيسأل أكتر من موديل ويجمع اللي متفقين عليه…');
+        logLine('٣','work','بيسأل أكتر من موديل عن الحل ويجمع اللي متفقين عليه…');
+        try{
+          guidance=await consensus(probs[0],srcs,actives);
+          if(guidance){ logLine('★','ok','اللي اتفقوا عليه: '+guidance.slice(0,140)); monStep('الموديلات اتفقت على حل، بيصلّح…'); }
+        }catch(e){ logLine('·','work','مقدرتش أجمع آراء الموديلات'); }
+      }else if(demo){
+        logLine('·','work','وضع التجربة: مش بنسأل موديلات حقيقية');
       }
       monStep('بيصلّح ويعيد الاختبار…');
       logLine('✎','work','بيصلّح ويعيد الاختبار…');
       monRow('fix'+attempt,(drafts[0]?byId(drafts[0][0]).name:'الموديل')+' · بيصلّح…');
-      html=extractHtml(demo?await demoFix(c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}):await ask(byId(drafts[0][0]),SYS_CODE,P_FIX(topic,html,probs,srcs),6000,0.3,c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}));
+      html=extractHtml(demo?await demoFix(c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}):await ask(byId(drafts[0][0]),SYS_CODE,P_FIX(topic,html,probs,srcs,guidance),6000,0.3,c=>{monText('fix'+attempt,c);liveCode('fix'+attempt,c);}));
       monDone('fix'+attempt,'نسخة مصلّحة جاهزة للاختبار',false);
     }
     lastHtml=html;
