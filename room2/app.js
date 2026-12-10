@@ -7,6 +7,8 @@ const AR=n=>Number(n).toLocaleString('ar-EG');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 const PROVIDERS=[
+ {id:'hf',name:'Qwen (HF)',sub:'Hugging Face · نفس المفتاح',color:'#FFB400',model:'Qwen/Qwen2.5-72B-Instruct',fallbacks:['Qwen/Qwen2.5-Coder-32B-Instruct','meta-llama/Llama-3.1-8B-Instruct','meta-llama/Llama-3.2-3B-Instruct']},
+ {id:'hfl',name:'Llama (HF)',sub:'Hugging Face · نفس المفتاح',color:'#B45309',model:'meta-llama/Llama-3.1-70B-Instruct',fallbacks:['meta-llama/Llama-3.1-8B-Instruct','meta-llama/Llama-3.2-3B-Instruct']},
  {id:'gemini',name:'Gemini',sub:'Google AI Studio',color:'#4285F4',model:'gemini-2.5-flash',fallbacks:['gemini-2.0-flash','gemini-1.5-flash']},
  {id:'groq',name:'Groq',sub:'Groq Cloud',color:'#F55036',model:'llama-3.3-70b-versatile',fallbacks:['llama-3.1-8b-instant','openai/gpt-oss-20b']},
  {id:'openrouter',name:'OpenRouter',sub:'openrouter.ai',color:'#6E56CF',model:'openrouter/auto',fallbacks:['meta-llama/llama-3.3-70b-instruct']},
@@ -14,11 +16,14 @@ const PROVIDERS=[
  {id:'openai',name:'ChatGPT',sub:'OpenAI',color:'#10A37F',model:'gpt-4o-mini',fallbacks:['gpt-4.1-mini']},
  {id:'xai',name:'Grok',sub:'xAI',color:'#1f2937',model:'grok-4',fallbacks:['grok-3','grok-3-mini','grok-2-1212']}
 ];
-const RANK=['anthropic','openai','gemini','xai','openrouter','groq'];
+const RANK=['hf','hfl','anthropic','openai','gemini','xai','openrouter','groq'];
 const byId=id=>PROVIDERS.find(p=>p.id===id)||{id:id,name:id,color:'#888'};
+const isHF=id=>id==='hf'||id==='hfl';
+const pkey=id=>String((isHF(id)?(LS.get('hf_key','')||''):(keys[id]||''))||'').trim();
 
 let keys=LS.get('r2_keys',{});
-let enabled=LS.get('r2_on',{gemini:true,groq:true,openrouter:true,anthropic:false,openai:false,xai:false});
+let enabled=LS.get('r2_on',{hf:true,hfl:true,gemini:false,groq:false,openrouter:false,anthropic:false,openai:false,xai:false});
+if(!LS.get('r2_on_v2',false)){ enabled={hf:true,hfl:true,gemini:false,groq:false,openrouter:false,anthropic:false,openai:false,xai:false}; LS.set('r2_on',enabled); LS.set('r2_on_v2',true); }
 let busy=false,lastText='',lastTopic='',lastImage='';
 
 function errMsg(j,r){
@@ -94,7 +99,8 @@ async function anthropicStream(key,model,system,user,maxTokens,temp,onText){
   return full;
 }
 function oaBase(p){
-  return p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
+  return isHF(p.id)?'https://router.huggingface.co/v1/chat/completions'
+    :p.id==='groq'?'https://api.groq.com/openai/v1/chat/completions'
     :p.id==='openai'?'https://api.openai.com/v1/chat/completions'
     :p.id==='xai'?'https://api.x.ai/v1/chat/completions'
     :'https://openrouter.ai/api/v1/chat/completions';
@@ -146,7 +152,7 @@ async function callStream(p,key,model,system,user,maxTokens,temp,onText){
   }
 }
 async function ask(p,system,user,maxTokens,temp,onText){
-  const key=keys[p.id];
+  const key=pkey(p.id);
   const models=[LS.get('ai_model_'+p.id,p.model)].concat(p.fallbacks||[]).filter(Boolean);
   let last=null;
   for(const m of models){
@@ -236,7 +242,7 @@ function finalSys(topic){
 }
 function isImageAsk(t){ return /(صورة|صوره|image)/i.test(t||''); }
 function isCodeOut(t){ return /<!doctype html|<html|<\/script>/i.test(t||''); }
-function activesFor(demo){ return demo?PROVIDERS.slice(0,4):PROVIDERS.filter(p=>enabled[p.id]&&keys[p.id]); }
+function activesFor(demo){ return demo?PROVIDERS.slice(0,4):PROVIDERS.filter(p=>enabled[p.id]&&pkey(p.id)); }
 function pick(t,re,d){ const m=re.exec(t||''); return m?(m[d||1]||'').trim():''; }
 
 function roundHeader(txt){
@@ -562,8 +568,8 @@ function buildProvs(){
     sw.append(cb,document.createTextNode('استخدم'));
     row.append(dot,nm,sb,sw);
     const inp=document.createElement('input'); inp.className='in'; inp.type='password'; inp.placeholder='API key';
-    inp.value=keys[p.id]||'';
-    inp.oninput=()=>{ keys[p.id]=inp.value.trim(); LS.set('r2_keys',keys); paintWho(); };
+    inp.value=pkey(p.id);
+    inp.oninput=()=>{ const v=inp.value.trim(); if(isHF(p.id)){ LS.set('hf_key',v); } else { keys[p.id]=v; LS.set('r2_keys',keys); } paintWho(); };
     d.append(row,inp); box.appendChild(d);
   });
 }
