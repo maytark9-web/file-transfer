@@ -1270,8 +1270,14 @@ function withCSP(html){
             const dl = document.createElement('a');
             dl.className = 'img-dl';
             dl.href = m.image.dataUrl;
-            dl.download = 'kino-' + Date.now() + '.png';
-            dl.textContent = 'تنزيل الصورة';
+            if (String(m.image.dataUrl).indexOf('data:') === 0) {
+              dl.download = 'kino-' + Date.now() + '.png';
+              dl.textContent = 'تنزيل الصورة';
+            } else {
+              dl.target = '_blank';
+              dl.rel = 'noopener noreferrer';
+              dl.textContent = 'افتح الصورة';
+            }
             col.appendChild(dl);
             if (m.image.provider) {
               const prov = document.createElement('div');
