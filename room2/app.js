@@ -273,6 +273,17 @@ function showFinal(text,topic,winner){
   $('#final').style.display='block'; $('#final').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
+/* ---------- pacing: random speakers, background work ---------- */
+let lastPid=null,sameRun=0;
+function pickSpeaker(actives){
+  const w=actives.map(a=>((a.id===lastPid&&sameRun>=2)?0.15:1));
+  const tot=w.reduce((x,y)=>x+y,0); let r=Math.random()*tot, pick=actives[actives.length-1];
+  for(let k=0;k<actives.length;k++){ r-=w[k]; if(r<=0){ pick=actives[k]; break; } }
+  if(pick.id===lastPid) sameRun++; else { lastPid=pick.id; sameRun=1; }
+  return pick;
+}
+function leaderOf(props,scores){ return props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0]; }
+
 /* ---------- phases ---------- */
 async function phasePositions(topic,actives,demo,props,msgs){
   roundHeader('قبل ما يتكلموا · كل واحد لوحده من غير ما يشوف حد');
@@ -309,16 +320,16 @@ async function scoreRound(topic,actives,props,scores,demo){
   renderBoard(props,scores,false);
   return votes;
 }
-async function testLeader(props,scores,demo){
-  const lead=props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0];
-  if(!lead||!isCodeOut(lead.text)) return;
-  if(demo){ lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست: فتحت المقترح '+LET(props.indexOf(lead))+' في متصفح جوه الصفحة · كل الأزرار شغالة · ٠ أخطاء'); renderBoard(props,scores,false); return; }
+async function testProposal(lead,props,scores,demo){
+  if(!lead) return;
+  const L=LET(props.indexOf(lead));
+  if(demo){ await sleep(260); lead.tested='ok'; scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست (في نفس وقت الكلام): المقترح '+L+' فتحته في متصفح جوه الصفحة · كل الأزرار شغالة · ٠ أخطاء'); renderBoard(props,scores,false); return; }
   try{
     const r=await runSandbox(lead.text,9000);
     const probs=problemsOf(r);
     lead.tested=probs.length?'bad':'ok';
-    if(!probs.length){ scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست: المقترح '+LET(props.indexOf(lead))+' اشتغل في المتصفح · كل الأزرار شغالة · ٠ أخطاء'); }
-    else { scores[lead.id]=(scores[lead.id]||0)-1; sysLine('التست: المقترح '+LET(props.indexOf(lead))+' فيه '+probs.length+' مشكلة: '+probs[0].slice(0,80)); }
+    if(!probs.length){ scores[lead.id]=(scores[lead.id]||0)+2; sysLine('التست (في نفس وقت الكلام): المقترح '+L+' اشتغل · كل الأزرار شغالة · ٠ أخطاء'); }
+    else { scores[lead.id]=(scores[lead.id]||0)-1; sysLine('التست: المقترح '+L+' فيه '+probs.length+' مشكلة: '+probs[0].slice(0,80)); }
     renderBoard(props,scores,false);
   }catch(e){}
 }
@@ -335,22 +346,44 @@ async function runRoom(){
   $('#room').innerHTML=''; $('#final').style.display='none'; $('#imgwrap').style.display='none'; $('#imgwrap').innerHTML='';
   lastText=''; lastTopic=topic; lastImage='';
   const props=[],msgs=[],scores={};
-  let prevLeader=null, stable=0, reason='';
+  let prevLeader=null, stable=0, reason='', converged=false, scoringBusy=false, testing={};
   $('#roomcard').scrollIntoView({behavior:'smooth',block:'start'});
 
   await phasePositions(topic,actives,demo,props,msgs);
   if(!props.length){ $('#status').textContent='محدش رد، جرّب تاني'; $('#stop').style.display='none'; return; }
   renderBoard(props,scores,false);
-  await scoreRound(topic,actives,props,scores,demo);
+  const maybeTest=()=>{
+    const lead=leaderOf(props,scores);
+    if(!lead||!isCodeOut(lead.text)||lead.tested||testing[lead.id]) return;
+    testing[lead.id]=true;
+    testProposal(lead,props,scores,demo).then(()=>{ delete testing[lead.id]; }).catch(()=>{ delete testing[lead.id]; });
+  };
+  const kickScore=()=>{
+    if(scoringBusy) return;
+    scoringBusy=true;
+    scoreRound(topic,actives,props,scores,demo).then(()=>{
+      scoringBusy=false;
+      const sorted=props.slice().sort((a,b2)=>(scores[b2.id]||0)-(scores[a.id]||0));
+      const top=sorted[0], second=sorted[1];
+      const margin=top?((scores[top.id]||0)-((second&&scores[second.id])||0)):0;
+      if(top&&top.id===prevLeader&&margin>=1) stable++; else stable=0;
+      prevLeader=top?top.id:null;
+      if(!converged&&stable>=2){ reason='المقترح '+LET(props.indexOf(top))+' فضل في المقدمة بفرق واضح، فاتفقوا عليه'; converged=true; }
+      if(!converged&&top&&top.tested==='ok'&&margin>=2){ reason='المقترح '+LET(props.indexOf(top))+' عدّى التست وسبق بفرق كبير'; converged=true; }
+      maybeTest();
+    }).catch(()=>{ scoringBusy=false; });
+  };
+  kickScore();
+  maybeTest();
 
   roundHeader('الغرفة · بيكلموا بعض');
   let i=0;
-  while(i<cap && !stopFlag){
-    const p=actives[i%actives.length];
-    const lead=props.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0))[0];
+  while(i<cap && !stopFlag && !converged){
+    const p=pickSpeaker(actives);
+    const lead=leaderOf(props,scores);
     const leadL=lead?LET(props.indexOf(lead)):'';
     const devil=(i%5===4);
-    $('#status').textContent='رسالة '+AR(i+1)+' من '+AR(cap)+' · بيكلم: '+p.name+(devil?' · محامي الشيطان':'');
+    $('#status').textContent='رسالة '+AR(i+1)+' من '+AR(cap)+' · بيكلم: '+p.name+(devil?' · محامي الشيطان':'')+(Object.keys(testing).length?' · وفيه تست شغال':'');
     const b=bubbleFor(p,'بيكتب…',devil?'محامي الشيطان':'');
     let txt='';
     try{ txt = demo? await demoTalk(p,i,devil,c=>b.push(c)) : await ask(p,talkSys(topic,p,devil,leadL),talkUser(topic,msgs,props,leadL),260,0.9,c=>b.push(c)); }
@@ -362,19 +395,10 @@ async function runRoom(){
       if(np && props.length<8){ props.push({id:'p'+props.length,name:p.name,pid:p.id,text:np,tested:''}); sysLine('مقترح جديد اتضاف: '+LET(props.length-1)); renderBoard(props,scores,false); }
     }
     i++;
-    if(i%3===0 && !stopFlag){
-      $('#status').textContent='جولة تقييم من غير أسماء…';
-      await scoreRound(topic,actives,props,scores,demo);
-      const sorted=props.slice().sort((a,b2)=>(scores[b2.id]||0)-(scores[a.id]||0));
-      const top=sorted[0], second=sorted[1];
-      const margin=top?((scores[top.id]||0)-((second&&scores[second.id])||0)):0;
-      if(top&&top.id===prevLeader&&margin>=1){ stable++; } else { stable=0; }
-      prevLeader=top?top.id:null;
-      if(i%6===0) await testLeader(props,scores,demo);
-      if(stable>=2){ reason='المقترح '+LET(props.indexOf(top))+' فضل في المقدمة بفرق واضح، فاتفقوا عليه'; break; }
-      if(top&&top.tested==='ok'&&margin>=2){ reason='المقترح '+LET(props.indexOf(top))+' عدّى التست وسبق بفرق كبير'; break; }
-    }
+    maybeTest();
+    if(i%3===0) kickScore();
   }
+  if(scoringBusy) await sleep(500);
   $('#stop').style.display='none';
   const sorted=props.slice().sort((a,b2)=>(scores[b2.id]||0)-(scores[a.id]||0));
   const win=sorted[0];
@@ -452,13 +476,13 @@ const D_TALK=[
 ];
 async function demoPos(p,i,onText){
   const t=D_POS[i%4];
-  for(let k=0;k<t.length;k+=3){ onText&&onText(t.slice(k,k+3)); await sleep(5); }
-  await sleep(80); return t;
+  for(let k=0;k<t.length;k+=6){ onText&&onText(t.slice(k,k+6)); await sleep(1); }
+  await sleep(20); return t;
 }
 async function demoTalk(p,i,devil,onText){
   const t=D_TALK[i%D_TALK.length];
-  for(let k=0;k<t.length;k+=3){ onText&&onText(t.slice(k,k+3)); await sleep(5); }
-  await sleep(80); return t;
+  for(let k=0;k<t.length;k+=6){ onText&&onText(t.slice(k,k+6)); await sleep(1); }
+  await sleep(20); return t;
 }
 function demoScore(){ return '{"best":"A","worst":"B","why":"demo"}'; }
 const DEMO_GAME='<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;background:#12203a;color:#fff;text-align:center;padding:16px}button{font-size:20px;padding:14px 22px;margin:6px;border:0;border-radius:12px;background:#3ba55d;color:#fff}#score{font-size:26px;margin:10px}canvas{background:#0b1730;border-radius:10px;margin-top:10px}</style></head><body><h2>لعبة النقاط</h2><div id="score">النقاط: 0</div><button id="hit">اضغط هنا</button><button id="reset">من الأول</button><canvas id="c" width="320" height="180"></canvas><script>var s=0;var sc=document.getElementById("score");var c=document.getElementById("c");var ctx=c.getContext("2d");function draw(){ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#3ba55d";ctx.beginPath();ctx.arc(60+((s*17)%200),90,26,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="16px system-ui";ctx.fillText("النقاط: "+s,10,24);}document.getElementById("hit").onclick=function(){s++;sc.textContent="النقاط: "+s;draw();};document.getElementById("reset").onclick=function(){s=0;sc.textContent="النقاط: 0";draw();};draw();<\/script></body></html>';
@@ -467,8 +491,8 @@ const DEMO_IMAGE='Cinematic photograph, a lone traveler standing on an empty tra
 async function demoFinal(topic,onText){
   const t=String(topic||'');
   const out = isImageAsk(t)?DEMO_IMAGE : (/(مونتاج|فيديو|video|edit)/i.test(t)?DEMO_VIDEO:DEMO_GAME);
-  for(let k=0;k<out.length;k+=140){ onText&&onText(out.slice(k,k+140)); await sleep(10); }
-  await sleep(150); return out;
+  for(let k=0;k<out.length;k+=200){ onText&&onText(out.slice(k,k+200)); await sleep(4); }
+  await sleep(60); return out;
 }
 
 /* ---------- ui ---------- */
