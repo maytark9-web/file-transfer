@@ -84,7 +84,7 @@ select.in{appearance:none}
 .split .code{margin-top:0;height:440px;max-height:440px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 @media(max-width:700px){.split{grid-template-columns:1fr}.split .code{height:200px;max-height:200px}.frame{height:340px}}
 
-.wtimer{margin-inline-start:auto;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:999px;padding:6px 12px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+.wtimer{margin-inline-end:auto;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:999px;padding:6px 12px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
 .wtimer .wdot{width:7px;height:7px;border-radius:50%;background:#9fb4d8}
 .wtimer.on .wdot{background:#6ee7a0;box-shadow:0 0 0 3px rgba(110,231,160,.25);animation:wp 1.2s infinite}
 @keyframes wp{50%{opacity:.35}}
@@ -108,9 +108,9 @@ details.card summary::-webkit-details-marker{display:none}
 <body>
 <div id="app">
   <div class="hdr">
+    <div class="wtimer" id="wtimer" title="وقت الشغل"><span class="wdot"></span><span id="wtime">00:00</span></div>
     <a class="back" href="../">›</a>
     <div><div class="title">استوديو الذكاء الاصطناعي</div><div class="sub">بيتناقشوا ويطلعوا المخرج النهائي جاهز</div></div>
-    <div class="wtimer" id="wtimer" title="وقت الشغل"><span class="wdot"></span><span id="wtime">00:00</span></div>
   </div>
   <div class="pane">
     <div class="card">
@@ -223,6 +223,6 @@ details.card summary::-webkit-details-marker{display:none}
     <div class="hint" style="text-align:center;padding-bottom:20px">الصفحة دي بتكلم سيرفر كل شركة مباشرة من المتصفح. مفيش سيرفر بتاعنا في النص. الكود اللي بتتولد بيشتغل في صندوق معزول جوه الصفحة.</div>
   </div>
 </div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
