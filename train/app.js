@@ -834,6 +834,7 @@ function setMode(m){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
   $('#roundswrap').style.display=m==='text'?'block':'none';
   $('#go').textContent=m==='text'?'ابدأ':(m==='code'?'ابني اللعبة':'اعمل الصورة');
+  const tw=$('#turnwrap'); if(tw) tw.style.display=m==='image'?'block':'none';
   $('#topic').placeholder=m==='text'?'مثال: اكتب لي بروميت صورة سينمائية لشخص الساعة 7 الصبح':(m==='code'?'مثال: اعمل لعبة بسيطة بضغط فيها على دايرة وبتزيد النقاط':'مثال: صورة سينمائية لشخص واقف على رصيف محطة الساعة 7 الصبح');
   paintWillUse();
 }
@@ -1134,8 +1135,8 @@ async function runCode(){
   }
 }
 
-function pollinationsUrl(prompt){
-  const seed=Math.floor(Math.random()*1000000);
+function pollinationsUrl(prompt,seedIn){
+  const seed=seedIn||Math.floor(Math.random()*1000000);
   return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(String(prompt).slice(0,900))+'?width=1024&height=640&nologo=true&referrer=maytark9-web.github.io&seed='+seed;
 }
 async function hfImage(prompt){
@@ -1159,11 +1160,11 @@ async function hfImage(prompt){
   return {url:url,model:'Hugging Face · FLUX.1-schnell'};
 }
 function pollLast(){ const t=Number(LS.get('poll_ts',0)||0); return t; }
-async function pollinationsImage(prompt,note){
+async function pollinationsImage(prompt,note,seedIn){
   const pre=note?note+' · ':'';
   const left=45-Math.floor((Date.now()-pollLast())/1000);
   if(left>0 && left<=45) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى '+AR(left)+' ثانية وجرّب تاني');
-  const u=pollinationsUrl(prompt);
+  const u=pollinationsUrl(prompt,seedIn);
   LS.set('poll_ts',Date.now());
   let r;
   try{ r=await fetch(u,{cache:'no-store'}); }
@@ -1180,57 +1181,145 @@ async function pollinationsImage(prompt,note){
   if(/FREE_LIMIT|45 second|limit/i.test(s)) throw new Error(pre+'Pollinations: الحد المجاني صورة كل ٤٥ ثانية — استنى شوية وجرّب تاني');
   throw new Error(pre+'Pollinations: '+s.slice(0,110));
 }
+
+function hfToken(){ return (LS.get('hf_key','')||'').trim(); }
+async function waitFreeSlot(){
+  const left=45-Math.floor((Date.now()-pollLast())/1000);
+  if(left>0 && left<=45){ monStep('مستني '+AR(left)+' ثانية لحد ما الخدمة المجانية تسمح بصورة تانية…'); await sleep((left+2)*1000); }
+}
+async function imageOnce(prompt,seed,label){
+  const errs=[];
+  const hfk=hfToken();
+  if(hfk){
+    try{ const r=await hfImage(prompt); return {url:r.url,model:r.model,fallback:false,errs}; }
+    catch(e){ errs.push('HF: '+String(e&&e.message||e).slice(0,120)); }
+  } else errs.push('HF: مفيش توكن');
+  if(keys.gemini){
+    try{ const r=await genImage(prompt); return {url:r.url,model:'Gemini · '+r.model,fallback:false,errs}; }
+    catch(e){ errs.push('Gemini: '+String(e&&e.message||e).slice(0,120)); }
+  } else errs.push('Gemini: مفيش مفتاح');
+  await waitFreeSlot();
+  try{ const p=await pollinationsImage(prompt,'',seed); return {url:p.url,model:p.model,fallback:true,errs}; }
+  catch(e){ errs.push('Pollinations: '+String(e&&e.message||e).slice(0,140)); }
+  throw new Error(errs.join(' · '));
+}
+function loadImg(src){
+  return new Promise((res,rej)=>{
+    const im=new Image(); im.crossOrigin='anonymous';
+    im.onload=()=>res(im);
+    im.onerror=()=>{ const im2=new Image(); im2.onload=()=>res(im2); im2.onerror=rej; im2.src=src; };
+    im.src=src;
+  });
+}
+async function composeTurnaround(parts){
+  const W=460,H=580,pad=18,lab=54;
+  const c=document.createElement('canvas');
+  c.width=parts.length*(W+pad)+pad; c.height=H+lab+pad*2;
+  const x=c.getContext('2d');
+  x.fillStyle='#f4f4f5'; x.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<parts.length;i++){
+    let im=null;
+    try{ im=await loadImg(parts[i].url); }catch(e){ im=null; }
+    if(!im) return null;
+    const px=pad+i*(W+pad), py=pad;
+    x.drawImage(im,px,py,W,H);
+    x.fillStyle='#111'; x.textAlign='center'; x.font='bold 26px system-ui';
+    x.fillText(parts[i].ar, px+W/2, py+H+34);
+    x.font='16px system-ui'; x.fillStyle='#555';
+    x.fillText(parts[i].model, px+W/2, py+H+54-2);
+  }
+  try{ return c.toDataURL('image/png'); }catch(e){ return null; }
+}
+const TURN_VIEWS=[
+  {ar:'قدام',en:'front view, subject facing the camera, symmetrical'},
+  {ar:'جنب',en:'side profile view, subject facing right, 90 degrees'},
+  {ar:'ضهر',en:'full back view, subject seen from behind'}
+];
+async function runTurnaround(topic,prompt){
+  const seed=Math.floor(Math.random()*1000000);
+  const base='character turnaround reference sheet, single subject centered, full body, neutral seamless solid light gray background, identical soft studio lighting and style across views, ';
+  const parts=[];
+  for(let i=0;i<TURN_VIEWS.length;i++){
+    const v=TURN_VIEWS[i];
+    monStep('بيرسم '+v.ar+' ('+AR(i+1)+' من '+AR(TURN_VIEWS.length)+')…');
+    const rid='tv'+i;
+    monRow(rid,v.ar+' · بيرسم…');
+    const r=await imageOnce(base+prompt+', '+v.en, seed+i, v.ar);
+    monDone(rid,v.ar+' · '+r.model+(r.fallback?' (بديل بعلامة)':''),r.fallback);
+    parts.push({ar:v.ar,url:r.url,model:r.model+(r.fallback?' · بديل بعلامة مائية':''),fallback:r.fallback,errs:r.errs});
+  }
+  monStep('بجمّع اللوحة…');
+  const composed=await composeTurnaround(parts);
+  const anyFallback=parts.some(p=>p.fallback);
+  const models=[...new Set(parts.map(p=>p.model))].join(' · ');
+  $('#imgslot').innerHTML='';
+  if(composed){
+    const im=document.createElement('img'); im.alt=topic; im.src=composed; $('#imgslot').appendChild(im);
+    lastImage=composed;
+  } else {
+    const row=document.createElement('div');
+    row.style.display='flex'; row.style.gap='8px'; row.style.flexWrap='wrap'; row.style.justifyContent='center';
+    parts.forEach(p=>{
+      const box=document.createElement('div'); box.style.textAlign='center'; box.style.flex='1 1 30%';
+      const im=document.createElement('img'); im.src=p.url; im.alt=p.ar; im.style.width='100%'; im.style.borderRadius='10px';
+      const lb=document.createElement('div'); lb.textContent=p.ar; lb.style.fontWeight='700'; lb.style.marginTop='4px';
+      const sb=document.createElement('div'); sb.textContent=p.model; sb.style.fontSize='11px'; sb.style.color='#555';
+      box.append(im,lb,sb); row.appendChild(box);
+    });
+    $('#imgslot').appendChild(row);
+    lastImage=parts[0].url;
+  }
+  if(cur){ cur.image=lastImage; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
+  const why=parts[0].errs&&parts[0].errs.length?' · '+parts[0].errs.join(' · '):'';
+  $('#imgtag').textContent='لوحة ٣٦٠ (قدام · جنب · ضهر) · '+models+(anyFallback?' · الصور دي من البديل المجاني وفيها علامة مائية — مش من المسار الأساسي':'')+why;
+  monStep(anyFallback?'خلص · اللوحة جاهزة (بديل مجاني)':'خلص · اللوحة جاهزة');
+  logLine(anyFallback?'!':'✓',anyFallback?'work':'ok','لوحة ٣٦٠ اتعملت بـ '+models);
+  $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
+}
 async function runImage(){
   const topic=$('#topic').value.trim();
   const demo=$('#demo').checked;
+  const turn=$('#turn')&&$('#turn').checked;
   if(!topic){ toast('اكتب وصف الصورة الأول'); $('#topic').focus(); return; }
   $('#final').style.display='none'; $('#codestage').style.display='none'; $('#chat').style.display='none';
   $('#imgout').style.display='block'; $('#imgslot').innerHTML=''; $('#imgtag').textContent='بيجهز الوصف…';
   monOpen(); monClear(); monStep('بيجهز الوصف…');
-  const hfk=(LS.get('hf_key','')||'').trim();
   try{
     const tr=await toEnglishImagePrompt(topic);
     const prompt=tr.en;
     monRow('tr','الوصف بالإنجليزي ('+tr.how+')');
-    monText('tr',prompt.slice(0,200));
-    monStep('بيولّد الصورة…');
-    let url,model,note='',fallback=false;
-    if(demo){ await sleep(900); url=demoImage(topic); model='وضع التجربة'; }
-    else if(keys.gemini){
-      try{ const r=await genImage(prompt); url=r.url; model='Gemini · '+r.model; }
-      catch(e){
-        note='Gemini مردش ('+String(e&&e.message||e).slice(0,90)+')';
-        if(hfk){
-          try{ const r2=await hfImage(prompt); url=r2.url; model=r2.model; }
-          catch(e2){ note+=' · HF مردش ('+String(e2&&e2.message||e2).slice(0,120)+')'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
-        } else { note+=' · مفيش مفتاح Hugging Face'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
-      }
-    } else if(hfk){
-      try{ const r=await hfImage(prompt); url=r.url; model=r.model; }
-      catch(e){ note='HF مردش ('+String(e&&e.message||e).slice(0,120)+')'; const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true; }
-    } else {
-      note='مفيش مفتاح Gemini ولا Hugging Face، فالصورة من الخدمة المجانية';
-      const p=await pollinationsImage(prompt,note); url=p.url; model=p.model; fallback=true;
+    monText('tr',prompt.slice(0,240));
+    if(demo){
+      monStep('وضع التجربة');
+      const url=demoImage(topic);
+      lastImage=url;
+      const im=document.createElement('img'); im.alt=topic; im.src=url; $('#imgslot').appendChild(im);
+      $('#imgtag').textContent='صورة تجريبية · '+topic;
+      monDone('img','جاهز (وضع التجربة)',false); monStep('خلص');
+      return;
     }
-    lastImage=url;
-    if(cur){ cur.image=url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
+    if(turn){ await runTurnaround(topic,prompt); return; }
+    monStep('بيولّد الصورة…');
+    const r=await imageOnce(prompt,Math.floor(Math.random()*1000000),'');
+    const model=r.model, fallback=r.fallback, note=(r.errs||[]).join(' · ');
+    lastImage=r.url;
+    if(cur){ cur.image=r.url; cur.topic=topic||cur.topic; cur.mode='image'; touch(); renderSessions(); }
     const img=document.createElement('img'); img.alt=topic;
     let done=false;
-    const label=fallback?'بديل مجاني بعلامة مائية · '+model:model;
     img.onload=function(){
       if(done) return; done=true;
       $('#imgtag').textContent=(fallback?'الصورة دي من البديل المجاني ('+model+') وفيها علامة مائية — مش من المسار الأساسي · ':'اتعملت بـ ')+model+(note?' · '+note:'')+' · الوصف اللي اتبعت: '+prompt.slice(0,120);
-      monDone('img','الصورة جاهزة ('+label+')',fallback); monStep(fallback?'خلص · بس دي صورة البديل المجاني':'خلص · الصورة جاهزة');
-      logLine(fallback?'!':'✓',fallback?'work':'ok','الصورة اتعملت بـ '+model+' · الوصف الإنجليزي: '+prompt.slice(0,80));
+      monDone('img','الصورة جاهزة ('+model+')',fallback); monStep(fallback?'خلص · بس دي صورة البديل المجاني':'خلص · الصورة جاهزة');
+      logLine(fallback?'!':'✓',fallback?'work':'ok','الصورة اتعملت بـ '+model);
     };
-    img.onerror=function(){ if(done) return; done=true; $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+(note?' · '+note:'')+' · جرّب تاني'; monDone('img','فشل',true); monStep('فشل'); };
-    img.src=url;
+    img.onerror=function(){ if(done) return; done=true; $('#imgtag').textContent='مقدرتش أجيب الصورة من '+model+(note?' · '+note:''); monDone('img','فشل',true); monStep('فشل'); };
+    img.src=r.url;
     $('#imgslot').appendChild(img);
     $('#imgtag').textContent='بتتعمل بـ '+model+(note?' · '+note:'')+'…';
     setTimeout(function(){ if(!done){ $('#imgtag').textContent='الصورة بتتعمل لسه ('+model+')… استنى شوية أو جرّب تاني'; } },15000);
     $('#imgout').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){
-    $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,220);
+    $('#imgtag').textContent='فشل: '+String(e&&e.message||e).slice(0,300);
     monDone('img','فشل',true); monStep('فشل');
   }
 }
