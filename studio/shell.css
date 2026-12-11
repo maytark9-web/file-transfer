@@ -238,3 +238,24 @@ html[data-theme]{
 }
 html[data-theme] body{background:var(--bg);color:var(--text)}
 .box:has(#themeRow){display:none}
+
+/* ---------- تظبيطات ٣٩٠px ---------- */
+.tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab-btn {
+  flex: 0 0 auto; max-width: none; min-width: auto; white-space: nowrap;
+  overflow: visible; text-overflow: clip; text-align: center;
+}
+.attach-row[hidden], .chips[hidden] { display: none !important; }
+.composer-bottom { flex-wrap: nowrap; align-items: center; }
+.tools-row { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.tools-row::-webkit-scrollbar { display: none; }
+.tools-row .mode-pill, .tools-row .chip-btn { flex: 0 0 auto; }
+.send-pill { flex: 0 0 auto; }
+@media (max-width: 520px) {
+  .tab-btn { padding: 6px 11px; font-size: 12px; }
+  .mode-pill, .chip-btn { padding: 5px 9px; font-size: 11px; }
+  .send-pill { padding: 7px 14px; font-size: 12.5px; }
+  #camBtn { width: 30px; height: 30px; font-size: 15px; }
+  .tools-row { gap: 5px; }
+}
