@@ -77,6 +77,7 @@ const store = (function () {
   if (typeof d.photo !== 'string') d.photo = '';
   if (typeof d.googlePicture !== 'string') d.googlePicture = '';
   if (typeof d.phoneVerified !== 'boolean') d.phoneVerified = false;
+  if (d.draft && typeof d.draft !== 'object') d.draft = null;
   if (!d.presets || typeof d.presets !== 'object') {
     d.presets = {};
     if (d.preset && typeof d.preset === 'object') d.presets.code = { on: !!d.preset.on, text: String(d.preset.text || '') };
@@ -329,6 +330,7 @@ async function pullProfile() {
     renderPresets();
     paintName();
     paintProfileCard();
+if (store.draft) restoreDraft();
     renderMemoryBox();
     return;
   }
@@ -1230,12 +1232,49 @@ async function tryLocal(reply, text, photo, cloudErr) {
   }
 }
 
+/* المسوّدة ملك الكومبوزر، مش ملك الزرار: بتتحفظ قبل ما شاشة الدخول تظهر،
+   وبترجع مكانها لو قفلها، وبتتبعت لوحدها أول ما الدخول ينجح. */
+function saveDraft(text, photo) {
+  store.draft = { text: String(text || ''), photo: String(photo || ''), at: Date.now() };
+  saveLocal();
+}
+
+function clearDraft() {
+  store.draft = null;
+  saveLocal();
+}
+
+function restoreDraft() {
+  const d = store.draft;
+  if (!d) return false;
+  const inp = $('#chatInput');
+  if (inp && !inp.value.trim()) inp.value = d.text || '';
+  if (d.photo && !xpenItem) {
+    xpenItem = { dataUrl: d.photo, mode: (d.mode || ''), text: (d.text2 || '') };
+    renderAttach();
+  }
+  return true;
+}
+
 async function sendChat() {
   if (busy) { if (abortCtl) abortCtl.abort(); return; }
   const input = $('#chatInput');
   let text = input.value.trim();
   const photo = chatPhoto;
   if (!text && !photo) return;
+
+  /* الرسالة بتتحفظ قبل أي حاجة، فمفيش طريق تضيع فيه */
+  saveDraft(text, photo);
+
+  /* مش مسجل؟ الشاشة تظهر، ولو قفلها الكلام يفضل في الخانة زي ما هو */
+  if (!sessionToken()) {
+    const ok = await requireSignIn(false);
+    if (!ok) {
+      const inp = $('#chatInput');
+      if (inp && !inp.value.trim()) inp.value = text;
+      return;
+    }
+  }
 
   store.messages.push({ role: 'user', text, photo: photo || '' });
   if (photo && xpenItem && (xpenItem.mode || xpenItem.text)) {
@@ -1246,6 +1285,7 @@ async function sendChat() {
   input.value = '';
   chatPhoto = '';
   xpenItem = null;
+  clearDraft();
   renderAttach();
   renderChat();
   save();
@@ -1287,7 +1327,11 @@ async function sendChat() {
     } catch (e) {
       if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
         const ok = await requireSignIn(e.code === 'BAD_SESSION');
-        if (!ok) throw e;
+        if (!ok) {
+          /* قفلها: الرسالة تفضل في الشات ونرجعها للخانة كمان عشان تتبعت لما يسجل */
+          restoreDraft();
+          throw e;
+        }
         /* الرسالة لسه في الشات، فبنبعت نفسها تاني من غير ما المستخدم يعيد كتابتها */
         reply.text = '';
         reply.sources = [];
