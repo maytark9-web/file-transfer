@@ -227,6 +227,15 @@ async function pullFromServer() {
    ده بيتحفظ في جدول لوحده على السيرفر، ومسح المحادثات مش بيلمسه. */
 let profileTimer = null;
 
+/* «فيه حاجة ثابتة» مش معناها إن الصف موجود — ممكن يكون فيه بس مفاتيح البرومبتين الفاضية. */
+function hasPermanent(p) {
+  if (!p) return false;
+  if (typeof p.name === 'string' && p.name.trim()) return true;
+  if (Array.isArray(p.rules) && p.rules.length) return true;
+  const pr = p.presets || {};
+  return ['code', 'study'].some((id) => pr[id] && (pr[id].on || String(pr[id].text || '').trim()));
+}
+
 function profilePayload() {
   return {
     name: store.name || '',
@@ -267,7 +276,7 @@ async function pullProfile() {
   const data = await apiCall('/api/profile');
   const p = data.profile || {};
   const at = Number(data.updated_at || 0);
-  const serverHas = !!data.exists && !!(p.name || (p.rules && p.rules.length) || (p.presets && Object.keys(p.presets).length) || p.identity);
+  const serverHas = !!data.exists && (hasPermanent(p) || !!(p.identity && p.identity.trim()));
   if (serverHas && at > Number(store.profileAt || 0)) {
     store.name = typeof p.name === 'string' ? p.name : '';
     store.rules = Array.isArray(p.rules) ? p.rules : [];
@@ -285,7 +294,7 @@ async function pullProfile() {
      كده صف فاضي مش بيمسح قواعدك اللي على الموبايل. */
   if (!serverHas || at < Number(store.profileAt || 0)) {
     const local = profilePayload();
-    if (local.name || local.rules.length || Object.keys(local.presets).length) await pushProfile();
+    if (hasPermanent(local)) await pushProfile();
   }
 }
 
