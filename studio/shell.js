@@ -81,34 +81,13 @@
     });
   });
 
-  /* ---------- أوضاع الكومبوزر ---------- */
-  var PREFIX = {
-    code: 'اكتب الكود كامل وجاهز للتشغيل، من غير شرح طويل.\n\n',
-    explain: 'اشرح ببساطة وبالعامية المصرية، خطوة خطوة.\n\n'
-  };
-  var mode = 'chat';
-  function paintModes() {
-    $$('.mode-pill[data-mode]').forEach(function (p) { p.classList.toggle('active', p.dataset.mode === mode); });
-  }
-  $$('.mode-pill[data-mode]').forEach(function (p) {
-    p.addEventListener('click', function () { mode = p.dataset.mode; paintModes(); });
-  });
+  /* ---------- الكومبوزر: الخانة بتكبر لوحدها ---------- */
   var ta0 = $('#chatInput');
   if (ta0) {
     ta0.addEventListener('input', function () {
       ta0.style.height = 'auto';
       ta0.style.height = Math.min(ta0.scrollHeight, 150) + 'px';
     });
-  }
-  var sendBtn = $('#chatSend');
-  if (sendBtn) {
-    sendBtn.addEventListener('click', function () {
-      var ta = $('#chatInput');
-      var pre = PREFIX[mode] || '';
-      if (pre && ta && ta.value.trim()) ta.value = pre + ta.value.trim();
-      mode = 'chat';
-      paintModes();
-    }, true);
   }
 
   /* ---------- صناديق الكود: نسخ وتنزيل وتشغيل ---------- */
