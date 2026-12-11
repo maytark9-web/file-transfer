@@ -25,7 +25,7 @@
   if ($('#modelPill')) $('#modelPill').addEventListener('click', function () { showView('trainView'); });
 
   /* ---------- قائمة المحادثات (محادثة واحدة دلوقتي) ---------- */
-  function store() { try { return (typeof store !== 'undefined' && store) ? store : null; } catch (e) { return null; } }
+  function kinoStore() { try { return (typeof store !== 'undefined' && store) ? store : null; } catch (e) { return null; } }
   function repaint() {
     if (typeof window.renderChat === 'function') window.renderChat();
   }
@@ -33,7 +33,7 @@
     var box = $('#chatList');
     if (!box) return;
     box.textContent = '';
-    var st = store();
+    var st = kinoStore();
     var msgs = (st && st.messages) || [];
     var title = 'محادثة جديدة';
     for (var i = 0; i < msgs.length; i++) {
@@ -58,7 +58,7 @@
   }
 
   function newChat() {
-    var st = store();
+    var st = kinoStore();
     if (st) { st.messages = []; st.draft = null; }
     try { if (typeof window.save === 'function') window.save(); } catch (e) {}
     repaint();
@@ -167,7 +167,7 @@
 
   /* app.js بيرسم كارت ترحيب لما مفيش رسايل؛ الهيرو بتاعنا هو اللي بيقوم بالدور */
   function dropWelcome() {
-    var st = store();
+    var st = kinoStore();
     if (!st || !Array.isArray(st.messages) || st.messages.length) return;
     var inner = $('#chatInner');
     if (inner && inner.children.length) inner.textContent = '';
