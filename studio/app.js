@@ -73,6 +73,10 @@ const store = (function () {
   if (typeof d.name !== 'string') d.name = '';
   if (typeof d.identity !== 'string') d.identity = '';
   if (typeof d.profileAt !== 'number') d.profileAt = 0;
+  if (typeof d.phone !== 'string') d.phone = '';
+  if (typeof d.photo !== 'string') d.photo = '';
+  if (typeof d.googlePicture !== 'string') d.googlePicture = '';
+  if (typeof d.phoneVerified !== 'boolean') d.phoneVerified = false;
   if (!d.presets || typeof d.presets !== 'object') {
     d.presets = {};
     if (d.preset && typeof d.preset === 'object') d.presets.code = { on: !!d.preset.on, text: String(d.preset.text || '') };
@@ -270,7 +274,10 @@ function profilePayload() {
   return {
     name: store.name || '',
     rules: Array.isArray(store.rules) ? store.rules : [],
-    presets: store.presets && typeof store.presets === 'object' ? store.presets : {}
+    presets: store.presets && typeof store.presets === 'object' ? store.presets : {},
+    phone: store.phone || '',
+    photo: store.photo || '',
+    google_picture: store.googlePicture || ''
   };
 }
 
@@ -312,11 +319,16 @@ async function pullProfile() {
     store.rules = Array.isArray(p.rules) ? p.rules : [];
     store.presets = p.presets && typeof p.presets === 'object' ? p.presets : {};
     store.identity = typeof p.identity === 'string' ? p.identity : '';
+    store.phone = typeof p.phone === 'string' ? p.phone : '';
+    store.photo = typeof p.photo === 'string' ? p.photo : '';
+    store.googlePicture = typeof p.google_picture === 'string' ? p.google_picture : '';
+    store.phoneVerified = !!p.phone_verified;
     store.profileAt = at;
     saveLocal();
     renderRules();
     renderPresets();
     paintName();
+    paintProfileCard();
     renderMemoryBox();
     return;
   }
@@ -326,6 +338,69 @@ async function pullProfile() {
     const local = profilePayload();
     if (hasPermanent(local)) await pushProfile();
   }
+}
+
+/* الرقم اللي بيكتبه هو رقمه هو، مش رقم متأكد منه: التحقق بالرسائل لسه مش شغال،
+   فبيظهر جنبه «غير موثّق» لحد ما التحقق الحقيقي يتوفر. */
+function paintProfileCard() {
+  const img = $('#avatarImg');
+  const ph = $('#phoneInput');
+  const st = $('#phoneState');
+  if (ph && document.activeElement !== ph) ph.value = store.phone || '';
+  const src = store.photo
+    ? WORKER + '/api/asset/' + encodeURIComponent(store.photo) + '?t=' + encodeURIComponent(sessionToken() || '')
+    : (store.googlePicture || '');
+  if (img) {
+    if (src) { img.src = src; img.style.display = ''; } else { img.removeAttribute('src'); img.style.display = 'none'; }
+  }
+  if (st) {
+    if (!store.phone) {
+      st.textContent = 'مفيش رقم متسجل. اللي هتكتبه بيظهر للناس على إنه غير موثّق.';
+    } else if (store.phoneVerified) {
+      st.textContent = 'موثّق.';
+    } else {
+      st.textContent = 'غير موثّق — ده رقم كتبته إنت بنفسك، ومحدش أكده برسالة. التحقق بالرسائل لسه مش شغال.';
+    }
+  }
+}
+
+/* الصورة بتتصغر على الجهاز وبعدين بتترفع، وبتتخزن مع باقي الملفات على السيرفر. */
+function uploadAvatar(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    if (!/^image\//.test(file.type || '')) return reject(new Error('اختار صورة'));
+    const rd = new FileReader();
+    rd.onerror = () => reject(new Error('الصورة مش مقروءة'));
+    rd.onload = () => {
+      const im = new Image();
+      im.onerror = () => reject(new Error('الصورة مش مقروءة'));
+      im.onload = async () => {
+        const side = Math.min(im.width, im.height);
+        const size = Math.min(256, side);
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        const cx = cv.getContext('2d');
+        cx.drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, size, size);
+        const dataUrl = cv.toDataURL('image/jpeg', 0.85);
+        try {
+          const res = await fetch(WORKER + '/api/profile/photo', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+            body: JSON.stringify({ dataUrl })
+          });
+          let data = null;
+          try { data = await res.json(); } catch (e) { data = null; }
+          if (!res.ok || !data || !data.ok) throw new Error(String((data && data.error) || ('HTTP ' + res.status)));
+          store.photo = String(data.photo || '');
+          saveLocal();
+          paintProfileCard();
+          resolve(data);
+        } catch (e) { reject(e); }
+      };
+      im.src = String(rd.result || '');
+    };
+    rd.readAsDataURL(file);
+  });
 }
 
 function paintName() {
@@ -2288,6 +2363,30 @@ if ($('#pullBtn')) $('#pullBtn').addEventListener('click', pullNow);
 if ($('#wipeBtn')) $('#wipeBtn').addEventListener('click', wipeChats);
 if ($('#resetBtn')) $('#resetBtn').addEventListener('click', resetPermanent);
 if ($('#signOutBtn')) $('#signOutBtn').addEventListener('click', signOut);
+if ($('#phoneInput')) {
+  $('#phoneInput').addEventListener('input', () => {
+    const v = $('#phoneInput').value.replace(/[^0-9+]/g, '').slice(0, 20);
+    if (v !== $('#phoneInput').value) $('#phoneInput').value = v;
+    store.phone = v;
+    store.phoneVerified = false;
+    saveLocal();
+    paintProfileCard();
+    scheduleProfileSync();
+  });
+}
+
+if ($('#avatarInput')) {
+  $('#avatarInput').addEventListener('change', () => {
+    const f = $('#avatarInput').files && $('#avatarInput').files[0];
+    uploadAvatar(f).catch((e) => {
+      const st = $('#phoneState');
+      if (st) st.textContent = 'الصورة ما اترفعتش: ' + String((e && e.message) || e);
+    });
+  });
+}
+
+paintProfileCard();
+
 if ($('#nameInput')) {
   $('#nameInput').addEventListener('input', () => {
     store.name = $('#nameInput').value.trim();
