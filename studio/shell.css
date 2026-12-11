@@ -260,3 +260,7 @@ html[data-theme] body{background:var(--bg);color:var(--text)}
   #camBtn { width: 30px; height: 30px; font-size: 15px; }
   .tools-row { gap: 5px; }
 }
+
+@media (max-width: 520px) {
+  .tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+}
