@@ -81,7 +81,7 @@
     var l = document.createElement('link');
     l.id = 'kinoCardCss';
     l.rel = 'stylesheet';
-    l.href = '../signin-card.css?v=1';
+    l.href = '../signin-card.css?v=2';
     document.head.appendChild(l);
   }
 
