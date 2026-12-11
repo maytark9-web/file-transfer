@@ -21,6 +21,27 @@ const API_PROFILE = WORKER + '/api/profile';
 const IDENTITY = 'ibrahim-tarek';
 async function currentUser() { return IDENTITY; }
 
+/* تسجيل الدخول بجوجل. المعرّف اللي بيتحدد بيه صاحب البيانات بقى من التوكن اللي
+   السيرفر بيديه بعد ما يتأكد من توكن جوجل — مش من أي حاجة الصفحة بتقولها. */
+const GOOGLE_CLIENT_ID = '387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com';
+const SESSION_KEY = 'kino_session';
+
+function sessionToken() {
+  try { return localStorage.getItem(SESSION_KEY) || ''; } catch (e) { return ''; }
+}
+
+function setSession(t) {
+  try {
+    if (t) localStorage.setItem(SESSION_KEY, t);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) {}
+}
+
+function authHeaders() {
+  const t = sessionToken();
+  return t ? { Authorization: 'Bearer ' + t } : {};
+}
+
 const $ = (s) => document.querySelector(s);
 
 const DEFAULT_CODE = [
@@ -88,7 +109,9 @@ async function apiCall(path, opts) {
   const user = await currentUser();
   const sep = path.indexOf('?') >= 0 ? '&' : '?';
   const url = WORKER + path + sep + 'user=' + encodeURIComponent(user);
-  const res = await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}));
+  const o = Object.assign({ cache: 'no-store' }, opts || {});
+  o.headers = Object.assign({}, o.headers || {}, authHeaders());
+  const res = await fetch(url, o);
   let data = null;
   try { data = await res.json(); } catch (e) { data = null; }
   if (!res.ok || !data || data.ok === false) {
@@ -126,7 +149,7 @@ async function pushChat() {
   const user = await currentUser();
   const res = await fetch(API_CHATS, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify({ user, id: store.chatId, messages: serverCopy(store.messages) })
   });
   let data = null;
@@ -259,7 +282,7 @@ async function pushProfile() {
   const user = await currentUser();
   const res = await fetch(API_PROFILE, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify({ user, profile: profilePayload() })
   });
   let data = null;
@@ -303,6 +326,102 @@ function paintName() {
   if (inp && document.activeElement !== inp) inp.value = store.name || '';
 }
 
+/* ---------- تسجيل الدخول بجوجل ---------- */
+let gisTried = 0;
+
+function initGoogle() {
+  if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
+  try {
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: onGoogleCredential,
+      auto_select: false,
+      cancel_on_tap_outside: true
+    });
+    const slot = $('#gsiButton');
+    if (slot && !slot.dataset.done) {
+      window.google.accounts.id.renderButton(slot, {
+        theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar'
+      });
+      slot.dataset.done = '1';
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function bootGoogle() {
+  if (initGoogle()) return;
+  gisTried += 1;
+  if (gisTried < 20) setTimeout(bootGoogle, 500);
+  else {
+    const line = $('#accountLine');
+    if (line && !sessionToken()) line.textContent = 'زرار جوجل مش راضي ينزل — يمكن مانع إعلانات أو الشبكة. جرّب تحديث الصفحة.';
+  }
+}
+
+async function onGoogleCredential(resp) {
+  if (!resp || !resp.credential) return;
+  const line = $('#accountLine');
+  if (line) line.textContent = 'بنتأكد من حساب جوجل...';
+  try {
+    const r = await fetch(WORKER + '/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential })
+    });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok || !d || d.ok === false) throw new Error(String((d && d.error) || ('HTTP ' + r.status)));
+    setSession(d.token);
+    await renderAccount();
+    await pullProfile();
+    await pullFromServer();
+    toast('اتسجلت الدخول' + (d.email ? ': ' + d.email : ''));
+    if (d.migrated) toast('محادثاتك القديمة اتنقلت لحسابك');
+  } catch (e) {
+    if (line) line.textContent = 'تسجيل الدخول مش راضي يتم: ' + errText(e);
+    toast('تسجيل الدخول مش راضي يتم');
+  }
+}
+
+async function renderAccount() {
+  const line = $('#accountLine');
+  const out = $('#signOutBtn');
+  const slot = $('#gsiButton');
+  if (!line) return;
+  if (!sessionToken()) {
+    line.textContent = 'مش مسجل دخول. سجّل بجوجل عشان بياناتك تبقى مربوطة بحسابك ومحمية.';
+    if (out) out.hidden = true;
+    if (slot) slot.hidden = false;
+    return;
+  }
+  try {
+    const r = await fetch(WORKER + '/api/auth/me', { headers: authHeaders() });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok || !d || d.ok === false) throw new Error(String((d && d.error) || ('HTTP ' + r.status)));
+    line.textContent = 'مسجل دخول: ' + (d.email || d.user);
+    if (out) out.hidden = false;
+    if (slot) slot.hidden = true;
+  } catch (e) {
+    setSession('');
+    line.textContent = 'الجلسة انتهت. سجّل الدخول تاني.';
+    if (out) out.hidden = true;
+    if (slot) slot.hidden = false;
+  }
+}
+
+function signOut() {
+  setSession('');
+  try {
+    if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+  } catch (e) {}
+  renderAccount();
+  toast('خرجت من الحساب');
+}
+
 /* ---------- صندوق السيرفر في تبويب التدريب ---------- */
 function summaryBlock(label, text, emptyNote) {
   const wrap = el('div', null, '');
@@ -341,7 +460,7 @@ async function summarizeNow() {
   const user = await currentUser();
   const res = await fetch(API_MEMORY + '/summarize', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify({ user, id: store.chatId })
   });
   let data = null;
@@ -388,7 +507,10 @@ async function resetPermanent() {
   const word = window.prompt('اكتب الكلمة دي بالظبط عشان يتم: امسح بياناتي');
   if (!word || word.trim() !== 'امسح بياناتي') { toast('اتلغى — مفيش حاجة اتمسحت'); return; }
   const user = await currentUser();
-  const res = await fetch(API_PROFILE + '?confirm=reset-permanent&user=' + encodeURIComponent(user), { method: 'DELETE' });
+  const res = await fetch(API_PROFILE + '?confirm=reset-permanent&user=' + encodeURIComponent(user), {
+    method: 'DELETE',
+    headers: authHeaders()
+  });
   let data = null;
   try { data = await res.json(); } catch (e) { data = null; }
   if (!res.ok || !data || data.ok === false) {
@@ -2002,6 +2124,7 @@ if ($('#summarizeBtn')) {
 if ($('#pullBtn')) $('#pullBtn').addEventListener('click', pullNow);
 if ($('#wipeBtn')) $('#wipeBtn').addEventListener('click', wipeChats);
 if ($('#resetBtn')) $('#resetBtn').addEventListener('click', resetPermanent);
+if ($('#signOutBtn')) $('#signOutBtn').addEventListener('click', signOut);
 if ($('#nameInput')) {
   $('#nameInput').addEventListener('input', () => {
     store.name = $('#nameInput').value.trim();
@@ -2025,4 +2148,6 @@ renderPresets();
 renderUsage();
 renderAttach();
 renderMemoryBox();
+renderAccount();
+bootGoogle();
 pullProfile().catch(() => {}).then(() => pullFromServer());

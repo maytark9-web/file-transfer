@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://maytark-ai.maytark.workers.dev; frame-src 'self'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src https://maytark-ai.maytark.workers.dev https://accounts.google.com; frame-src 'self' https://accounts.google.com; base-uri 'none'; form-action 'none'" />
   <title>Kino — Studio</title>
   <script>
   /* الشكل: بيقرأ الاختيار المحفوظ قبل أي ستايل، عشان الصفحة ما ترمشش بلون غلط */
@@ -14,9 +14,10 @@
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   })();
   </script>
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=30" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=29" defer></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="app.js?v=30" defer></script>
 </head>
 <body>
   <header class="top">
@@ -83,7 +84,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=29" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=30" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -142,6 +143,16 @@
           </div>
         </div>
         <div id="presetList"></div>
+
+        <div class="box">
+          <h3>تسجيل الدخول</h3>
+          <p class="hint">الدخول بجوجل هو اللي بيربط بياناتك بحسابك. السيرفر بيتأكد من توكن جوجل بنفسه، وبعدها بيديك جلسة موقّعة هو اللي بتمشي بيها طلباتك. من غير ما تسجل، أي حد يعرف لينك الصفحة يقدر يوصل لبياناتك.</p>
+          <div class="hint" id="accountLine">بيتحقق...</div>
+          <div class="row">
+            <div id="gsiButton"></div>
+            <button class="btn" id="signOutBtn" hidden>خروج من الحساب</button>
+          </div>
+        </div>
 
         <div class="box">
           <h3>حسابك على السيرفر</h3>
