@@ -20,12 +20,12 @@
     color:var(--ink);
     font-family:"Segoe UI","Noto Kufi Arabic","Noto Sans Arabic",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
     display:flex; align-items:center; justify-content:center;
-    padding:20px; padding-bottom:calc(20px + env(safe-area-inset-bottom));
+    padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom));
   }
 
   .card{
     position:relative;
-    width:100%; max-width:360px;
+    width:100%; max-width:min(360px, 100%);
     background:var(--card);
     border:1px solid var(--line);
     border-radius:22px;
