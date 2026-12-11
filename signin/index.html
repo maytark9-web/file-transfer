@@ -46,7 +46,8 @@
   h1{font-size:19px; margin:0 0 4px; text-align:center; font-weight:700}
   .sub{margin:0 0 16px; text-align:center; color:var(--mute); font-size:13px; line-height:1.6}
 
-  .rows{border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:16px}
+  .rows{border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:16px; display:none}
+  .rows.on{display:block}
   .row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; background:#11151d}
   .row + .row{border-top:1px solid var(--line)}
   .row .k{color:var(--mute); font-size:13px; white-space:nowrap}
@@ -79,9 +80,9 @@
     <h1 id="t">تسجيل الدخول</h1>
     <p class="sub">عشان نحفظ محادثاتك على سيرفرك وتلاقيها من أي جهاز.</p>
 
-    <div class="rows">
-      <div class="row"><span class="k">الاسم</span><span class="v" id="vName">—</span></div>
-      <div class="row"><span class="k">رقم الهاتف</span><span class="v" id="vPhone">—</span></div>
+    <div class="rows" id="rows">
+      <div class="row"><span class="k">الاسم</span><span class="v" id="vName"></span></div>
+      <div class="row"><span class="k">رقم الهاتف</span><span class="v" id="vPhone">لسه مش متسجل</span></div>
     </div>
 
     <div class="gwrap"><div id="gslot"></div></div>
@@ -112,8 +113,9 @@
   }
 
   function fill(name, email, picture) {
-    document.getElementById('vName').textContent = name || email || '—';
-    document.getElementById('vPhone').innerHTML = '—';
+    document.getElementById('vName').textContent = name || email || '';
+    document.getElementById('vPhone').innerHTML = 'لسه مش متسجل';
+    document.getElementById('rows').className = 'rows on';
     if (picture) {
       document.getElementById('av').innerHTML = '<img alt="" src="' + picture.replace(/"/g, '') + '">';
     }
