@@ -197,8 +197,9 @@ async function pullFromServer() {
   const remoteAt = chat ? Number(chat.updated_at || 0) : 0;
   const hasRemote = chat && Array.isArray(chat.messages) && chat.messages.length;
   try {
-    if (hasRemote && remoteAt > Number(store.savedAt || 0)) adoptRemote(chat);
-    else if (store.messages.length && remoteAt !== Number(store.savedAt || 0)) await pushChat();
+    const localAt = Number(store.savedAt || 0);
+    if (hasRemote && remoteAt > localAt) adoptRemote(chat);
+    else if (store.messages.length && (!hasRemote || localAt > remoteAt)) await pushChat();
   } catch (e) {
     SYNC.online = false;
     SYNC.error = errText(e);
