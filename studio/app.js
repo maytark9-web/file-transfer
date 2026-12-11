@@ -63,6 +63,8 @@ const store = (function () {
   if (!d || typeof d !== 'object') d = {};
   if (!Array.isArray(d.rules)) d.rules = [];
   if (!Array.isArray(d.messages)) d.messages = [];
+  /* ردود فاضية قديمة من أيام قفل الدخول: مالهاش لازمة ومابنسيبهاش في الشات */
+  d.messages = d.messages.filter((m) => m && (m.role === 'user' || m.text || m.image || (Array.isArray(m.sources) && m.sources.length)));
   if (!Array.isArray(d.examples)) d.examples = [];
   if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
   if (typeof d.model !== 'string') d.model = '';
@@ -209,6 +211,7 @@ function adoptRemote(chat) {
     if (m && typeof m.image === 'string') c.image = m.image;
     return c;
   });
+  store.messages = store.messages.filter((m) => m && (m.role === 'user' || m.text || m.image || (Array.isArray(m.sources) && m.sources.length)));
   store.savedAt = Number(chat.updated_at || 0);
   saveLocal();
   renderChat();
@@ -876,6 +879,7 @@ function messageNode(m) {
   }
   const card = el('div', 'card');
   if (m.text) card.appendChild(markdownNode(m.text));
+  else if (!m.image) card.appendChild(el('div', 'typing', '···'));
   wrap.appendChild(card);
   if (Array.isArray(m.sources) && m.sources.length) {
     const box = el('div', 'sources');
@@ -1347,8 +1351,6 @@ async function sendChat() {
     } else if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
       reply.text = '**محتاج تسجيل الدخول بجوجل.**\n\nرسالتك محفوظة هنا. سجّل الدخول وبعدها اضغط إرسال تاني، أو سجّل من تاب «التدريب والذاكرة».';
       reply.intent = 'محتاج دخول';
-    } else if (cloudOutage(e)) {
-      await tryLocal(reply, text, photo, e);
     } else {
       reply.text = '**السيرفر مش راد دلوقتي.**\n\n' + errText(e) + '\n\nمفيش رد قالب بديل من الصفحة. جرّب تاني بعد شوية.';
       reply.intent = 'خطأ';
@@ -1357,6 +1359,11 @@ async function sendChat() {
     busy = false;
     abortCtl = null;
     btn.textContent = 'إرسال';
+    /* الرد الفاضي مابيسيبش فقاعة فاضية في الشات */
+    if (!reply.text && !reply.image) {
+      const i = store.messages.indexOf(reply);
+      if (i >= 0) store.messages.splice(i, 1);
+    }
     renderChat();
     save();
   }
