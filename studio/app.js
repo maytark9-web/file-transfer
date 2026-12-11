@@ -411,47 +411,54 @@ function paintName() {
 /* ---------- شاشة الدخول اللي بتظهر وقت الإرسال، مش عند فتح الصفحة ---------- */
 let signInPending = null;
 
+const SIGNIN_CSS = `
+.kscrim{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:rgba(6,8,12,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  font-family:"Segoe UI","Noto Kufi Arabic",system-ui,-apple-system,sans-serif;color:#f2f4f8}
+.kcard{position:relative;width:100%;max-width:360px;background:#14171f;border:1px solid #232833;border-radius:22px;
+  padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.04) inset;text-align:center}
+.kx{position:absolute;top:12px;left:12px;width:34px;height:34px;padding:0;display:grid;place-items:center;
+  border:1px solid #232833;border-radius:50%;background:#1b1f29;color:#9aa3b2;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kx:hover{background:#232833;color:#f2f4f8}
+.kx svg{width:15px;height:15px;display:block}
+.kav{width:74px;height:74px;margin:6px auto 12px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(135deg,#7c8cff,#e46bb0);box-shadow:0 0 0 1px #232833,0 0 0 4px rgba(124,140,255,.10);
+  color:#fff;font-size:26px;font-weight:700}
+.kt{font-size:19px;margin:0 0 4px;font-weight:700}
+.ksub{margin:0 0 16px;color:#9aa3b2;font-size:13px;line-height:1.65}
+.kg{display:flex;justify-content:center;min-height:44px}
+.kg > div{width:100% !important}
+.kfine{margin:12px 0 0;color:#9aa3b2;font-size:11.5px;line-height:1.65}
+.kalt{margin:8px 0 0;color:#7b8393;font-size:11.5px;line-height:1.6;border-top:1px solid #232833;padding-top:9px}
+.kerr{margin:10px 0 0;color:#f0a7a7;font-size:12.5px;line-height:1.6;min-height:0}
+`;
+const SIGNIN_HTML = `<div class="kcard" role="dialog" aria-modal="true" aria-label="تسجيل الدخول">
+  <button class="kx" type="button" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="kav">K</div>
+  <h2 class="kt">تسجيل الدخول</h2>
+  <p class="ksub">__SUB__</p>
+  <div class="kg" id="__SLOT__"></div>
+  <p class="kfine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
+  <p class="kalt">طريقة تانية للدخول (زي رقم الموبايل) هتتضاف بعدين.</p>
+  <p class="kerr" id="__ERR__"></p>
+</div>`;
+
 function requireSignIn(expired) {
   if (signInPending) return signInPending;
+  const EXPIRED_TEXT = 'الجلسة انتهت. سجّل بجوجل تاني ورسالتك هتتبعت لوحدها زي ما هي.';
+  const NEEDED_TEXT = 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل بجوجل ورسالتك هتتبعت لوحدها من غير ما تعيد كتابتها.';
   signInPending = new Promise((resolve) => {
     const wrap = document.createElement('div');
     wrap.id = 'signInScreen';
+    wrap.className = 'kscrim';
     wrap.setAttribute('dir', 'rtl');
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(8,10,14,.72);display:flex;align-items:center;justify-content:center;padding:18px';
-
-    const card = document.createElement('div');
-    card.style.cssText = 'background:#1b1d22;color:#eceef2;border:1px solid #343942;border-radius:18px;padding:22px 20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)';
-
-    const h = el('div', null, 'تسجيل الدخول');
-    h.style.cssText = 'font-size:18px;font-weight:800;margin-bottom:8px';
-    card.appendChild(h);
-
-    const p = el('div', null, expired
-      ? 'الجلسة انتهت. سجّل بجوجل تاني ورسالتك هتتبعت لوحدها زي ما هي.'
-      : 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل بجوجل ورسالتك هتتبعت لوحدها من غير ما تعيد كتابتها.');
-    p.style.cssText = 'font-size:13.5px;line-height:1.75;color:#c3c9d4;margin-bottom:16px';
-    card.appendChild(p);
-
-    const slot = el('div', null, '');
-    slot.style.cssText = 'display:flex;justify-content:center;margin-bottom:14px';
-    card.appendChild(slot);
-
-    const alt = el('div', null, 'طريقة تانية للدخول (زي رقم الموبايل) هتتضاف هنا بعدين.');
-    alt.style.cssText = 'font-size:12px;color:#8b93a1;line-height:1.7;border-top:1px solid #2c3038;padding-top:10px';
-    card.appendChild(alt);
-
-    const skip = el('button', 'btn', 'مش دلوقتي');
-    skip.type = 'button';
-    skip.style.cssText = 'margin-top:12px;background:none;border:0;color:#9aa2b1;font-size:13px;cursor:pointer;width:auto';
-    skip.addEventListener('click', () => close(false));
-    card.appendChild(skip);
-
-    const err = el('div', null, '');
-    err.style.cssText = 'color:#f28b82;font-size:12.5px;margin-top:8px';
-    card.appendChild(err);
-
-    wrap.appendChild(card);
+    wrap.innerHTML = '<style>' + SIGNIN_CSS + '</style>' +
+      SIGNIN_HTML.replace('__SUB__', expired ? EXPIRED_TEXT : NEEDED_TEXT)
+                 .replace('__SLOT__', 'kinoGslot').replace('__ERR__', 'kinoErr');
     document.body.appendChild(wrap);
+
+    const slot = wrap.querySelector('#kinoGslot');
+    const err = wrap.querySelector('#kinoErr');
 
     function close(ok) {
       if (wrap.parentNode) wrap.remove();
@@ -459,9 +466,14 @@ function requireSignIn(expired) {
       resolve(ok);
     }
 
+    wrap.querySelector('.kx').addEventListener('click', () => close(false));
+
+    let tries = 0;
     const paint = () => {
+      tries++;
       if (!(window.google && window.google.accounts && window.google.accounts.id)) {
-        setTimeout(paint, 500);
+        if (tries < 24) { setTimeout(paint, 500); return; }
+        err.textContent = 'زرار جوجل مش نازل على الصفحة دي. حدّث الصفحة وجرّب تاني.';
         return;
       }
       try {
@@ -489,7 +501,7 @@ function requireSignIn(expired) {
           cancel_on_tap_outside: false
         });
         window.google.accounts.id.renderButton(slot, {
-          theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar'
+          theme: 'filled_white', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar', width: 300
         });
       } catch (e) {
         err.textContent = 'زرار جوجل مش راضي ينزل. حدّث الصفحة وجرّب تاني.';

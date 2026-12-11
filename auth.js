@@ -72,70 +72,76 @@
     });
   }
 
+  var CARD_CSS = '\n.kscrim{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;\n  background:rgba(6,8,12,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);\n  font-family:"Segoe UI","Noto Kufi Arabic",system-ui,-apple-system,sans-serif;color:#f2f4f8}\n.kcard{position:relative;width:100%;max-width:360px;background:#14171f;border:1px solid #232833;border-radius:22px;\n  padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.04) inset;text-align:center}\n.kx{position:absolute;top:12px;left:12px;width:34px;height:34px;padding:0;display:grid;place-items:center;\n  border:1px solid #232833;border-radius:50%;background:#1b1f29;color:#9aa3b2;cursor:pointer;-webkit-tap-highlight-color:transparent}\n.kx:hover{background:#232833;color:#f2f4f8}\n.kx svg{width:15px;height:15px;display:block}\n.kav{width:74px;height:74px;margin:6px auto 12px;border-radius:50%;display:grid;place-items:center;\n  background:linear-gradient(135deg,#7c8cff,#e46bb0);box-shadow:0 0 0 1px #232833,0 0 0 4px rgba(124,140,255,.10);\n  color:#fff;font-size:26px;font-weight:700}\n.kt{font-size:19px;margin:0 0 4px;font-weight:700}\n.ksub{margin:0 0 16px;color:#9aa3b2;font-size:13px;line-height:1.65}\n.kg{display:flex;justify-content:center;min-height:44px}\n.kg > div{width:100% !important}\n.kfine{margin:12px 0 0;color:#9aa3b2;font-size:11.5px;line-height:1.65}\n.kalt{margin:8px 0 0;color:#7b8393;font-size:11.5px;line-height:1.6;border-top:1px solid #232833;padding-top:9px}\n.kerr{margin:10px 0 0;color:#f0a7a7;font-size:12.5px;line-height:1.6;min-height:0}\n';
+  var CARD_HTML = '<div class="kcard" role="dialog" aria-modal="true" aria-label="تسجيل الدخول">\n  <button class="kx" type="button" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>\n  <div class="kav">K</div>\n  <h2 class="kt">تسجيل الدخول</h2>\n  <p class="ksub">__SUB__</p>\n  <div class="kg" id="__SLOT__"></div>\n  <p class="kfine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>\n  <p class="kalt">طريقة تانية للدخول (زي رقم الموبايل) هتتضاف بعدين.</p>\n  <p class="kerr" id="__ERR__"></p>\n</div>';
+
   function askToSignIn(expired) {
     if (pending) return pending;
     pending = new Promise(function (resolve) {
       var wrap = document.createElement('div');
       wrap.id = 'kinoSignInScreen';
+      wrap.className = 'kscrim';
       wrap.setAttribute('dir', 'rtl');
-      wrap.style.cssText = [
-        'position:fixed', 'inset:0', 'z-index:2147483000', 'background:rgba(8,10,14,.72)',
-        'display:flex', 'align-items:center', 'justify-content:center', 'padding:18px',
-        'font-family:system-ui,-apple-system,sans-serif'
-      ].join(';');
-
-      var card = document.createElement('div');
-      card.style.cssText = [
-        'background:#1b1d22', 'color:#eceef2', 'border:1px solid #343942', 'border-radius:18px',
-        'padding:22px 20px', 'max-width:420px', 'width:100%', 'text-align:center',
-        'box-shadow:0 18px 50px rgba(0,0,0,.5)'
-      ].join(';');
-
-      var h = document.createElement('div');
-      h.style.cssText = 'font-size:18px;font-weight:800;margin-bottom:8px';
-      h.textContent = 'تسجيل الدخول';
-      card.appendChild(h);
-
-      var p = document.createElement('div');
-      p.style.cssText = 'font-size:13.5px;line-height:1.75;color:#c3c9d4;margin-bottom:16px';
-      p.textContent = expired
+      var sub = expired
         ? 'الجلسة انتهت. سجّل بجوجل تاني ورسالتك هتتبعت لوحدها زي ما هي.'
         : 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل بجوجل ورسالتك هتتبعت لوحدها من غير ما تعيد كتابتها.';
-      card.appendChild(p);
-
-      var slot = document.createElement('div');
-      slot.style.cssText = 'display:flex;justify-content:center;margin-bottom:14px';
-      card.appendChild(slot);
-
-      var alt = document.createElement('div');
-      alt.style.cssText = 'font-size:12px;color:#8b93a1;line-height:1.7;border-top:1px solid #2c3038;padding-top:10px';
-      alt.textContent = 'طريقة تانية للدخول (زي رقم الموبايل) هتتضاف هنا بعدين.';
-      card.appendChild(alt);
-
-      var skip = document.createElement('button');
-      skip.type = 'button';
-      skip.textContent = 'مش دلوقتي';
-      skip.style.cssText = 'margin-top:12px;background:none;border:0;color:#9aa2b1;font-size:13px;cursor:pointer';
-      skip.onclick = function () { close(false); };
-      card.appendChild(skip);
-
-      var err = document.createElement('div');
-      err.style.cssText = 'color:#f28b82;font-size:12.5px;margin-top:8px';
-      card.appendChild(err);
-
-      wrap.appendChild(card);
+      wrap.innerHTML = '<style>' + CARD_CSS + '</style>' +
+        CARD_HTML.replace('__SUB__', sub).replace('__SLOT__', 'kinoGslot').replace('__ERR__', 'kinoErr');
       document.body.appendChild(wrap);
+
+      var slot = wrap.querySelector('#kinoGslot');
+      var err = wrap.querySelector('#kinoErr');
 
       function close(ok) {
         if (wrap.parentNode) wrap.remove();
         pending = null;
         resolve(ok);
       }
-      wrap.kinoClose = close;
 
-      renderButton(slot, err);
+      wrap.querySelector('.kx').addEventListener('click', function () { close(false); });
+
+      var tries = 0;
+      function paint() {
+        tries++;
+        if (!(window.google && window.google.accounts && window.google.accounts.id)) {
+          if (tries < 24) { setTimeout(paint, 500); return; }
+          err.textContent = 'زرار جوجل مش نازل على الصفحة دي. حدّث الصفحة وجرّب تاني.';
+          return;
+        }
+        try {
+          window.google.accounts.id.initialize({
+            client_id: CLIENT_ID,
+            callback: function (resp) { onCredential(resp, err, close); },
+            auto_select: false,
+            cancel_on_tap_outside: false
+          });
+          window.google.accounts.id.renderButton(slot, {
+            theme: 'filled_white', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar', width: 300
+          });
+        } catch (e) {
+          err.textContent = 'زرار جوجل مش راضي ينزل. حدّث الصفحة وجرّب تاني.';
+        }
+      }
+      paint();
     });
     return pending;
+  }
+
+  function onCredential(resp, err, close) {
+    if (!resp || !resp.credential) return;
+    nativeFetch(WORKER + '/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential })
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+    }).then(function (x) {
+      if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'تسجيل الدخول مش راضي يتم');
+      setToken(x.j.token);
+      close(true);
+    }).catch(function (e) {
+      if (err) err.textContent = 'تسجيل الدخول مش راضي يتم: ' + String((e && e.message) || e);
+    });
   }
 
   function renderButton(slot, err, tries) {
