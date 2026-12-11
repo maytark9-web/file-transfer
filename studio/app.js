@@ -77,6 +77,7 @@ const store = (function () {
   if (typeof d.profileAt !== 'number') d.profileAt = 0;
   if (typeof d.phone !== 'string') d.phone = '';
   if (typeof d.photo !== 'string') d.photo = '';
+  if (typeof d.googleName !== 'string') d.googleName = '';
   if (typeof d.googlePicture !== 'string') d.googlePicture = '';
   if (typeof d.phoneVerified !== 'boolean') d.phoneVerified = false;
   if (d.draft && typeof d.draft !== 'object') d.draft = null;
@@ -408,6 +409,16 @@ function uploadAvatar(file) {
   });
 }
 
+/* اسم جوجل من توكن الدخول: بيتستخدم بس لو البروفايل فاضي */
+function googleNameFrom(jwt) {
+  try {
+    const part = String(jwt).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = part + '==='.slice((part.length + 3) % 4);
+    const p = JSON.parse(atob(pad));
+    return String(p.name || p.given_name || '').trim();
+  } catch (e) { return ''; }
+}
+
 function paintName() {
   const inp = $('#nameInput');
   if (inp && document.activeElement !== inp) inp.value = store.name || '';
@@ -496,6 +507,8 @@ function requireSignIn(expired) {
               try { d = await r.json(); } catch (e) { d = null; }
               if (!r.ok || !d || d.ok === false) throw new Error(String((d && d.error) || ('HTTP ' + r.status)));
               setSession(d.token);
+              const gn = googleNameFrom(resp.credential);
+              if (gn) { store.googleName = gn; saveLocal(); }
               await renderAccount();
               close(true);
             } catch (e) {
@@ -579,6 +592,8 @@ async function onGoogleCredential(resp) {
     try { d = await r.json(); } catch (e) { d = null; }
     if (!r.ok || !d || d.ok === false) throw new Error(String((d && d.error) || ('HTTP ' + r.status)));
     setSession(d.token);
+    const gn = googleNameFrom(resp.credential);
+    if (gn) { store.googleName = gn; saveLocal(); }
     await renderAccount();
     await pullProfile();
     await pullFromServer();

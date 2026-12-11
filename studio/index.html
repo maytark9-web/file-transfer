@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="app.js?v=42" defer></script>
-  <script src="shell.js?v=4" defer></script>
+  <script src="app.js?v=43" defer></script>
+  <script src="shell.js?v=5" defer></script>
 </head>
 <body>
   <div class="scrim" id="scrim"></div>
@@ -52,12 +52,7 @@
       <div class="stream" id="chatBox">
         <div class="hero" id="hero">
           <h1>Kino</h1>
-          <p>مساعدك: يكتب كود ويجرّبه، يشرح ببساطة، ويولّد صور — كله من مكان واحد.</p>
-          <div class="cards-grid">
-            <button class="quick-card" type="button" data-quick="اكتب لي لعبة ثعبان بسيطة بالكيبورد والسكور">🎮 <b>لعبة</b><br>اكتب لي لعبة ثعبان بسيطة بالكيبورد والسكور</button>
-            <button class="quick-card" type="button" data-quick="اشرح لي async/await ببساطة وبالعامية المصرية">📘 <b>شرح</b><br>اشرح لي async/await ببساطة وبالعامية المصرية</button>
-            <button class="quick-card" type="button" data-quick="اعمل لي صفحة تسجيل دخول نضيفة بـHTML وCSS">🧩 <b>كود</b><br>اعمل لي صفحة تسجيل دخول نضيفة بـHTML وCSS</button>
-          </div>
+          <p id="heroLine">أهلاً بيك.</p>
         </div>
         <div class="stream-inner" id="chatInner"></div>
       </div>

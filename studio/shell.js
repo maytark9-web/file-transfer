@@ -53,6 +53,7 @@
       val.textContent = signed ? 'جاهز · جوجل' : 'جاهز · مش مسجل';
       val.style.color = signed ? '#81c995' : '#9aa0a6';
     }
+    paintHero();
     var mp = $('#modelPillText');
     if (mp) mp.textContent = (st && st.model) ? st.model : 'تلقائي';
   }
@@ -70,16 +71,20 @@
   if ($('#newChatBtn')) $('#newChatBtn').addEventListener('click', newChat);
   if ($('#topPlusBtn')) $('#topPlusBtn').addEventListener('click', newChat);
 
-  /* ---------- الهيرو: الكروت السريعة ---------- */
-  $$('.quick-card').forEach(function (c) {
-    c.addEventListener('click', function () {
-      var ta = $('#chatInput');
-      if (!ta) return;
-      ta.value = c.dataset.quick || '';
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-      ta.focus();
-    });
-  });
+  /* ---------- الهيرو: سطر ترحيب واحد، بالاسم لو داخل بحسابه ---------- */
+  function paintHero() {
+    var el = $('#heroLine');
+    if (!el) return;
+    var st = kinoStore();
+    var signed = false;
+    try { signed = !!localStorage.getItem('kino_session'); } catch (e) { signed = false; }
+    var name = '';
+    if (signed && st) {
+      name = String(st.name || '').trim();
+      if (!name) name = String(st.googleName || '').trim();
+    }
+    el.textContent = name ? ('أهلاً يا ' + name + '.') : 'أهلاً بيك.';
+  }
 
   /* ---------- الكومبوزر: الخانة بتكبر لوحدها ---------- */
   var ta0 = $('#chatInput');
@@ -167,8 +172,12 @@
     new MutationObserver(scheduleDecorate).observe(inner0, { childList: true, subtree: true, characterData: true });
   }
 
+  if ($('#nameInput')) $('#nameInput').addEventListener('input', paintHero);
+  if ($('#saveProfileBtn')) $('#saveProfileBtn').addEventListener('click', function () { setTimeout(paintHero, 300); });
+
   /* ---------- أول رسم ---------- */
   renderList();
+  paintHero();
   scheduleDecorate();
   window.addEventListener('kino:rendered', renderList);
 })();
