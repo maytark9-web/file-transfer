@@ -1318,10 +1318,6 @@ async function sendChat() {
   };
 
   try {
-    if (store.forceLocal) {
-      await tryLocal(reply, text, photo, null);
-      return;
-    }
     try {
       await attempt();
     } catch (e) {
@@ -2513,11 +2509,6 @@ $('#editBtn').addEventListener('click', () => editImage());
 $('#undoImgBtn').addEventListener('click', imgUndo);
 $('#pickImgBtn').addEventListener('click', () => $('#imgFile').click());
 $('#imgFile').addEventListener('change', pickLocalImage);
-$('#forceLocal').addEventListener('change', (e) => {
-  store.forceLocal = !!e.target.checked;
-  save();
-  $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';
-});
 $('#themeRow').addEventListener('click', (e) => {
   const b = e.target.closest ? e.target.closest('[data-theme-pref]') : null;
   if (b) setTheme(b.getAttribute('data-theme-pref'));
@@ -2581,10 +2572,6 @@ $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addR
 
 editor.value = store.canvasCode;
 applyTheme(themePref());
-if ($('#forceLocal')) {
-  $('#forceLocal').checked = !!store.forceLocal;
-  $('#localState').textContent = store.forceLocal ? 'المحلي: مختار كأساس' : 'المحلي: 127.0.0.1:8000';
-}
 renderChat();
 renderRules();
 renderExamples();

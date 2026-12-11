@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="app.js?v=38" defer></script>
+  <script src="app.js?v=39" defer></script>
 </head>
 <body>
   <header class="top">
@@ -49,14 +49,6 @@
             <button class="btn primary" id="chatSend">إرسال</button>
           </div>
           <input type="file" id="camInput" accept="image/*" capture="environment" hidden />
-          <div class="local-row">
-            <label class="local-toggle">
-              <input type="checkbox" id="forceLocal" />
-              <span>خلّي المحلي هو الأساس</span>
-            </label>
-            <span class="hint" id="localState">المحلي: 127.0.0.1:8000</span>
-          </div>
-          <p class="hint local-note">المحلي بيشتغل بس من الجهاز اللي عليه السيرفر (127.0.0.1:8000) — من الموبايل مش هيوصله. والنداء من صفحة HTTPS لـ http://127.0.0.1 مضمون في كروم على الكمبيوتر، ومش مضمون في سفاري على الآيفون.</p>
         </div>
       </div>
     </section>
