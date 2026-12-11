@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Kino</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="../auth.js?v=1"></script>
+  <script src="../auth.js?v=2"></script>
   <script src="vendor/marked.min.js"></script>
   <link rel="stylesheet" href="vendor/github-dark.min.css" />
   <script src="vendor/highlight.min.js"></script>
@@ -898,6 +898,11 @@
       el.style.color = '#81c995';
       fetch(PROXY_HEALTH).then(r => r.json()).then(j => {
         if (state.apiKey) return;
+        if (j && j.code === 'NEED_SIGN_IN') {
+          el.textContent = 'محتاج تسجيل دخول بجوجل';
+          el.style.color = '#f28b82';
+          return;
+        }
         if (j && j.providers && j.providers.gemini) return;
         el.textContent = 'السيرفر مش جاهز';
         el.style.color = '#f28b82';

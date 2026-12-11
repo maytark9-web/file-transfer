@@ -50,9 +50,13 @@
         var code = j && j.code;
         if (code !== 'NEED_SIGN_IN' && code !== 'BAD_SESSION') return res;
         if (code === 'BAD_SESSION') setToken('');
-        var retryable = typeof (init && init.body) === 'string' || !(init && init.body);
+        window.kinoNeedsSignIn = true;
+        /* الشاشة بتظهر عند الطلب اللي بيعمل حاجة (إرسال، توليد، تعديل) — مش عند فتح الصفحة
+           ولا عند فحص الحالة، عشان الصفحة تفضل مفتوحة وشغالة للكل. */
+        var isAction = !!(init && init.body);
+        if (!isAction) return res;
         return askToSignIn(code === 'BAD_SESSION').then(function (ok) {
-          if (!ok || !retryable) return res;
+          if (!ok) return res;
           return once();
         });
       });
