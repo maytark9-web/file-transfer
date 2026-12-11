@@ -1,1 +1,0 @@
-try{var r=indexedDB.open('studio_demo',1);r.onupgradeneeded=function(){try{r.result.createObjectStore('sessions',{keyPath:'id'});}catch(e){}};r.onsuccess=function(){document.title='i-ok';};r.onerror=function(){document.title='i-err';};}catch(e){document.title='i-throw';}
