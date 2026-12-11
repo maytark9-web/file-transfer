@@ -35,6 +35,15 @@
   /* كل طلب للسيرفر: بياخد الجلسة لو موجودة، ولو رجع 401 بيفتح شاشة الدخول
      وبعد التسجيل بيعيد نفس الطلب — بنفس الرسالة اللي المستخدم بعتها. */
   window.fetch = function (input, init) {
+    try {
+      return wrapped(input, init);
+    } catch (e) {
+      /* لو حصل أي خطأ هنا، الصفحة تفضل شغالة بطلبها العادي. */
+      return nativeFetch(input, init);
+    }
+  };
+
+  function wrapped(input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (url.indexOf(WORKER) !== 0) return nativeFetch(input, init);
 
@@ -61,7 +70,7 @@
         });
       });
     });
-  };
+  }
 
   function askToSignIn(expired) {
     if (pending) return pending;
@@ -129,9 +138,15 @@
     return pending;
   }
 
-  function renderButton(slot, err) {
+  function renderButton(slot, err, tries) {
+    tries = tries || 0;
     if (!(window.google && window.google.accounts && window.google.accounts.id)) {
-      setTimeout(function () { renderButton(slot, err); }, 500);
+      /* جوجل مش نازل: بنستنى شوية وبنسيب الشاشة تقول الحقيقة، ومش بنفضل نحاول للأبد. */
+      if (tries >= 20) {
+        if (err) err.textContent = 'زرار جوجل مش نازل على الصفحة دي. جرّب تحدّث الصفحة، أو افتحها في تاب تاني.';
+        return;
+      }
+      setTimeout(function () { renderButton(slot, err, tries + 1); }, 500);
       return;
     }
     try {
