@@ -1037,16 +1037,91 @@ let chatPhoto = '';
 const CAM_MAX = 1280;
 const CAM_QUALITY = 0.8;
 
+/* الصورة المرفقة: كارت فيه X للشيل وقلم للتعديل، والملاحظة بتقول الوضع والوصف. */
+let xpenItem = null;   /* { dataUrl, mode, text } */
+
 function renderAttach() {
   const row = $('#chatAttach');
-  if (!row) return;
-  if (chatPhoto) {
-    $('#chatThumb').src = chatPhoto;
-    row.hidden = false;
-  } else {
+  const strip = $('#xpenStrip');
+  if (!row || !strip) return;
+  strip.innerHTML = '';
+  if (!xpenItem) {
     row.hidden = true;
-    $('#chatThumb').removeAttribute('src');
+    chatPhoto = '';
+    return;
   }
+  chatPhoto = xpenItem.dataUrl;
+
+  const card = document.createElement('div');
+  card.className = 'xpen-card';
+  const img = document.createElement('img');
+  img.alt = 'الصورة المرفقة';
+  img.src = xpenItem.dataUrl;
+  card.appendChild(img);
+
+  const capsule = document.createElement('div');
+  capsule.className = 'xpen-capsule';
+  const xBtn = document.createElement('button');
+  xBtn.type = 'button';
+  xBtn.className = 'xpen-btn';
+  xBtn.textContent = '✕';
+  xBtn.title = 'شيل الصورة';
+  xBtn.addEventListener('click', () => { xpenItem = null; renderAttach(); });
+  const penBtn = document.createElement('button');
+  penBtn.type = 'button';
+  penBtn.className = 'xpen-btn';
+  penBtn.textContent = '✎';
+  penBtn.title = 'عدّل الصورة';
+  penBtn.addEventListener('click', () => openXpen());
+  capsule.appendChild(xBtn);
+  capsule.appendChild(penBtn);
+  card.appendChild(capsule);
+
+  if (xpenItem.mode || xpenItem.text) {
+    const note = document.createElement('div');
+    note.className = 'xpen-note';
+    note.textContent = (xpenItem.mode || '') + (xpenItem.text ? ' · ' + xpenItem.text : '');
+    card.appendChild(note);
+  }
+
+  strip.appendChild(card);
+  row.hidden = false;
+}
+
+/* ---------- محرّر الصورة: خمس أوضاع، وصف تعديل، تراجع وإعادة ---------- */
+let xpenUndoStack = [];
+let xpenRedoStack = [];
+
+function xpenSetModes(mode) {
+  document.querySelectorAll('.xpen-mode').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+}
+
+function xpenSyncBtns() {
+  const u = $('#xpenUndo');
+  const r = $('#xpenRedo');
+  if (u) u.disabled = !xpenUndoStack.length;
+  if (r) r.disabled = !xpenRedoStack.length;
+}
+
+function openXpen() {
+  if (!xpenItem) return;
+  xpenUndoStack = [{ mode: xpenItem.mode || 'وصف', text: xpenItem.text || '' }];
+  xpenRedoStack = [];
+  $('#xpenModalImg').src = xpenItem.dataUrl;
+  $('#xpenText').value = xpenItem.text || '';
+  xpenSetModes(xpenItem.mode || 'وصف');
+  xpenSyncBtns();
+  $('#xpenModal').classList.add('open');
+}
+
+function closeXpen() {
+  $('#xpenModal').classList.remove('open');
+}
+
+function xpenCurrent() {
+  return { mode: ($('.xpen-mode.active') || {}).dataset ? $('.xpen-mode.active').dataset.mode : 'وصف', text: $('#xpenText').value.trim() };
 }
 
 async function onPhotoPicked(ev) {
@@ -1060,7 +1135,8 @@ async function onPhotoPicked(ev) {
       r.onerror = () => reject(new Error('مش قادر أقرا الصورة'));
       r.readAsDataURL(f);
     });
-    chatPhoto = await compressOutbound(dataUrl, CAM_MAX, CAM_QUALITY);
+    const small = await compressOutbound(dataUrl, CAM_MAX, CAM_QUALITY);
+    xpenItem = { dataUrl: small, mode: '', text: '' };
     renderAttach();
     $('#chatInput').focus();
   } catch (e) {
@@ -1157,15 +1233,19 @@ async function tryLocal(reply, text, photo, cloudErr) {
 async function sendChat() {
   if (busy) { if (abortCtl) abortCtl.abort(); return; }
   const input = $('#chatInput');
-  const text = input.value.trim();
+  let text = input.value.trim();
   const photo = chatPhoto;
   if (!text && !photo) return;
 
   store.messages.push({ role: 'user', text, photo: photo || '' });
+  if (photo && xpenItem && (xpenItem.mode || xpenItem.text)) {
+    text = text + '\n\n[تعديل الصورة المطلوب: ' + (xpenItem.mode || '') + (xpenItem.text ? ' — ' + xpenItem.text : '') + ']';
+  }
   const reply = { role: 'assistant', text: '' };
   store.messages.push(reply);
   input.value = '';
   chatPhoto = '';
+  xpenItem = null;
   renderAttach();
   renderChat();
   save();
@@ -2282,7 +2362,40 @@ function renderExamples() {
 $('#chatSend').addEventListener('click', sendChat);
 $('#camBtn').addEventListener('click', () => $('#camInput').click());
 $('#camInput').addEventListener('change', onPhotoPicked);
-$('#chatThumbX').addEventListener('click', () => { chatPhoto = ''; renderAttach(); });
+$('#xpenClose').addEventListener('click', closeXpen);
+$('#xpenModes').addEventListener('click', (e) => {
+  const b = e.target.closest('.xpen-mode');
+  if (!b) return;
+  xpenSetModes(b.dataset.mode);
+});
+$('#xpenApply').addEventListener('click', () => {
+  if (!xpenItem) return closeXpen();
+  const cur = xpenCurrent();
+  xpenUndoStack.push(cur);
+  xpenRedoStack = [];
+  xpenItem.mode = cur.mode;
+  xpenItem.text = cur.text;
+  renderAttach();
+  closeXpen();
+  toast('اتحفظ وصف التعديل');
+});
+$('#xpenUndo').addEventListener('click', () => {
+  if (xpenUndoStack.length < 2) return;
+  const cur = xpenUndoStack.pop();
+  xpenRedoStack.push(cur);
+  const prev = xpenUndoStack[xpenUndoStack.length - 1];
+  $('#xpenText').value = prev.text || '';
+  xpenSetModes(prev.mode || 'وصف');
+  xpenSyncBtns();
+});
+$('#xpenRedo').addEventListener('click', () => {
+  const next = xpenRedoStack.pop();
+  if (!next) return;
+  xpenUndoStack.push(next);
+  $('#xpenText').value = next.text || '';
+  xpenSetModes(next.mode || 'وصف');
+  xpenSyncBtns();
+});
 $('#chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
 });
