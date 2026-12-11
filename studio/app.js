@@ -139,9 +139,13 @@ async function pushChat() {
   SYNC.online = true;
   SYNC.error = '';
   if (data.chat && data.chat.updated_at) store.savedAt = Number(data.chat.updated_at);
-  if (data.memory && typeof data.memory.summary === 'string') {
-    store.memorySummary = data.memory.summary;
-    store.memoryAt = Number(data.memory.updated_at || 0);
+  if (data.memory) {
+    if (typeof data.memory.summary === 'string') {
+      store.memorySummary = data.memory.summary;
+      store.memoryAt = Number(data.memory.updated_at || 0);
+    }
+    if (typeof data.memory.identity === 'string' && data.memory.identity) store.identity = data.memory.identity;
+    if (data.memory.error) SYNC.error = 'الخلاصة مش راضية تتكتب: ' + String(data.memory.error).slice(0, 120);
   }
   saveLocal();
   renderMemoryBox();
