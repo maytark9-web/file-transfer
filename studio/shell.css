@@ -230,3 +230,11 @@ input[type="text"], input[type="password"], select, .box textarea {
   .xpen-card { width: 84px; height: 84px; }
   .composer-area { padding: 6px 10px 10px; }
 }
+
+/* الشكل غامق دايمًا: باليتة إبراهيم هي الغامقة، فبنثبّت التوكنز */
+html[data-theme]{
+  --bg:#131314;--sidebar:#1e1f20;--surface:#1e1f20;--surface-2:#282a2c;--surface-3:#333538;
+  --border:rgba(255,255,255,.1);--text:#e3e3e3;--muted:#9aa0a6;--accent:#a8c7fa;--accent-dark:#062e6f;
+}
+html[data-theme] body{background:var(--bg);color:var(--text)}
+.box:has(#themeRow){display:none}
