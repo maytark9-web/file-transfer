@@ -281,7 +281,9 @@ async function pullProfile() {
     renderMemoryBox();
     return;
   }
-  if (!data.exists || at < Number(store.profileAt || 0)) {
+  /* السيرفر فاضي (أو أقدم) والجهاز عنده حاجة → اللي على الجهاز هو اللي يترفع.
+     كده صف فاضي مش بيمسح قواعدك اللي على الموبايل. */
+  if (!serverHas || at < Number(store.profileAt || 0)) {
     const local = profilePayload();
     if (local.name || local.rules.length || Object.keys(local.presets).length) await pushProfile();
   }
