@@ -861,18 +861,46 @@
       setTimeout(() => t.remove(), 2200);
     }
 
-    function safeHTML(md) {
-      const tpl = document.createElement('template');
-      tpl.innerHTML = marked.parse(md || '');
-      tpl.content.querySelectorAll('script,iframe,object,embed,link,meta,style,form').forEach(n => n.remove());
-      tpl.content.querySelectorAll('*').forEach(n => {
-        Array.prototype.slice.call(n.attributes).forEach(a => {
-          const name = a.name.toLowerCase();
-          if (name.indexOf('on') === 0) n.removeAttribute(a.name);
-          else if ((name === 'href' || name === 'src') && /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name);
+    /* قايمة مسموحة، مش قايمة ممنوعة: أي عنصر أو خاصية مش هنا بيتشال.
+       والمحتوى بيتبني عقدة عقدة في DOM جديد، فمافيش إعادة تحليل HTML بعد التنظيف
+       (ده اللي كان بيسمح بحيل زي <base href> وتغيير كل اللينكات في الصفحة). */
+    const SAFE_TAGS = { P:1, BR:1, HR:1, STRONG:1, EM:1, B:1, I:1, U:1, S:1, DEL:1, CODE:1, PRE:1,
+      UL:1, OL:1, LI:1, H1:1, H2:1, H3:1, H4:1, H5:1, H6:1, BLOCKQUOTE:1, A:1,
+      TABLE:1, THEAD:1, TBODY:1, TR:1, TH:1, TD:1, IMG:1, SPAN:1, DIV:1 };
+
+    function safeNode(md) {
+      const doc = new DOMParser().parseFromString(marked.parse(md || ''), 'text/html');
+      const frag = document.createDocumentFragment();
+      (function rebuild(src, dst) {
+        src.childNodes.forEach((n) => {
+          if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.nodeValue)); return; }
+          if (n.nodeType !== 1) return;
+          const tag = n.tagName;
+          if (!SAFE_TAGS[tag]) { rebuild(n, dst); return; }
+          if (tag === 'IMG') {
+            const src2 = String(n.getAttribute('src') || '');
+            if (!/^https:\/\//i.test(src2) && !/^data:image\//i.test(src2)) return;
+            const im = document.createElement('img');
+            im.src = src2; im.alt = n.getAttribute('alt') || '';
+            im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+            im.style.maxWidth = '100%';
+            dst.appendChild(im); return;
+          }
+          if (tag === 'A') {
+            const h = String(n.getAttribute('href') || '').trim();
+            if (!/^https?:\/\//i.test(h)) { rebuild(n, dst); return; }
+            const a = document.createElement('a');
+            a.href = h; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            a.textContent = n.textContent || h;
+            dst.appendChild(a); return;
+          }
+          const el = document.createElement(tag.toLowerCase());
+          if (tag === 'CODE' && n.parentNode && n.parentNode.tagName === 'PRE') el.textContent = n.textContent || '';
+          else rebuild(n, el);
+          dst.appendChild(el);
         });
-      });
-      return tpl.innerHTML;
+      })(doc.body, frag);
+      return frag;
     }
 
     function currentChat() {
@@ -1264,7 +1292,7 @@ function withCSP(html){
 
           const body = document.createElement('div');
           body.className = 'model-body';
-          body.innerHTML = safeHTML(m.text || '');
+          body.replaceChildren(safeNode(m.text || ''));
           buildCodeBlocks(body);
           col.appendChild(body);
 
@@ -1750,7 +1778,7 @@ function withCSP(html){
         assistantMsg.text = partial;
         const lb = $('#streamInner').lastElementChild?.querySelector('.model-body');
         if (lb) {
-          lb.innerHTML = safeHTML(partial);
+          lb.replaceChildren(safeNode(partial));
           lb.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
         }
         const scroller = $('#stream');

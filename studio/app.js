@@ -633,6 +633,13 @@ async function renderAccount() {
 }
 
 function signOut() {
+  /* خروج حقيقي: السيرفر بيبطّل التوكن ده وكل توكنات الحساب على أي جهاز،
+     مش بس الصفحة بتنسى التوكن. لو النت قطع، المحلي بيتمسح برضه. */
+  const t = sessionToken();
+  if (t) {
+    fetch(WORKER + '/api/auth/signout', { method: 'POST', headers: { Authorization: 'Bearer ' + t } })
+      .catch(() => {});
+  }
   setSession('');
   try {
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
