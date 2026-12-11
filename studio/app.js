@@ -181,7 +181,7 @@ function scheduleSync() {
     SYNC.timer = null;
     pushChat().catch((e) => {
       SYNC.online = false;
-      SYNC.error = errText(e);
+      SYNC.error = syncErrText(e);
       renderMemoryBox();
       if (!SYNC.warned) {
         SYNC.warned = true;
@@ -220,7 +220,7 @@ async function pullFromServer() {
     if (e.code === 'NO_CHAT') { chat = null; SYNC.online = true; SYNC.error = ''; }
     else {
       SYNC.online = false;
-      SYNC.error = errText(e);
+      SYNC.error = syncErrText(e);
       renderMemoryBox();
       return;
     }
@@ -244,6 +244,13 @@ async function pullFromServer() {
     }
   } catch (e) { /* الذاكرة مش شرط عشان الصفحة تشتغل */ }
   renderMemoryBox();
+}
+
+/* رسالة أوضح لما السيرفر يطلب تسجيل دخول. */
+function syncErrText(e) {
+  if (e && e.code === 'NEED_SIGN_IN') return 'سجّل الدخول بجوجل الأول عشان بياناتك تتحفظ على حسابك';
+  if (e && e.code === 'BAD_SESSION') return 'جلسة الدخول انتهت، سجّل الدخول تاني';
+  return errText(e);
 }
 
 /* ---------- الجزء الثابت: اسمه وقواعده والبرومبتين والخلاصة اللي بتقول هو مين ----------
