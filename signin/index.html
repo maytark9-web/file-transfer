@@ -5,11 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
 <title>Kino — تسجيل الدخول</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
-  :root{
-    --bg:#0b0d12; --card:#14171f; --line:#232833; --ink:#f2f4f8; --mute:#9aa3b2;
-    --accent:#7c8cff; --accent2:#e46bb0;
-  }
+  :root{ --bg:#0b0d12; --card:#14171f; --line:#232833; --ink:#f2f4f8; --mute:#9aa3b2; }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
@@ -22,25 +20,16 @@
     display:flex; align-items:center; justify-content:center;
     padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom));
   }
-
   .card{
-    position:relative;
-    width:100%; max-width:min(360px, 100%);
-    background:var(--card);
-    border:1px solid var(--line);
-    border-radius:22px;
+    position:relative; width:100%; max-width:min(360px,100%);
+    background:var(--card); border:1px solid var(--line); border-radius:22px;
     padding:22px 20px 18px;
     box-shadow:0 24px 60px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.04) inset;
   }
-
-  /* X: a real close control, top-start of the card (visually left in RTL) */
   .close{
-    position:absolute; top:12px; left:12px;
-    width:34px; height:34px; padding:0;
-    display:grid; place-items:center;
-    border:1px solid var(--line); border-radius:50%;
-    background:#1b1f29; color:var(--mute);
-    cursor:pointer; transition:.15s ease;
+    position:absolute; top:12px; left:12px; width:34px; height:34px; padding:0;
+    display:grid; place-items:center; border:1px solid var(--line); border-radius:50%;
+    background:#1b1f29; color:var(--mute); cursor:pointer; transition:.15s ease;
     -webkit-tap-highlight-color:transparent;
   }
   .close:hover{background:#232833; color:var(--ink)}
@@ -48,43 +37,31 @@
   .close svg{width:15px;height:15px;display:block}
 
   .avatar{
-    width:74px; height:74px; margin:6px auto 12px;
-    border-radius:50%; overflow:hidden;
-    background:#1e2430;
+    width:74px; height:74px; margin:6px auto 12px; border-radius:50%; overflow:hidden;
+    background:#1e2430; display:grid; place-items:center;
     box-shadow:0 0 0 1px var(--line), 0 0 0 4px rgba(124,140,255,.10);
-    display:grid; place-items:center;
   }
   .avatar img{width:100%;height:100%;object-fit:cover;display:block}
 
-  h1{font-size:19px; margin:0 0 4px; text-align:center; font-weight:700; letter-spacing:0}
+  h1{font-size:19px; margin:0 0 4px; text-align:center; font-weight:700}
   .sub{margin:0 0 16px; text-align:center; color:var(--mute); font-size:13px; line-height:1.6}
 
-  .rows{
-    border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:16px;
-  }
-  .row{
-    display:flex; align-items:center; justify-content:space-between; gap:12px;
-    padding:11px 13px; background:#11151d;
-  }
+  .rows{border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:16px}
+  .row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; background:#11151d}
   .row + .row{border-top:1px solid var(--line)}
   .row .k{color:var(--mute); font-size:13px; white-space:nowrap}
   .row .v{font-size:14px; font-weight:600; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  .v .hint{
-    display:inline-block; margin-inline-start:8px; padding:2px 7px; border-radius:999px;
-    background:rgba(228,107,176,.13); color:#f0a7cd; font-size:11px; font-weight:600; vertical-align:middle;
-  }
+  .v .hint{display:inline-block; margin-inline-start:8px; padding:2px 7px; border-radius:999px;
+    background:rgba(228,107,176,.13); color:#f0a7cd; font-size:11px; font-weight:600; vertical-align:middle}
 
-  .google{
-    width:100%; display:flex; align-items:center; justify-content:center; gap:10px;
-    padding:13px 16px; border-radius:14px; border:0;
-    background:#fff; color:#1f2328; font-size:15px; font-weight:700; font-family:inherit;
-    cursor:pointer; transition:.15s ease;
-  }
-  .google:hover{background:#f1f3f6}
-  .google:active{transform:scale(.99)}
-  .google svg{width:19px;height:19px;flex:0 0 auto}
+  .gwrap{display:flex; justify-content:center; min-height:46px}
+  #gslot{width:100%}
+  #gslot > div{width:100% !important}
 
   .fine{margin:12px 0 0; color:var(--mute); font-size:11.5px; line-height:1.65; text-align:center}
+  .state{margin:14px 0 0; text-align:center; font-size:13.5px; line-height:1.7}
+  .state.ok{color:#8fe3a8}
+  .state.err{color:#f0a7a7}
 </style>
 </head>
 <body>
@@ -95,7 +72,7 @@
       </svg>
     </button>
 
-    <div class="avatar">
+    <div class="avatar" id="av">
       <img src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 74'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c8cff'/%3E%3Cstop offset='1' stop-color='%23e46bb0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='74' height='74' fill='url(%23g)'/%3E%3Ctext x='37' y='46' font-size='26' font-family='system-ui' font-weight='700' fill='%23fff' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E" alt="">
     </div>
 
@@ -103,40 +80,99 @@
     <p class="sub">عشان نحفظ محادثاتك على سيرفرك وتلاقيها من أي جهاز.</p>
 
     <div class="rows">
-      <div class="row">
-        <span class="k">الاسم</span>
-        <span class="v">إبراهيم طارق</span>
-      </div>
-      <div class="row">
-        <span class="k">رقم الهاتف</span>
-        <span class="v">0100 000 0000<span class="hint">غير موثّق</span></span>
-      </div>
+      <div class="row"><span class="k">الاسم</span><span class="v" id="vName">—</span></div>
+      <div class="row"><span class="k">رقم الهاتف</span><span class="v" id="vPhone">—</span></div>
     </div>
 
-    <button class="google" id="go">
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.6 9.5 24 9.5z"/>
-        <path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.4c-.5 2.9-2.1 5.3-4.5 7l7.6 5.9c4.4-4.1 6.6-10.1 6.6-17.4z"/>
-        <path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.8-6.1z"/>
-        <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.8 2.3-8.3 2.3-6.4 0-11.7-3.7-13.6-9.9l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/>
-      </svg>
-      تسجيل الدخول بجوجل
-    </button>
-
+    <div class="gwrap"><div id="gslot"></div></div>
     <p class="fine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
+    <p class="state" id="state"></p>
   </main>
 
 <script>
+(function () {
+  'use strict';
+  var WORKER = 'https://maytark-ai.maytark.workers.dev';
+  var CLIENT_ID = '387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com';
+  var KEY = 'kino_session';
+  var state = document.getElementById('state');
+
   document.getElementById('close').addEventListener('click', function () {
-    // X closes the card and lets him keep using the page; the gate comes back on send.
+    /* X يقفل الكارت ويسيب الصفحة شغالة؛ البوابة بترجع لما يحاول يبعت. */
     document.body.style.transition = 'opacity .18s ease';
     document.body.style.opacity = '0';
-    setTimeout(function () { document.body.innerHTML = '<p style="color:#9aa3b2;font:14px system-ui;text-align:center">اتقفلت. الصفحة شغالة عادي — الكارت بيرجع لما تحاول تبعت.</p>'; }, 200);
+    setTimeout(function () {
+      document.body.innerHTML = '<p style="color:#9aa3b2;font:14px system-ui;text-align:center;padding:24px">اتقفلت. الصفحة شغالة عادي — الكارت بيرجع لما تحاول تبعت.</p>';
+    }, 200);
   });
-  document.getElementById('go').addEventListener('click', function () {
-    // real page wires Google Identity Services here; this mock says what would happen
-    document.querySelector('.sub').textContent = 'هنا بيبدأ تسجيل الدخول بجوجل فعلاً.';
-  });
+
+  function setState(text, cls) {
+    state.textContent = text || '';
+    state.className = 'state ' + (cls || '');
+  }
+
+  function fill(name, email, picture) {
+    document.getElementById('vName').textContent = name || email || '—';
+    document.getElementById('vPhone').innerHTML = '—';
+    if (picture) {
+      document.getElementById('av').innerHTML = '<img alt="" src="' + picture.replace(/"/g, '') + '">';
+    }
+  }
+
+  function onCredential(resp) {
+    if (!resp || !resp.credential) return;
+    setState('بنتأكد من حساب جوجل…');
+    fetch(WORKER + '/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential })
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+    }).then(function (x) {
+      if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'تسجيل الدخول مش راضي يتم');
+      try { localStorage.setItem(KEY, x.j.token); } catch (e) {}
+      fill(x.j.name, x.j.email, '');
+      setState('تم تسجيل الدخول. الصفحة اللي جيت منها هتشتغل من غير ما تعمل حاجة تاني.', 'ok');
+      document.getElementById('gslot').innerHTML = '';
+    }).catch(function (e) {
+      setState('تسجيل الدخول مش راضي يتم: ' + String((e && e.message) || e), 'err');
+    });
+  }
+
+  var tries = 0;
+  function renderGoogle() {
+    tries++;
+    if (!(window.google && window.google.accounts && window.google.accounts.id)) {
+      if (tries < 24) { setTimeout(renderGoogle, 500); return; }
+      setState('زرار جوجل مش نازل على الصفحة دي. حدّث الصفحة وجرّب تاني.', 'err');
+      return;
+    }
+    window.google.accounts.id.initialize({
+      client_id: CLIENT_ID,
+      callback: onCredential,
+      auto_select: false,
+      cancel_on_tap_outside: false
+    });
+    window.google.accounts.id.renderButton(document.getElementById('gslot'), {
+      theme: 'filled_white', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar', width: 300
+    });
+  }
+  renderGoogle();
+
+  /* لو هو مسجل دخول قبل كده، الكارت يقول له بدل ما يسأله تاني. */
+  var t = '';
+  try { t = localStorage.getItem(KEY) || ''; } catch (e) {}
+  if (t) {
+    fetch(WORKER + '/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (j && j.ok) {
+          fill('', j.email, '');
+          setState('إنت مسجل دخول بالفعل (' + (j.email || '') + ').', 'ok');
+        }
+      }).catch(function () {});
+  }
+})();
 </script>
 </body>
 </html>
