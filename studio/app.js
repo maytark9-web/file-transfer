@@ -452,7 +452,7 @@ function requireSignIn(expired) {
     wrap.id = 'signInScreen';
     wrap.className = 'kscrim';
     wrap.setAttribute('dir', 'rtl');
-    wrap.innerHTML = '<style>' + SIGNIN_CSS + '</style>' +
+    wrap.innerHTML =
       SIGNIN_HTML.replace('__SUB__', expired ? EXPIRED_TEXT : NEEDED_TEXT)
                  .replace('__SLOT__', 'kinoGslot').replace('__ERR__', 'kinoErr');
     document.body.appendChild(wrap);

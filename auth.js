@@ -75,6 +75,16 @@
   var CARD_CSS = '\n.kscrim{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;\n  background:rgba(6,8,12,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);\n  font-family:"Segoe UI","Noto Kufi Arabic",system-ui,-apple-system,sans-serif;color:#f2f4f8}\n.kcard{position:relative;width:100%;max-width:360px;background:#14171f;border:1px solid #232833;border-radius:22px;\n  padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.04) inset;text-align:center}\n.kx{position:absolute;top:12px;left:12px;width:34px;height:34px;padding:0;display:grid;place-items:center;\n  border:1px solid #232833;border-radius:50%;background:#1b1f29;color:#9aa3b2;cursor:pointer;-webkit-tap-highlight-color:transparent}\n.kx:hover{background:#232833;color:#f2f4f8}\n.kx svg{width:15px;height:15px;display:block}\n.kav{width:74px;height:74px;margin:6px auto 12px;border-radius:50%;display:grid;place-items:center;\n  background:linear-gradient(135deg,#7c8cff,#e46bb0);box-shadow:0 0 0 1px #232833,0 0 0 4px rgba(124,140,255,.10);\n  color:#fff;font-size:26px;font-weight:700}\n.kt{font-size:19px;margin:0 0 4px;font-weight:700}\n.ksub{margin:0 0 16px;color:#9aa3b2;font-size:13px;line-height:1.65}\n.kg{display:flex;justify-content:center;min-height:44px}\n.kg > div{width:100% !important}\n.kfine{margin:12px 0 0;color:#9aa3b2;font-size:11.5px;line-height:1.65}\n.kalt{margin:8px 0 0;color:#7b8393;font-size:11.5px;line-height:1.6;border-top:1px solid #232833;padding-top:9px}\n.kerr{margin:10px 0 0;color:#f0a7a7;font-size:12.5px;line-height:1.6;min-height:0}\n';
   var CARD_HTML = '<div class="kcard" role="dialog" aria-modal="true" aria-label="تسجيل الدخول">\n  <button class="kx" type="button" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>\n  <div class="kav">K</div>\n  <h2 class="kt">تسجيل الدخول</h2>\n  <p class="ksub">__SUB__</p>\n  <div class="kg" id="__SLOT__"></div>\n  <p class="kfine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>\n  <p class="kalt">طريقة تانية للدخول (زي رقم الموبايل) هتتضاف بعدين.</p>\n  <p class="kerr" id="__ERR__"></p>\n</div>';
 
+  /* الستايل في ملف من نفس الموقع، لأن سياسة الصفحة بتمنع الستايل الجوّه الصفحة. */
+  function ensureCardCss() {
+    if (document.getElementById('kinoCardCss')) return;
+    var l = document.createElement('link');
+    l.id = 'kinoCardCss';
+    l.rel = 'stylesheet';
+    l.href = '../signin-card.css?v=1';
+    document.head.appendChild(l);
+  }
+
   function askToSignIn(expired) {
     if (pending) return pending;
     pending = new Promise(function (resolve) {
@@ -85,7 +95,8 @@
       var sub = expired
         ? 'الجلسة انتهت. سجّل بجوجل تاني ورسالتك هتتبعت لوحدها زي ما هي.'
         : 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل بجوجل ورسالتك هتتبعت لوحدها من غير ما تعيد كتابتها.';
-      wrap.innerHTML = '<style>' + CARD_CSS + '</style>' +
+      ensureCardCss();
+      wrap.innerHTML =
         CARD_HTML.replace('__SUB__', sub).replace('__SLOT__', 'kinoGslot').replace('__ERR__', 'kinoErr');
       document.body.appendChild(wrap);
 
