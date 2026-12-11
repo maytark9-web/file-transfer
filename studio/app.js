@@ -333,6 +333,111 @@ function paintName() {
   if (inp && document.activeElement !== inp) inp.value = store.name || '';
 }
 
+/* ---------- شاشة الدخول اللي بتظهر وقت الإرسال، مش عند فتح الصفحة ---------- */
+let signInPending = null;
+
+function requireSignIn(expired) {
+  if (signInPending) return signInPending;
+  signInPending = new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.id = 'signInScreen';
+    wrap.setAttribute('dir', 'rtl');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(8,10,14,.72);display:flex;align-items:center;justify-content:center;padding:18px';
+
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#1b1d22;color:#eceef2;border:1px solid #343942;border-radius:18px;padding:22px 20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)';
+
+    const h = el('div', null, 'تسجيل الدخول');
+    h.style.cssText = 'font-size:18px;font-weight:800;margin-bottom:8px';
+    card.appendChild(h);
+
+    const p = el('div', null, expired
+      ? 'الجلسة انتهت. سجّل بجوجل تاني ورسالتك هتتبعت لوحدها زي ما هي.'
+      : 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل بجوجل ورسالتك هتتبعت لوحدها من غير ما تعيد كتابتها.');
+    p.style.cssText = 'font-size:13.5px;line-height:1.75;color:#c3c9d4;margin-bottom:16px';
+    card.appendChild(p);
+
+    const slot = el('div', null, '');
+    slot.style.cssText = 'display:flex;justify-content:center;margin-bottom:14px';
+    card.appendChild(slot);
+
+    const alt = el('div', null, 'طريقة تانية للدخول (زي رقم الموبايل) هتتضاف هنا بعدين.');
+    alt.style.cssText = 'font-size:12px;color:#8b93a1;line-height:1.7;border-top:1px solid #2c3038;padding-top:10px';
+    card.appendChild(alt);
+
+    const skip = el('button', 'btn', 'مش دلوقتي');
+    skip.type = 'button';
+    skip.style.cssText = 'margin-top:12px;background:none;border:0;color:#9aa2b1;font-size:13px;cursor:pointer;width:auto';
+    skip.addEventListener('click', () => close(false));
+    card.appendChild(skip);
+
+    const err = el('div', null, '');
+    err.style.cssText = 'color:#f28b82;font-size:12.5px;margin-top:8px';
+    card.appendChild(err);
+
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+
+    function close(ok) {
+      if (wrap.parentNode) wrap.remove();
+      signInPending = null;
+      resolve(ok);
+    }
+
+    const paint = () => {
+      if (!(window.google && window.google.accounts && window.google.accounts.id)) {
+        setTimeout(paint, 500);
+        return;
+      }
+      try {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: async (resp) => {
+            if (!resp || !resp.credential) return;
+            try {
+              const r = await fetch(WORKER + '/api/auth/google', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: resp.credential })
+              });
+              let d = null;
+              try { d = await r.json(); } catch (e) { d = null; }
+              if (!r.ok || !d || d.ok === false) throw new Error(String((d && d.error) || ('HTTP ' + r.status)));
+              setSession(d.token);
+              await renderAccount();
+              close(true);
+            } catch (e) {
+              err.textContent = 'تسجيل الدخول مش راضي يتم: ' + errText(e);
+            }
+          },
+          auto_select: false,
+          cancel_on_tap_outside: false
+        });
+        window.google.accounts.id.renderButton(slot, {
+          theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar'
+        });
+      } catch (e) {
+        err.textContent = 'زرار جوجل مش راضي ينزل. حدّث الصفحة وجرّب تاني.';
+      }
+    };
+    paint();
+  });
+  return signInPending;
+}
+
+/* أي طلب بيكلّف رصيد: لو اترفض بسبب إن مفيش حساب، بنفتح شاشة الدخول ونعيده مرة واحدة. */
+async function withSignInRetry(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
+      const ok = await requireSignIn(e.code === 'BAD_SESSION');
+      if (ok) return await fn();
+    }
+    throw e;
+  }
+}
+
 /* ---------- تسجيل الدخول بجوجل ---------- */
 let gisTried = 0;
 
@@ -375,7 +480,7 @@ async function onGoogleCredential(resp) {
   try {
     const r = await fetch(WORKER + '/api/auth/google', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
       body: JSON.stringify({ credential: resp.credential })
     });
     let d = null;
@@ -733,8 +838,12 @@ async function readSSE(res, onEvent, signal) {
   if (!res.ok) {
     const raw = await res.text().catch(() => '');
     let msg = raw;
-    try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || j.message || raw; } catch (e) {}
-    throw new Error(String(msg || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+    let code = '';
+    try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || j.message || raw; code = j.code || ''; } catch (e) {}
+    const err = new Error(String(msg || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+    err.code = code;
+    err.status = res.status;
+    throw err;
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -787,7 +896,7 @@ async function streamAnswer(onText, signal) {
       const signal2 = signal ? anySignal([signal, tmo.signal]) : tmo.signal;
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: instructions() }] },
           contents
@@ -821,7 +930,7 @@ const RX_NEWS = /(أخبار|اخبار|خبر|آخر تطورات|اخر تطو
 async function streamNews(question, onText, onSources, signal) {
   const res = await fetch(API_CHAT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify({ news: true, user: question, stream: true }),
     signal
   });
@@ -875,7 +984,7 @@ async function onPhotoPicked(ev) {
 async function streamWithPhoto(text, photo, onText, signal) {
   const res = await fetch(API_CHAT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
     body: JSON.stringify({ user: text || 'شوف الصورة دي وقولي إيه اللي فيها', image: photo, stream: true }),
     signal
   });
@@ -980,11 +1089,8 @@ async function sendChat() {
   btn.textContent = 'إيقاف';
   const news = RX_NEWS.test(text);
 
-  try {
-    if (store.forceLocal) {
-      await tryLocal(reply, text, photo, null);
-      return;
-    }
+  /* محاولة واحدة للرد. بتتنادى تاني بعد تسجيل الدخول، بنفس الرسالة. */
+  const attempt = async () => {
     if (photo) {
       reply.intent = 'صورة + سؤال';
       await streamWithPhoto(text, photo, (t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
@@ -1002,12 +1108,38 @@ async function sendChat() {
       reply.model = r.model;
     }
     reply.via = 'cloud';
+  };
+
+  try {
+    if (store.forceLocal) {
+      await tryLocal(reply, text, photo, null);
+      return;
+    }
+    try {
+      await attempt();
+    } catch (e) {
+      if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
+        const ok = await requireSignIn(e.code === 'BAD_SESSION');
+        if (!ok) throw e;
+        /* الرسالة لسه في الشات، فبنبعت نفسها تاني من غير ما المستخدم يعيد كتابتها */
+        reply.text = '';
+        reply.sources = [];
+        reply.model = '';
+        paintStream('');
+        await attempt();
+      } else {
+        throw e;
+      }
+    }
   } catch (e) {
     if (e && e.name === 'AbortError') {
       if (!reply.text) reply.text = '_تم إيقاف الرد._';
     } else if (photo && /image|photo|صورة|صور|multimodal/i.test(errText(e) + ' ' + String(e.code || ''))) {
       reply.text = '**الصورة ما اتبعتتش.**\n\nالسيرفر لسه بياخد نص بس في المحادثة (' + errText(e) + '). الصورة محفوظة في رسالتك فوق، جرّب تبعتها تاني بعد شوية.';
       reply.intent = 'صورة + سؤال';
+    } else if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
+      reply.text = '**محتاج تسجيل الدخول بجوجل.**\n\nرسالتك محفوظة هنا. سجّل الدخول وبعدها اضغط إرسال تاني، أو سجّل من تاب «التدريب والذاكرة».';
+      reply.intent = 'محتاج دخول';
     } else if (cloudOutage(e)) {
       await tryLocal(reply, text, photo, e);
     } else {
@@ -1117,7 +1249,7 @@ async function callModel(prompt, extra) {
     try {
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':generateContent', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: instructions(extra) }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -1476,14 +1608,26 @@ async function genBatch() {
   const one = async (t) => {
     if (stop) { t.state = 'fail'; t.err = 'اتأجل لأن الرصيد خلص'; renderGrid(); return; }
     try {
-      const res = await fetch(API_IMAGE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: t.prompt })
-      });
-      const raw = await res.text().catch(() => '');
-      let j = null;
-      try { j = JSON.parse(raw); } catch (e) {}
+      const ask = async () => {
+        const res = await fetch(API_IMAGE, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+          body: JSON.stringify({ prompt: t.prompt })
+        });
+        const raw = await res.text().catch(() => '');
+        let j = null;
+        try { j = JSON.parse(raw); } catch (e) {}
+        if (res.status === 401 && j && (j.code === 'NEED_SIGN_IN' || j.code === 'BAD_SESSION')) {
+          const err = new Error(j.error || 'محتاج تسجيل الدخول');
+          err.code = j.code;
+          throw err;
+        }
+        return { res: res, raw: raw, j: j };
+      };
+      const got = await withSignInRetry(ask);
+      const res = got.res;
+      const raw = got.raw;
+      const j = got.j;
       if (j && j.code === 'AI_DAILY_LIMIT') {
         stop = true;
         t.state = 'fail';
@@ -1585,14 +1729,26 @@ async function editImage(srcUrl) {
       st.textContent = 'مش قادر أصغّر الصورة لأصغر من 512. جرّب صورة تانية أو صوّرها من بعيد شوية.';
       return;
     }
-    const res = await fetch(API_EDIT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, image: small })
-    });
-    const raw = await res.text().catch(() => '');
-    let j = null;
-    try { j = JSON.parse(raw); } catch (e) {}
+    const send = async () => {
+      const r0 = await fetch(API_EDIT, {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+        body: JSON.stringify({ prompt, image: small })
+      });
+      const raw0 = await r0.text().catch(() => '');
+      let j0 = null;
+      try { j0 = JSON.parse(raw0); } catch (e) {}
+      if (r0.status === 401 && j0 && (j0.code === 'NEED_SIGN_IN' || j0.code === 'BAD_SESSION')) {
+        const err = new Error(j0.error || 'محتاج تسجيل الدخول');
+        err.code = j0.code;
+        throw err;
+      }
+      return { res: r0, raw: raw0, j: j0 };
+    };
+    const got = await withSignInRetry(send);
+    const res = got.res;
+    const raw = got.raw;
+    const j = got.j;
     const code = j && j.code;
 
     if (res.status === 413 || code === 'INPUT_TOO_LARGE') {
