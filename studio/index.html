@@ -4,49 +4,80 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src https://maytark-ai.maytark.workers.dev https://accounts.google.com; frame-src 'self' https://accounts.google.com; base-uri 'none'; form-action 'none'" />
-  <title>Kino — Studio</title>
-  <script>
-  /* الشكل: بيقرأ الاختيار المحفوظ قبل أي ستايل، عشان الصفحة ما ترمشش بلون غلط */
-  (function(){
-    var pref = 'system';
-    try { pref = localStorage.getItem('kino_theme') || 'system'; } catch(e) {}
-    var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  })();
-  </script>
-  <link rel="stylesheet" href="style.css?v=35" />
+  <title>Kino</title>
+  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="shell.css?v=1" />
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="app.js?v=40" defer></script>
+  <script src="app.js?v=41" defer></script>
+  <script src="shell.js?v=1" defer></script>
 </head>
 <body>
-  <header class="top">
-    <span class="brand">Kino</span>
+  <div class="scrim" id="scrim"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-head">
+      <button class="new-chat-btn" id="newChatBtn" type="button">＋ محادثة جديدة</button>
+      <button class="icon-btn" id="closeSbBtn" type="button" aria-label="اقفل">✕</button>
+    </div>
+    <div class="chat-list" id="chatList"></div>
+    <div class="sb-foot">
+      <div class="status-row"><span>حالة النموذج</span><span class="status-val" id="statusVal">جاهز</span></div>
+      <button class="key-btn" id="profileBtn" type="button">👤 حسابك وإعداداتك</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="top-right">
+        <button class="icon-btn" id="menuBtn" type="button" aria-label="القائمة">☰</button>
+        <span class="brand-title">Kino</span>
+      </div>
+      <div class="top-left">
+        <button class="model-pill" id="modelPill" type="button"><span class="dot"></span><span id="modelPillText">تلقائي</span></button>
+        <button class="icon-btn" id="topPlusBtn" type="button" title="محادثة جديدة">＋</button>
+      </div>
+    </header>
+
     <nav class="tabs" role="tablist">
       <button class="tab-btn" role="tab" aria-selected="true" aria-controls="chatView" data-view="chatView">محادثة</button>
       <button class="tab-btn" role="tab" aria-selected="false" aria-controls="codeView" data-view="codeView">المبرمج (Canvas)</button>
       <button class="tab-btn" role="tab" aria-selected="false" aria-controls="imgView" data-view="imgView">استوديو الصور</button>
       <button class="tab-btn" role="tab" aria-selected="false" aria-controls="trainView" data-view="trainView">التدريب والذاكرة</button>
     </nav>
-  </header>
 
-  <div class="workspace">
+    <div class="workspace">
     <section class="view active" id="chatView" role="tabpanel">
-      <div class="chat-wrap">
-        <div class="chat-box" id="chatBox">
-          <div class="chat-inner" id="chatInner"></div>
+      <div class="stream" id="chatBox">
+        <div class="hero" id="hero">
+          <h1>Kino</h1>
+          <p>مساعدك: يكتب كود ويجرّبه، يشرح ببساطة، ويولّد صور — كله من مكان واحد.</p>
+          <div class="cards-grid">
+            <button class="quick-card" type="button" data-quick="اكتب لي لعبة ثعبان بسيطة بالكيبورد والسكور">🎮 <b>لعبة</b><br>اكتب لي لعبة ثعبان بسيطة بالكيبورد والسكور</button>
+            <button class="quick-card" type="button" data-quick="اشرح لي async/await ببساطة وبالعامية المصرية">📘 <b>شرح</b><br>اشرح لي async/await ببساطة وبالعامية المصرية</button>
+            <button class="quick-card" type="button" data-quick="اعمل لي صفحة تسجيل دخول نضيفة بـHTML وCSS">🧩 <b>كود</b><br>اعمل لي صفحة تسجيل دخول نضيفة بـHTML وCSS</button>
+          </div>
         </div>
-        <div class="composer">
+        <div class="stream-inner" id="chatInner"></div>
+      </div>
+
+      <div class="composer-area">
+        <div class="composer-box">
           <div class="chips" id="chatChips" hidden></div>
           <div class="attach-row" id="chatAttach" hidden>
             <div class="xpen-strip" id="xpenStrip"></div>
             <span class="hint" id="xpenHint">الصورة هتتبعت مع الرسالة</span>
           </div>
-          <div class="composer-inner">
-            <button type="button" class="btn cam-btn" id="camBtn" aria-label="صوّر أو اختار صورة">📷</button>
-            <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو صوّر حاجة واسأل عنها..."></textarea>
-            <button class="btn primary" id="chatSend">إرسال</button>
+          <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو ارفق صورة واسأل عنها..."></textarea>
+          <div class="composer-bottom">
+            <div class="tools-row">
+              <button class="icon-btn" id="camBtn" type="button" title="إرفاق صورة" aria-label="إرفاق صورة">＋</button>
+              <button class="mode-pill active" type="button" data-mode="chat">محادثة</button>
+              <button class="mode-pill" type="button" data-mode="code">أكواد وألعاب</button>
+              <button class="mode-pill" type="button" data-mode="explain">شرح مبسط</button>
+            </div>
+            <button class="send-pill" id="chatSend" type="button">إرسال</button>
           </div>
           <input type="file" id="camInput" accept="image/*" capture="environment" hidden />
         </div>
@@ -80,7 +111,6 @@
         </div>
       </div>
     </section>
-
     <section class="view" id="imgView" role="tabpanel">
       <div class="container">
         <div class="box">
@@ -120,7 +150,6 @@
         </div>
       </div>
     </section>
-
     <section class="view" id="trainView" role="tabpanel">
       <div class="container">
         <div class="box">
@@ -197,7 +226,8 @@
         </div>
       </div>
     </section>
-  </div>
+    </div>
+  </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
