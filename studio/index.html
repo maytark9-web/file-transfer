@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="../signin-card.css?v=2" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="app.js?v=35" defer></script>
+  <script src="app.js?v=36" defer></script>
 </head>
 <body>
   <header class="top">
@@ -159,18 +159,19 @@
           <h3>حسابك على السيرفر</h3>
           <p class="hint">نوعين حاجة، ومتفصلين عن بعض:<br><b>ثابت</b> — اسمك، قواعدك، البرومبتين، والخلاصة اللي بتقول مين إنت. مش بيتمسح مع المحادثات.<br><b>متحرك</b> — المحادثات نفسها وملخصها.</p>
           <p class="hint">كل ده بيتحفظ على سيرفرك، فبتلاقيه زي ما هو من أي جهاز. لو السيرفر مش متاح، الصفحة بتكمل من النسخة اللي على الجهاز وبترفع لوحدها لما يرجع. الصور بتفضل على الجهاز؛ اللي بيتحفظ هو النص والردود والمصادر.</p>
-          <label class="hint" for="nameInput">اسمك (ثابت — بيتحفظ على السيرفر)</label>
+          <label class="hint" for="nameInput">اسمك (ثابت — بيتحفظ على السيرفر) · تقدر تغيّره</label>
           <input type="text" id="nameInput" placeholder="اكتب اسمك" autocomplete="off" />
           <div class="row" style="align-items:center;gap:10px">
             <img id="avatarImg" alt="صورتك" style="width:58px;height:58px;border-radius:50%;object-fit:cover;background:#1b1f27;display:none" />
             <div style="flex:1">
-              <label class="hint" for="avatarInput">صورتك (بتتحفظ على السيرفر)</label>
+              <label class="hint" for="avatarInput">صورتك (اختياري — بتتحفظ على السيرفر)</label>
               <input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp" />
             </div>
           </div>
-          <label class="hint" for="phoneInput">رقمك — للعرض بس</label>
+          <label class="hint" for="phoneInput">رقمك (اختياري) — للعرض بس</label>
           <input type="text" id="phoneInput" placeholder="01xxxxxxxxx" inputmode="tel" autocomplete="off" />
           <div class="hint" id="phoneState"></div>
+          <div class="row"><button class="btn" id="saveProfileBtn">احفظ بياناتك</button><span class="hint" id="saveProfileState"></span></div>
           <div class="hint" id="syncLine">بيحاول...</div>
           <div class="list" id="memoryBox"></div>
           <div class="row">

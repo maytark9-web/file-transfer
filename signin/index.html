@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
-<title>Kino — تسجيل الدخول</title>
+<title>Kino — حسابك</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root{ --bg:#0b0d12; --card:#14171f; --line:#232833; --ink:#f2f4f8; --mute:#9aa3b2; }
@@ -33,36 +33,49 @@
     -webkit-tap-highlight-color:transparent;
   }
   .close:hover{background:#232833; color:var(--ink)}
-  .close:active{transform:scale(.94)}
   .close svg{width:15px;height:15px;display:block}
 
   .avatar{
-    width:74px; height:74px; margin:6px auto 12px; border-radius:50%; overflow:hidden;
-    background:#1e2430; display:grid; place-items:center;
+    position:relative; width:74px; height:74px; margin:6px auto 12px; border-radius:50%; overflow:hidden;
+    background:linear-gradient(135deg,#7c8cff,#e46bb0); display:grid; place-items:center;
     box-shadow:0 0 0 1px var(--line), 0 0 0 4px rgba(124,140,255,.10);
+    color:#fff; font-size:26px; font-weight:700;
   }
   .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar .cam{
+    position:absolute; bottom:-1px; left:-1px; width:26px; height:26px; border-radius:50%;
+    background:#1b1f29; border:1px solid var(--line); display:grid; place-items:center; cursor:pointer;
+  }
+  .avatar .cam svg{width:13px;height:13px;color:#c9cfda}
 
   h1{font-size:19px; margin:0 0 4px; text-align:center; font-weight:700}
   .sub{max-width:300px; margin:0 auto 16px; text-align:center; color:var(--mute); font-size:13px; line-height:1.7}
 
-  .rows{border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:16px; display:none}
-  .rows.on{display:block}
-  .row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; background:#11151d}
-  .row + .row{border-top:1px solid var(--line)}
-  .row .k{color:var(--mute); font-size:13px; white-space:nowrap}
-  .row .v{font-size:14px; font-weight:600; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  .v .hint{display:inline-block; margin-inline-start:8px; padding:2px 7px; border-radius:999px;
-    background:rgba(228,107,176,.13); color:#f0a7cd; font-size:11px; font-weight:600; vertical-align:middle}
+  .field{max-width:300px; margin:0 auto 12px; text-align:right}
+  .field label{display:block; font-size:12px; color:var(--mute); margin-bottom:6px}
+  .field label .opt{color:#7b8393; font-size:11px}
+  .field input[type=text]{
+    width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line);
+    background:#11151d; color:var(--ink); font:inherit; font-size:14px; outline:none;
+  }
+  .field input[type=text]:focus{border-color:#3d4658}
+  .rowline{display:flex; align-items:center; gap:8px}
+  .pill{display:inline-block; padding:2px 8px; border-radius:999px; background:rgba(228,107,176,.13);
+    color:#f0a7cd; font-size:11px; font-weight:600; white-space:nowrap}
 
-  .gwrap{display:flex; justify-content:center; min-height:46px}
-  #gslot{width:100%}
-  #gslot > div{width:100% !important}
-
+  .google{width:100%; display:flex; justify-content:center}
+  .save{
+    width:100%; max-width:300px; margin:6px auto 0; display:block; padding:13px 16px; border-radius:14px; border:0;
+    background:linear-gradient(135deg,#7c8cff,#e46bb0); color:#fff; font:inherit; font-size:15px; font-weight:700;
+    cursor:pointer;
+  }
+  .save:active{transform:scale(.99)}
+  .save[disabled]{opacity:.6; cursor:default}
   .fine{max-width:300px; margin:12px auto 0; color:var(--mute); font-size:11.5px; line-height:1.7; text-align:center}
-  .state{margin:14px 0 0; text-align:center; font-size:13.5px; line-height:1.7}
+  .state{max-width:300px; margin:12px auto 0; text-align:center; font-size:13px; line-height:1.7; min-height:0}
   .state.ok{color:#8fe3a8}
   .state.err{color:#f0a7a7}
+  .hide{display:none !important}
 </style>
 </head>
 <body>
@@ -74,19 +87,42 @@
     </button>
 
     <div class="avatar" id="av">
-      <img src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 74'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c8cff'/%3E%3Cstop offset='1' stop-color='%23e46bb0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='74' height='74' fill='url(%23g)'/%3E%3Ctext x='37' y='46' font-size='26' font-family='system-ui' font-weight='700' fill='%23fff' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E" alt="">
+      <span id="avLetter">K</span>
+      <label class="cam hide" id="avCam" for="avatarInput" title="غيّر الصورة">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M3 8.5A2.5 2.5 0 015.5 6h1.7l1.1-1.7h5.4L14.8 6h3.7A2.5 2.5 0 0121 8.5v8A2.5 2.5 0 0118.5 19h-13A2.5 2.5 0 013 16.5v-8z"/>
+          <circle cx="12" cy="12.5" r="3.2"/>
+        </svg>
+      </label>
     </div>
+    <input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp" class="hide">
 
     <h1 id="t">تسجيل الدخول</h1>
-    <p class="sub">عشان نحفظ محادثاتك على سيرفرك وتلاقيها من أي جهاز.</p>
+    <p class="sub" id="sub">عشان نحفظ محادثاتك على سيرفرك وتلاقيها من أي جهاز.</p>
 
-    <div class="rows" id="rows">
-      <div class="row"><span class="k">الاسم</span><span class="v" id="vName"></span></div>
-      <div class="row"><span class="k">رقم الهاتف</span><span class="v" id="vPhone">لسه مش متسجل</span></div>
+    <!-- step 1: sign in -->
+    <div id="step1">
+      <div class="google"><div id="gslot"></div></div>
+      <p class="fine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
     </div>
 
-    <div class="gwrap"><div id="gslot"></div></div>
-    <p class="fine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
+    <!-- step 2: your details, all optional -->
+    <div id="step2" class="hide">
+      <div class="field">
+        <label for="nameInput">الاسم <span class="opt">— تقدر تغيّره</span></label>
+        <input type="text" id="nameInput" placeholder="اكتب اسمك" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="phoneInput">رقم الهاتف <span class="opt">— اختياري</span></label>
+        <div class="rowline">
+          <input type="text" id="phoneInput" placeholder="01xxxxxxxxx" inputmode="tel" autocomplete="off">
+          <span class="pill" id="phonePill">غير موثّق</span>
+        </div>
+      </div>
+      <button class="save" id="saveBtn" type="button">احفظ</button>
+      <p class="fine">الصورة والرقم اختياريين. لو سيبتهم فاضيين كينو بيشتغل عادي، والرقم بيفضل مكتوب بإيدك لحد ما يتحقق برسالة.</p>
+    </div>
+
     <p class="state" id="state"></p>
   </main>
 
@@ -97,28 +133,76 @@
   var CLIENT_ID = '387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com';
   var KEY = 'kino_session';
   var state = document.getElementById('state');
+  var step1 = document.getElementById('step1');
+  var step2 = document.getElementById('step2');
+  var avLetter = document.getElementById('avLetter');
+  var avCam = document.getElementById('avCam');
+  var nameInput = document.getElementById('nameInput');
+  var phoneInput = document.getElementById('phoneInput');
+  var photo = '';
+
+  function token() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function setToken(t) { try { localStorage.setItem(KEY, t); } catch (e) {} }
+  function authHeaders() {
+    var h = { 'Content-Type': 'application/json' };
+    var t = token();
+    if (t) h['Authorization'] = 'Bearer ' + t;
+    return h;
+  }
+  function setState(text, cls) { state.textContent = text || ''; state.className = 'state ' + (cls || ''); }
 
   document.getElementById('close').addEventListener('click', function () {
-    /* X يقفل الكارت ويسيب الصفحة شغالة؛ البوابة بترجع لما يحاول يبعت. */
     document.body.style.transition = 'opacity .18s ease';
     document.body.style.opacity = '0';
     setTimeout(function () {
-      document.body.innerHTML = '<p style="color:#9aa3b2;font:14px system-ui;text-align:center;padding:24px">اتقفلت. الصفحة شغالة عادي — الكارت بيرجع لما تحاول تبعت.</p>';
+      document.body.innerHTML = '<p style="color:#9aa3b2;font:14px system-ui;text-align:center;padding:24px">اتقفلت. تقدر ترجع في أي وقت.</p>';
     }, 200);
   });
 
-  function setState(text, cls) {
-    state.textContent = text || '';
-    state.className = 'state ' + (cls || '');
+  function showAvatar(src, letter) {
+    var av = document.getElementById('av');
+    var old = av.querySelector('img');
+    if (old) old.remove();
+    if (src) {
+      var im = document.createElement('img');
+      im.alt = '';
+      im.src = src;
+      av.insertBefore(im, av.firstChild);
+      avLetter.style.display = 'none';
+    } else {
+      avLetter.style.display = '';
+      avLetter.textContent = letter || 'K';
+    }
   }
 
-  function fill(name, email, picture) {
-    document.getElementById('vName').textContent = name || email || '';
-    document.getElementById('vPhone').innerHTML = 'لسه مش متسجل';
-    document.getElementById('rows').className = 'rows on';
-    if (picture) {
-      document.getElementById('av').innerHTML = '<img alt="" src="' + picture.replace(/"/g, '') + '">';
+  function showForm(p) {
+    step1.classList.add('hide');
+    step2.classList.remove('hide');
+    avCam.classList.remove('hide');
+    document.getElementById('t').textContent = 'حسابك';
+    document.getElementById('sub').textContent = 'تقدر تعدّل الاسم، وتحط صورة ورقم لو حبيت. الصورة والرقم اختياريين.';
+    nameInput.value = (p && p.name) || '';
+    phoneInput.value = (p && p.phone) || '';
+    photo = (p && p.photo) || '';
+    var letter = (nameInput.value || 'K').trim().charAt(0) || 'K';
+    var src = photo ? (WORKER + '/api/asset/' + encodeURIComponent(photo) + '?t=' + encodeURIComponent(token()))
+                    : ((p && p.google_picture) || '');
+    showAvatar(src, letter);
+    if (p && p.phone_verified) {
+      document.getElementById('phonePill').textContent = 'موثّق';
+      document.getElementById('phonePill').style.background = 'rgba(143,227,168,.15)';
+      document.getElementById('phonePill').style.color = '#8fe3a8';
     }
+  }
+
+  function loadProfile() {
+    return fetch(WORKER + '/api/profile', { headers: authHeaders() })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'مش قادر أجيب حسابك');
+        showForm(x.j.profile || {});
+        return x.j.profile;
+      });
   }
 
   function onCredential(resp) {
@@ -132,10 +216,11 @@
       return r.json().then(function (j) { return { ok: r.ok, j: j }; });
     }).then(function (x) {
       if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'تسجيل الدخول مش راضي يتم');
-      try { localStorage.setItem(KEY, x.j.token); } catch (e) {}
-      fill(x.j.name, x.j.email, '');
-      setState('تم تسجيل الدخول. الصفحة اللي جيت منها هتشتغل من غير ما تعمل حاجة تاني.', 'ok');
-      document.getElementById('gslot').innerHTML = '';
+      setToken(x.j.token);
+      setState('');
+      return loadProfile().then(function () {
+        setState('تم تسجيل الدخول. عدّل اللي تحبه واضغط احفظ.', 'ok');
+      });
     }).catch(function (e) {
       setState('تسجيل الدخول مش راضي يتم: ' + String((e && e.message) || e), 'err');
     });
@@ -159,20 +244,65 @@
       theme: 'filled_white', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar', width: 300
     });
   }
-  renderGoogle();
 
-  /* لو هو مسجل دخول قبل كده، الكارت يقول له بدل ما يسأله تاني. */
-  var t = '';
-  try { t = localStorage.getItem(KEY) || ''; } catch (e) {}
-  if (t) {
-    fetch(WORKER + '/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })
+  /* photo: shrunk on the device, then uploaded to his own account */
+  document.getElementById('avatarInput').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var side = Math.min(im.width, im.height);
+        var size = Math.min(256, side);
+        var cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        cv.getContext('2d').drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, size, size);
+        var dataUrl = cv.toDataURL('image/jpeg', 0.85);
+        setState('برفع الصورة…');
+        fetch(WORKER + '/api/profile/photo', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ dataUrl: dataUrl }) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (x) {
+            if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'الصورة ما اترفعتش');
+            photo = x.j.photo || '';
+            showAvatar(WORKER + '/api/asset/' + encodeURIComponent(photo) + '?t=' + encodeURIComponent(token()), 'K');
+            setState('الصورة اتحفظت.', 'ok');
+          })
+          .catch(function (e) { setState('الصورة ما اترفعتش: ' + String((e && e.message) || e), 'err'); });
+      };
+      im.onerror = function () { setState('الصورة مش مقروءة. جرّب صورة تانية.', 'err'); };
+      im.src = String(rd.result || '');
+    };
+    rd.onerror = function () { setState('الصورة مش مقروءة. جرّب صورة تانية.', 'err'); };
+    rd.readAsDataURL(f);
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    setState('بحفظ…');
+    fetch(WORKER + '/api/profile', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ profile: { name: nameInput.value.trim(), phone: phoneInput.value.trim(), photo: photo } })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok || !x.j || !x.j.ok) throw new Error((x.j && x.j.error) || 'الحفظ مش راضي يتم');
+        setState('اتحفظ. ', 'ok');
+        showAvatar(photo ? (WORKER + '/api/asset/' + encodeURIComponent(photo) + '?t=' + encodeURIComponent(token())) : '', (nameInput.value || 'K').trim().charAt(0));
+      })
+      .catch(function (e) { setState('الحفظ مش راضي يتم: ' + String((e && e.message) || e), 'err'); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  /* already signed in? go straight to the form */
+  if (token()) {
+    fetch(WORKER + '/api/auth/me', { headers: authHeaders() })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (j && j.ok) {
-          fill('', j.email, '');
-          setState('إنت مسجل دخول بالفعل (' + (j.email || '') + ').', 'ok');
-        }
-      }).catch(function () {});
+      .then(function (j) { if (j && j.ok) return loadProfile(); })
+      .catch(function () { renderGoogle(); });
+  } else {
+    renderGoogle();
   }
 })();
 </script>

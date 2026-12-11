@@ -2387,6 +2387,19 @@ if ($('#phoneInput')) {
   });
 }
 
+if ($('#saveProfileBtn')) {
+  $('#saveProfileBtn').addEventListener('click', async () => {
+    const out = $('#saveProfileState');
+    if (out) { out.textContent = 'بحفظ…'; out.style.color = ''; }
+    try {
+      await pushProfile();
+      if (out) { out.textContent = 'اتحفظ ✓'; out.style.color = '#2e7d32'; }
+    } catch (e) {
+      if (out) { out.textContent = 'مش اتحفظ: ' + errText(e); out.style.color = '#c62828'; }
+    }
+  });
+}
+
 if ($('#avatarInput')) {
   $('#avatarInput').addEventListener('change', () => {
     const f = $('#avatarInput').files && $('#avatarInput').files[0];
