@@ -14,9 +14,9 @@
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   })();
   </script>
-  <link rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=23" />
   <script src="vendor/marked.min.js" defer></script>
-  <script src="app.js?v=22" defer></script>
+  <script src="app.js?v=23" defer></script>
 </head>
 <body>
   <header class="top">
@@ -83,7 +83,7 @@
           </div>
           <div class="box">
             <h3>المعاينة المباشرة</h3>
-            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=22" title="معاينة"></iframe>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=23" title="معاينة"></iframe>
             <div class="hint" id="runStatus">جاهز.</div>
           </div>
         </div>
@@ -142,6 +142,19 @@
           </div>
         </div>
         <div id="presetList"></div>
+
+        <div class="box">
+          <h3>المحادثة على السيرفر</h3>
+          <p class="hint">المحادثة بتتحفظ في قاعدة البيانات على سيرفرك، فبتتفتح زي ما هي من أي جهاز تفتح منه الصفحة. لو السيرفر مش متاح، الصفحة بتكمل من النسخة اللي على الجهاز وبترفع لوحدها لما يرجع.</p>
+          <p class="hint">الصور اللي بتبعتّها أو بتتولد بتفضل على الجهاز؛ اللي بيتحفظ على السيرفر هو النص والردود والمصادر.</p>
+          <div class="hint" id="syncLine">بيحاول...</div>
+          <div class="list" id="memoryBox"></div>
+          <div class="row">
+            <button class="btn" id="summarizeBtn">اكتب الخلاصة دلوقتي</button>
+            <button class="btn" id="pullBtn">حدّث من السيرفر</button>
+            <button class="btn" id="wipeBtn">امسح المحادثة من السيرفر والجهاز</button>
+          </div>
+        </div>
 
         <div class="box">
           <h3>قواعد Kino</h3>

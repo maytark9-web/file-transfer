@@ -10,6 +10,15 @@ const LOCAL = 'http://127.0.0.1:8000';
 const LOCAL_CHAT = LOCAL + '/api/chat';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 const KEY = 'kino_studio_v2';
+const API_CHATS = WORKER + '/api/chats';
+const API_MEMORY = WORKER + '/api/memory';
+
+/* الهوية: المكان الوحيد في الصفحة اللي بيعرّف مين صاحب المحادثات.
+   دلوقتي معرّف ثابت لأن تسجيل الدخول بجوجل لسه مش شغال.
+   لما يشتغل، الدالة دي بس هي اللي هتتغير: هتاخد التوكن من جوجل وترجع معرّف الحساب،
+   وكل اللي تحتها ما بيتلمسش. */
+const IDENTITY = 'ibrahim-tarek';
+async function currentUser() { return IDENTITY; }
 
 const $ = (s) => document.querySelector(s);
 
@@ -35,6 +44,10 @@ const store = (function () {
   if (!Array.isArray(d.examples)) d.examples = [];
   if (typeof d.canvasCode !== 'string' || !d.canvasCode.trim()) d.canvasCode = DEFAULT_CODE;
   if (typeof d.model !== 'string') d.model = '';
+  if (typeof d.chatId !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(d.chatId)) d.chatId = 'main';
+  if (typeof d.savedAt !== 'number') d.savedAt = 0;
+  if (typeof d.memorySummary !== 'string') d.memorySummary = '';
+  if (typeof d.memoryAt !== 'number') d.memoryAt = 0;
   if (!d.presets || typeof d.presets !== 'object') {
     d.presets = {};
     if (d.preset && typeof d.preset === 'object') d.presets.code = { on: !!d.preset.on, text: String(d.preset.text || '') };
@@ -44,7 +57,7 @@ const store = (function () {
   return d;
 })();
 
-function save() {
+function saveLocal() {
   try {
     localStorage.setItem(KEY, JSON.stringify(store));
     return;
@@ -55,6 +68,214 @@ function save() {
       try { localStorage.setItem(KEY, JSON.stringify(store)); return; } catch (e) {}
     }
   }
+}
+
+/* كل حفظ = كتابة على الجهاز فوراً، ورفعة للسيرفر بعد لحظة.
+   لو السيرفر مش متاح، الصفحة بتكمل عادي والرسايل بتفضل على الجهاز. */
+function save() {
+  saveLocal();
+  scheduleSync();
+}
+
+/* ---------- المحادثة على السيرفر (D1)، والمتصفح هو الاحتياطي ---------- */
+const SYNC = { online: null, error: '', timer: null, warned: false };
+
+async function apiCall(path, opts) {
+  const user = await currentUser();
+  const sep = path.indexOf('?') >= 0 ? '&' : '?';
+  const url = WORKER + path + sep + 'user=' + encodeURIComponent(user);
+  const res = await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}));
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok || !data || data.ok === false) {
+    const err = new Error(String((data && data.error) || ('HTTP ' + res.status)));
+    err.code = data && data.code;
+    throw err;
+  }
+  return data;
+}
+
+/* النسخة اللي بتروح للسيرفر: من غير صور مدمجة، عشان الطلب يفضل صغير على الموبايل.
+   الصور نفسها بتفضل على الجهاز. */
+function serverCopy(list) {
+  const out = [];
+  list.forEach((m) => {
+    if (!m || typeof m !== 'object') return;
+    const c = { role: m.role === 'user' ? 'user' : 'assistant' };
+    if (m.text) c.text = String(m.text).slice(0, 20000);
+    if (m.photo) c.photo = 'local';
+    if (m.intent) c.intent = m.intent;
+    if (m.model) c.model = m.model;
+    if (m.via) c.via = m.via;
+    if (Array.isArray(m.sources) && m.sources.length) {
+      c.sources = m.sources.filter((s) => s && safeHref(s.url)).slice(0, 8)
+        .map((s) => ({ title: String(s.title || s.source || ''), url: s.url }));
+    }
+    if (m.image && /^https?:\/\//i.test(m.image)) c.image = m.image;
+    if (!c.text && !c.photo && !c.sources) return;
+    out.push(c);
+  });
+  return out;
+}
+
+async function pushChat() {
+  const user = await currentUser();
+  const res = await fetch(API_CHATS, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user, id: store.chatId, messages: serverCopy(store.messages) })
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok || !data || data.ok === false) {
+    const err = new Error(String((data && data.error) || ('HTTP ' + res.status)));
+    err.code = data && data.code;
+    throw err;
+  }
+  SYNC.online = true;
+  SYNC.error = '';
+  if (data.chat && data.chat.updated_at) store.savedAt = Number(data.chat.updated_at);
+  if (data.memory && typeof data.memory.summary === 'string') {
+    store.memorySummary = data.memory.summary;
+    store.memoryAt = Number(data.memory.updated_at || 0);
+  }
+  saveLocal();
+  renderMemoryBox();
+  return data;
+}
+
+function scheduleSync() {
+  if (SYNC.timer) clearTimeout(SYNC.timer);
+  SYNC.timer = setTimeout(() => {
+    SYNC.timer = null;
+    pushChat().catch((e) => {
+      SYNC.online = false;
+      SYNC.error = errText(e);
+      renderMemoryBox();
+      if (!SYNC.warned) {
+        SYNC.warned = true;
+        toast('السيرفر مش راد — المحادثة محفوظة على الجهاز وهتترفع لوحده لما يرجع');
+      }
+    });
+  }, 900);
+}
+
+function adoptRemote(chat) {
+  const list = Array.isArray(chat.messages) ? chat.messages : [];
+  store.messages = list.map((m) => {
+    const c = { role: m && m.role === 'user' ? 'user' : 'assistant' };
+    c.text = m && typeof m.text === 'string' ? m.text : '';
+    if (m && m.photo) c.photo = '';
+    if (m && m.intent) c.intent = m.intent;
+    if (m && m.model) c.model = m.model;
+    if (m && m.via) c.via = m.via;
+    if (m && Array.isArray(m.sources)) c.sources = m.sources;
+    if (m && typeof m.image === 'string') c.image = m.image;
+    return c;
+  });
+  store.savedAt = Number(chat.updated_at || 0);
+  saveLocal();
+  renderChat();
+}
+
+async function pullFromServer() {
+  let chat = null;
+  try {
+    const data = await apiCall('/api/chats/' + encodeURIComponent(store.chatId));
+    chat = data.chat || null;
+    SYNC.online = true;
+    SYNC.error = '';
+  } catch (e) {
+    if (e.code === 'NO_CHAT') { chat = null; SYNC.online = true; SYNC.error = ''; }
+    else {
+      SYNC.online = false;
+      SYNC.error = errText(e);
+      renderMemoryBox();
+      return;
+    }
+  }
+  const remoteAt = chat ? Number(chat.updated_at || 0) : 0;
+  const hasRemote = chat && Array.isArray(chat.messages) && chat.messages.length;
+  try {
+    if (hasRemote && remoteAt > Number(store.savedAt || 0)) adoptRemote(chat);
+    else if (store.messages.length && remoteAt !== Number(store.savedAt || 0)) await pushChat();
+  } catch (e) {
+    SYNC.online = false;
+    SYNC.error = errText(e);
+  }
+  try {
+    const mem = await apiCall('/api/memory');
+    if (typeof mem.summary === 'string' && mem.summary) {
+      store.memorySummary = mem.summary;
+      store.memoryAt = Number(mem.updated_at || 0);
+      saveLocal();
+    }
+  } catch (e) { /* الذاكرة مش شرط عشان الصفحة تشتغل */ }
+  renderMemoryBox();
+}
+
+/* ---------- صندوق السيرفر في تبويب التدريب ---------- */
+function renderMemoryBox() {
+  const line = $('#syncLine');
+  const box = $('#memoryBox');
+  if (!line || !box) return;
+  const state = SYNC.online === null ? 'بيحاول' : (SYNC.online ? 'متصل' : 'مش متاح');
+  const at = store.savedAt ? new Date(store.savedAt).toLocaleString('ar-EG') : '—';
+  line.textContent = 'السيرفر: ' + state + ' · آخر حفظ عليه: ' + at + (SYNC.error ? ' · ' + SYNC.error : '');
+  line.style.color = SYNC.online === false ? 'var(--bad)' : '';
+  box.textContent = '';
+  const mem = (store.memorySummary || '').trim();
+  if (!mem) {
+    box.appendChild(el('div', 'rule-item', 'مفيش خلاصة محفوظة لسه. بتتكتب لوحدها لما المحادثة تكبر، أو اضغط «اكتب الخلاصة دلوقتي».'));
+    return;
+  }
+  const item = el('div', 'rule-item');
+  const txt = el('div', null, mem);
+  txt.style.whiteSpace = 'pre-wrap';
+  item.appendChild(txt);
+  box.appendChild(item);
+}
+
+async function summarizeNow() {
+  const user = await currentUser();
+  const res = await fetch(API_MEMORY + '/summarize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user, id: store.chatId })
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok || !data || data.ok === false) throw new Error(String((data && data.error) || ('HTTP ' + res.status)));
+  store.memorySummary = String(data.summary || '');
+  store.memoryAt = Number(data.updated_at || 0);
+  saveLocal();
+  renderMemoryBox();
+}
+
+async function pullNow() {
+  SYNC.online = null;
+  renderMemoryBox();
+  await pullFromServer();
+  toast(SYNC.online ? 'اتحدّث من السيرفر' : 'السيرفر مش راد دلوقتي');
+}
+
+async function wipeAll() {
+  if (!window.confirm('هيمسح المحادثة من السيرفر ومن الجهاز، ومعاها الخلاصة. متأكد؟')) return;
+  try {
+    await apiCall('/api/chats/' + encodeURIComponent(store.chatId), { method: 'DELETE' });
+    await apiCall('/api/memory', { method: 'DELETE' });
+  } catch (e) {
+    toast('المسح من السيرفر مش راضي يتم: ' + errText(e));
+    return;
+  }
+  store.messages = [];
+  store.memorySummary = '';
+  store.memoryAt = 0;
+  store.savedAt = 0;
+  saveLocal();
+  renderChat();
+  renderMemoryBox();
+  toast('اتمسحت');
 }
 
 function toast(msg) {
@@ -142,7 +363,11 @@ function instructions(extra) {
   const block = rules.length
     ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
     : '';
-  return base + preset + block + (extra ? '\n\n' + extra : '');
+  const mem = (store.memorySummary || '').trim();
+  const memBlock = mem
+    ? '\n\nاللي فاكره عن صاحبك من المحادثات اللي فاتت (خلاصة محفوظة، خلفية بس):\n' + mem
+    : '';
+  return base + preset + memBlock + block + (extra ? '\n\n' + extra : '');
 }
 
 function modelOrder() {
@@ -278,9 +503,13 @@ function anySignal(signals) {
   return c.signal;
 }
 
+/* آخر كام رسالة بس بتتبعت للموديل؛ الأقدم منه بيتغطى بالخلاصة المحفوظة. */
+const HISTORY_WINDOW = 10;
+
 function historyContents() {
   return store.messages
     .filter((m) => m.text && m.role !== 'system')
+    .slice(-HISTORY_WINDOW)
     .map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
 }
 
@@ -1625,6 +1854,14 @@ $('#themeRow').addEventListener('click', (e) => {
   if (b) setTheme(b.getAttribute('data-theme-pref'));
 });
 $('#addRuleBtn').addEventListener('click', addRule);
+if ($('#summarizeBtn')) {
+  $('#summarizeBtn').addEventListener('click', () => {
+    summarizeNow().then(() => toast('الخلاصة اتكتبت')).catch((e) => toast('مش راضي يكتب الخلاصة: ' + errText(e)));
+  });
+}
+if ($('#pullBtn')) $('#pullBtn').addEventListener('click', pullNow);
+if ($('#wipeBtn')) $('#wipeBtn').addEventListener('click', wipeAll);
+window.addEventListener('online', () => { if (store.messages.length) scheduleSync(); });
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
 editor.value = store.canvasCode;
@@ -1639,3 +1876,5 @@ renderExamples();
 renderPresets();
 renderUsage();
 renderAttach();
+renderMemoryBox();
+pullFromServer();
