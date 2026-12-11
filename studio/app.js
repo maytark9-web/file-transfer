@@ -12,6 +12,7 @@ const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash']
 const KEY = 'kino_studio_v2';
 const API_CHATS = WORKER + '/api/chats';
 const API_MEMORY = WORKER + '/api/memory';
+const API_PROFILE = WORKER + '/api/profile';
 
 /* الهوية: المكان الوحيد في الصفحة اللي بيعرّف مين صاحب المحادثات.
    دلوقتي معرّف ثابت لأن تسجيل الدخول بجوجل لسه مش شغال.
@@ -48,6 +49,9 @@ const store = (function () {
   if (typeof d.savedAt !== 'number') d.savedAt = 0;
   if (typeof d.memorySummary !== 'string') d.memorySummary = '';
   if (typeof d.memoryAt !== 'number') d.memoryAt = 0;
+  if (typeof d.name !== 'string') d.name = '';
+  if (typeof d.identity !== 'string') d.identity = '';
+  if (typeof d.profileAt !== 'number') d.profileAt = 0;
   if (!d.presets || typeof d.presets !== 'object') {
     d.presets = {};
     if (d.preset && typeof d.preset === 'object') d.presets.code = { on: !!d.preset.on, text: String(d.preset.text || '') };
@@ -215,26 +219,107 @@ async function pullFromServer() {
   renderMemoryBox();
 }
 
+/* ---------- الجزء الثابت: اسمه وقواعده والبرومبتين والخلاصة اللي بتقول هو مين ----------
+   ده بيتحفظ في جدول لوحده على السيرفر، ومسح المحادثات مش بيلمسه. */
+let profileTimer = null;
+
+function profilePayload() {
+  return {
+    name: store.name || '',
+    rules: Array.isArray(store.rules) ? store.rules : [],
+    presets: store.presets && typeof store.presets === 'object' ? store.presets : {}
+  };
+}
+
+function scheduleProfileSync() {
+  if (profileTimer) clearTimeout(profileTimer);
+  profileTimer = setTimeout(() => {
+    profileTimer = null;
+    pushProfile().catch((e) => {
+      SYNC.error = errText(e);
+      renderMemoryBox();
+    });
+  }, 900);
+}
+
+async function pushProfile() {
+  const user = await currentUser();
+  const res = await fetch(API_PROFILE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user, profile: profilePayload() })
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok || !data || data.ok === false) throw new Error(String((data && data.error) || ('HTTP ' + res.status)));
+  store.profileAt = Number(data.updated_at || 0);
+  if (data.profile && typeof data.profile.identity === 'string') store.identity = data.profile.identity;
+  saveLocal();
+  renderMemoryBox();
+  return data;
+}
+
+async function pullProfile() {
+  const data = await apiCall('/api/profile');
+  const p = data.profile || {};
+  const at = Number(data.updated_at || 0);
+  const serverHas = !!data.exists && !!(p.name || (p.rules && p.rules.length) || (p.presets && Object.keys(p.presets).length) || p.identity);
+  if (serverHas && at > Number(store.profileAt || 0)) {
+    store.name = typeof p.name === 'string' ? p.name : '';
+    store.rules = Array.isArray(p.rules) ? p.rules : [];
+    store.presets = p.presets && typeof p.presets === 'object' ? p.presets : {};
+    store.identity = typeof p.identity === 'string' ? p.identity : '';
+    store.profileAt = at;
+    saveLocal();
+    renderRules();
+    renderPresets();
+    paintName();
+    renderMemoryBox();
+    return;
+  }
+  if (!data.exists || at < Number(store.profileAt || 0)) {
+    const local = profilePayload();
+    if (local.name || local.rules.length || Object.keys(local.presets).length) await pushProfile();
+  }
+}
+
+function paintName() {
+  const inp = $('#nameInput');
+  if (inp && document.activeElement !== inp) inp.value = store.name || '';
+}
+
 /* ---------- صندوق السيرفر في تبويب التدريب ---------- */
+function summaryBlock(label, text, emptyNote) {
+  const wrap = el('div', null, '');
+  wrap.appendChild(el('div', 'hint', label));
+  const item = el('div', 'rule-item');
+  const txt = el('div', null, (text || '').trim() || emptyNote);
+  txt.style.whiteSpace = 'pre-wrap';
+  item.appendChild(txt);
+  wrap.appendChild(item);
+  return wrap;
+}
+
 function renderMemoryBox() {
   const line = $('#syncLine');
   const box = $('#memoryBox');
+  paintName();
   if (!line || !box) return;
   const state = SYNC.online === null ? 'بيحاول' : (SYNC.online ? 'متصل' : 'مش متاح');
   const at = store.savedAt ? new Date(store.savedAt).toLocaleString('ar-EG') : '—';
-  line.textContent = 'السيرفر: ' + state + ' · آخر حفظ عليه: ' + at + (SYNC.error ? ' · ' + SYNC.error : '');
+  line.textContent = 'السيرفر: ' + state + ' · آخر حفظ للمحادثة: ' + at + (SYNC.error ? ' · ' + SYNC.error : '');
   line.style.color = SYNC.online === false ? 'var(--bad)' : '';
   box.textContent = '';
-  const mem = (store.memorySummary || '').trim();
-  if (!mem) {
-    box.appendChild(el('div', 'rule-item', 'مفيش خلاصة محفوظة لسه. بتتكتب لوحدها لما المحادثة تكبر، أو اضغط «اكتب الخلاصة دلوقتي».'));
-    return;
-  }
-  const item = el('div', 'rule-item');
-  const txt = el('div', null, mem);
-  txt.style.whiteSpace = 'pre-wrap';
-  item.appendChild(txt);
-  box.appendChild(item);
+  box.appendChild(summaryBlock(
+    'اللي Kino فاكره عنك بشكل ثابت (مش بيتمسح مع المحادثات):',
+    store.identity,
+    'لسه مفيش حاجة ثابتة. بتتكتب لوحدها من محادثاتك، ومش بتتمسح لما تمسح المحادثات.'
+  ));
+  box.appendChild(summaryBlock(
+    'ملخص آخر المحادثات (ده بيتمسح مع المحادثات):',
+    store.memorySummary,
+    'مفيش ملخص لسه. بيتكتب لوحده لما المحادثة تكبر، أو اضغط «اكتب الخلاصة دلوقتي».'
+  ));
 }
 
 async function summarizeNow() {
@@ -248,6 +333,7 @@ async function summarizeNow() {
   try { data = await res.json(); } catch (e) { data = null; }
   if (!res.ok || !data || data.ok === false) throw new Error(String((data && data.error) || ('HTTP ' + res.status)));
   store.memorySummary = String(data.summary || '');
+  if (typeof data.identity === 'string' && data.identity) store.identity = data.identity;
   store.memoryAt = Number(data.updated_at || 0);
   saveLocal();
   renderMemoryBox();
@@ -260,11 +346,12 @@ async function pullNow() {
   toast(SYNC.online ? 'اتحدّث من السيرفر' : 'السيرفر مش راد دلوقتي');
 }
 
-async function wipeAll() {
-  if (!window.confirm('هيمسح المحادثة من السيرفر ومن الجهاز، ومعاها الخلاصة. متأكد؟')) return;
+/* المسح العادي: المحادثات بس. الاسم والقواعد والبرومبتين والخلاصة الثابتة مش بتتلمس. */
+async function wipeChats() {
+  const ok = window.confirm('هيمسح المحادثات بس — من السيرفر ومن الجهاز، ومعاها ملخص آخر المحادثات.\n\nاسمك وقواعدك والبرومبتين والخلاصة اللي بتقول مين إنت مش هيتمسحوا. متأكد؟');
+  if (!ok) return;
   try {
-    await apiCall('/api/chats/' + encodeURIComponent(store.chatId), { method: 'DELETE' });
-    await apiCall('/api/memory', { method: 'DELETE' });
+    await apiCall('/api/chats', { method: 'DELETE' });
   } catch (e) {
     toast('المسح من السيرفر مش راضي يتم: ' + errText(e));
     return;
@@ -276,7 +363,34 @@ async function wipeAll() {
   saveLocal();
   renderChat();
   renderMemoryBox();
-  toast('اتمسحت');
+  toast('المحادثات اتمسحت. بياناتك الثابتة زي ما هي');
+}
+
+/* مسح الجزء الثابت: مش زرار سهل، ومحتاج كلمة تتكتب. */
+async function resetPermanent() {
+  const ok = window.confirm('ده هيمسح اسمك وقواعدك والبرومبتين والخلاصة اللي بتقول مين إنت.\n\nالمحادثات مش هتتمسح. متأكد؟');
+  if (!ok) return;
+  const word = window.prompt('اكتب الكلمة دي بالظبط عشان يتم: امسح بياناتي');
+  if (!word || word.trim() !== 'امسح بياناتي') { toast('اتلغى — مفيش حاجة اتمسحت'); return; }
+  const user = await currentUser();
+  const res = await fetch(API_PROFILE + '?confirm=reset-permanent&user=' + encodeURIComponent(user), { method: 'DELETE' });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok || !data || data.ok === false) {
+    toast('مسح البيانات الثابتة مش راضي يتم: ' + String((data && data.error) || ('HTTP ' + res.status)));
+    return;
+  }
+  store.name = '';
+  store.rules = [];
+  store.presets = {};
+  store.identity = '';
+  store.profileAt = 0;
+  saveLocal();
+  renderRules();
+  renderPresets();
+  paintName();
+  renderMemoryBox();
+  toast('البيانات الثابتة اتمسحت. المحادثات زي ما هي');
 }
 
 function toast(msg) {
@@ -357,18 +471,23 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 
 /* ---------- instructions: the saved rules ride on every call ---------- */
 function instructions(extra) {
-  const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر. لو حد سألك مين انت، قول Kino وبس.';
+  const base = 'اسمك Kino. بتتكلم عربي مصري بسيط ومباشر، وبتكون دقيق ومختصر. لو حد سألك مين انت، قول Kino وبس.'
+    + (store.name ? '\n\nصاحبك اسمه ' + store.name + '.' : '');
   let preset = '';
   PRESETS.forEach((def) => { if (presetOn(def.id)) preset += '\n\n' + presetText(def.id); });
   const rules = store.rules.filter((r) => r && r.trim());
   const block = rules.length
     ? '\n\nقواعد صاحبك اللي لازم تلتزم بها في كل رد:\n' + rules.map((r, i) => (i + 1) + '. ' + r.trim()).join('\n')
     : '';
+  const who = (store.identity || '').trim();
+  const whoBlock = who
+    ? '\n\nاللي فاكره عن صاحبك بشكل ثابت (خلفية دايمة، متنساهاش ومتكررهاش في الرد):\n' + who
+    : '';
   const mem = (store.memorySummary || '').trim();
   const memBlock = mem
-    ? '\n\nاللي فاكره عن صاحبك من المحادثات اللي فاتت (خلاصة محفوظة، خلفية بس):\n' + mem
+    ? '\n\nآخر اللي كان بيحصل في المحادثات (مؤقت):\n' + mem
     : '';
-  return base + preset + memBlock + block + (extra ? '\n\n' + extra : '');
+  return base + preset + whoBlock + block + memBlock + (extra ? '\n\n' + extra : '');
 }
 
 function modelOrder() {
@@ -1595,6 +1714,7 @@ function togglePreset(id) {
   const st = presetState(id);
   st.on = !st.on;
   save();
+  scheduleProfileSync();
   renderPresets();
   toast(st.on ? 'اتشغّل' : 'اتقفل');
 }
@@ -1610,6 +1730,7 @@ function editPreset(id, card) {
   ok.addEventListener('click', () => {
     presetState(id).text = ta.value;
     save();
+    scheduleProfileSync();
     renderPresets();
     toast('نسختك اتحفظت');
   });
@@ -1624,6 +1745,7 @@ function editPreset(id, card) {
 function resetPreset(id) {
   presetState(id).text = '';
   save();
+  scheduleProfileSync();
   renderPresets();
   toast('رجعت للنسخة الأصلية');
 }
@@ -1693,7 +1815,7 @@ function renderRules() {
       const ok = el('button', 'btn small primary', 'حفظ');
       ok.addEventListener('click', () => {
         const v = ta.value.trim();
-        if (v) { store.rules[i] = v; save(); }
+        if (v) { store.rules[i] = v; save(); scheduleProfileSync(); }
         renderRules();
         toast('اتحفظت');
       });
@@ -1708,6 +1830,7 @@ function renderRules() {
     del.addEventListener('click', () => {
       store.rules.splice(i, 1);
       save();
+      scheduleProfileSync();
       renderRules();
     });
 
@@ -1725,6 +1848,7 @@ function addRule() {
   if (!v) return;
   store.rules.push(v);
   save();
+  scheduleProfileSync();
   input.value = '';
   renderRules();
   toast('القاعدة اتضافت وهتتبعت مع كل طلب');
@@ -1861,7 +1985,15 @@ if ($('#summarizeBtn')) {
   });
 }
 if ($('#pullBtn')) $('#pullBtn').addEventListener('click', pullNow);
-if ($('#wipeBtn')) $('#wipeBtn').addEventListener('click', wipeAll);
+if ($('#wipeBtn')) $('#wipeBtn').addEventListener('click', wipeChats);
+if ($('#resetBtn')) $('#resetBtn').addEventListener('click', resetPermanent);
+if ($('#nameInput')) {
+  $('#nameInput').addEventListener('input', () => {
+    store.name = $('#nameInput').value.trim();
+    saveLocal();
+    scheduleProfileSync();
+  });
+}
 window.addEventListener('online', () => { if (store.messages.length) scheduleSync(); });
 $('#ruleInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRule(); });
 
@@ -1878,4 +2010,4 @@ renderPresets();
 renderUsage();
 renderAttach();
 renderMemoryBox();
-pullFromServer();
+pullProfile().catch(() => {}).then(() => pullFromServer());
