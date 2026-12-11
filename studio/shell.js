@@ -165,12 +165,21 @@
     });
   }
 
+  /* app.js بيرسم كارت ترحيب لما مفيش رسايل؛ الهيرو بتاعنا هو اللي بيقوم بالدور */
+  function dropWelcome() {
+    var st = store();
+    if (!st || !Array.isArray(st.messages) || st.messages.length) return;
+    var inner = $('#chatInner');
+    if (inner && inner.children.length) inner.textContent = '';
+  }
+
   var t = null;
   function scheduleDecorate() {
     if (t) clearTimeout(t);
     t = setTimeout(function () {
       var inner = $('#chatInner');
       if (inner) decorate(inner);
+      dropWelcome();
       renderList();
     }, 400);
   }
