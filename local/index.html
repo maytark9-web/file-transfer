@@ -86,7 +86,11 @@ $("load").onclick = async () => {
     status.textContent = "الموديل جاهز ✅ ابدأ الكلام.";
     input.disabled = false; send.disabled = false; input.focus();
   } catch (e) {
-    status.textContent = "حصل خطأ في التحميل: " + e.message;
+    const msg = String((e && e.message) || e || "");
+    const noAdapter = /compatible GPU|no available adapters|adapter|WebGPU/i.test(msg);
+    status.textContent = noAdapter
+      ? "المتصفح بيقول إنه بيدعم WebGPU، لكن الموبايل مش راضي يدّي الـGPU للصفحة. جرّب Chrome على كمبيوتر، أو متصفح تاني على الموبايل."
+      : "حصل خطأ في التحميل: " + msg;
     $("load").disabled = false; $("model").disabled = false;
   }
 };
