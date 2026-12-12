@@ -267,3 +267,14 @@ html[data-theme] body{background:var(--bg);color:var(--text)}
 
 textarea#chatInput { overflow-y: auto; scrollbar-width: none; }
 textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* زرار الإرفاق: دايرة واضحة في آخر صف الكومبوزر */
+#camBtn {
+  width: 36px; height: 36px; font-size: 20px; line-height: 1;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--surface-2); color: var(--text);
+}
+#camBtn:hover { background: var(--surface-3); }
+@media (max-width: 520px) {
+  #camBtn { width: 36px; height: 36px; font-size: 20px; }
+}
