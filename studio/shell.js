@@ -21,7 +21,7 @@
   $$('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () { showView(b.dataset.view); closeSb(); });
   });
-  if ($('#profileBtn')) $('#profileBtn').addEventListener('click', async function () { closeSb(); var t=''; try{t=localStorage.getItem('kino_session')||'';}catch(e){} if(!t){ if(typeof requireSignIn==='function') await requireSignIn(false); return; } var st=kinoStore(); say('حسابك: '+(st&&st.name?st.name:'من غير اسم')+'\nقواعدك: '+((st&&st.rules&&st.rules.length)||0)+'\nتذكيراتك: '+((st&&st.reminders&&st.reminders.length)||0)+'\n\nتقدر تغيّر أي حاجة بالكلام: «من دلوقتي …» لقاعدة، و«فكرني كل يوم …» لتذكير.', { intent: 'حسابك' }); });
+  if ($('#profileBtn')) $('#profileBtn').addEventListener('click', function () { closeSb(); location.href = '../settings/'; });
   if ($('#modelPill')) $('#modelPill').addEventListener('click', function () { say('الموديل بيتختار تلقائيًا من السيرفر حسب الطلب. مفيش اختيار تدوس عليه.', { intent: 'الموديل' }); });
 
   /* ---------- قائمة المحادثات (محادثة واحدة دلوقتي) ---------- */
@@ -389,6 +389,7 @@
       return; /* قفل نافذة الاختيار: مفيش حاجة تحصل */
     }
     live.on = true;
+    try { live.speak = localStorage.getItem('kino_voice') !== '0'; } catch (e) { live.speak = true; }
     live.stream = stream;
     live.sent = 0;
     live.last = '';

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>إعدادات Kino</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://maytark-ai.maytark.workers.dev; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="settings.css?v=1" />
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="topbar-right">
+        <button class="back-btn" id="backBtn" type="button" aria-label="رجوع">→</button>
+        <h1 id="screenTitle">الإعدادات</h1>
+      </div>
+      <div class="actions-row">
+        <a class="btn-icon" href="../studio/">Kino</a>
+      </div>
+    </div>
+    <div id="view"></div>
+    <p class="footer-note" id="footNote">إعدادات Kino. اللي بتغيّره هنا بيتحفظ على الجهاز ده، والعدادات بتيجي من السيرفر.</p>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="settings.js?v=1"></script>
+</body>
+</html>
