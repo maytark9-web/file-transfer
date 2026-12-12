@@ -494,8 +494,8 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
-  function speakOut(text) {
-    if (!live.on || !live.speak || !window.speechSynthesis) return;
+  function speakOut(text, force) {
+    if ((!live.on && !force) || !live.speak || !window.speechSynthesis) return;
     var t = cleanSpeech(text);
     if (!t) return;
     try {
@@ -607,6 +607,14 @@
     liveSend(cv.toDataURL('image/jpeg', 0.6));
   }
 
+  /* خلص وقت الشاشة: بنوقف التصوير، وKino يقوله بصوته وفي الشات. من غير شاشة ولا كارت. */
+  function liveOutOfTime() {
+    var line = 'خلص وقت الشاشة الحية بتاع النهارده، فوقفت التصوير. لو عايز تشارك شاشتك وقت أطول، تقدر تشترك في باقة أعلى.';
+    liveStop('');
+    say(line, { intent: 'الشاشة' });
+    speakOut(line, true);
+  }
+
   /* كل ١٥ ثانية بنقول للسيرفر إحنا شغالين، وهو اللي بيحسب ويرد بالباقي. */
   async function liveBeat(first) {
     var t = '';
@@ -622,11 +630,7 @@
       });
       var j = null;
       try { j = await res.json(); } catch (e) { j = null; }
-      if (res.status === 429 && j && j.code === 'LIVE_LIMIT') {
-        liveStop('خلص وقت الشاشة الحية بتاع النهارده. رسايل الشات لسه زي ما هي.');
-        showUpgrade(j.error || '');
-        return;
-      }
+      if (res.status === 429 && j && j.code === 'LIVE_LIMIT') { liveOutOfTime(); return; }
       if (j && j.ok) paintLive(j);
     } catch (e) { /* الشبكة وقعت: منكملش نعدّ غلط، بنحاول في الدقيقة اللي بعدها */ }
   }
@@ -647,7 +651,7 @@
       var j = null;
       try { j = await res.json(); } catch (e) {}
       if (!res.ok) {
-        if (j && j.code === 'LIVE_LIMIT') { liveStop(''); showUpgrade(j.error); return; }
+        if (j && j.code === 'LIVE_LIMIT') { liveOutOfTime(); return; }
         if (res.status === 401) { liveStop('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.'); return; }
         return;
       }
