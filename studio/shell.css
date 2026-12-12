@@ -294,11 +294,17 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
 /* الشاشة الحية */
 #screenBtn.on { background: var(--bad, #e2695f); color: #fff; border-color: transparent; }
 .live-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 96px;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 8px;
+  margin: 0;
   padding: 8px 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
   border: 1px solid var(--line, #262d36);
   border-radius: 12px;
   background: var(--surface-2, #14181d);
