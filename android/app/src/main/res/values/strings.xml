@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Kino</string>
+  <string name="live_channel">مشاركة الشاشة</string>
+  <string name="live_title">Kino بيشوف شاشتك</string>
+  <string name="live_text">مشاركة الشاشة شغالة. ارجع لكينو عشان توقفها.</string>
+</resources>

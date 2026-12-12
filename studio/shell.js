@@ -344,7 +344,13 @@
   }
 
   function liveStop(reason) {
+    var wasNative = live.native;
     live.on = false;
+    live.native = false;
+    window.kinoFrame = null;
+    if (wasNative && window.KinoNative && window.KinoNative.stopScreenShare) {
+      try { window.KinoNative.stopScreenShare(); } catch (e) {}
+    }
     stopLoop();
     live.recOn = false;
     live.beatAt = 0;
@@ -378,6 +384,9 @@
     var t = '';
     try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
     if (!t) { say('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.', { intent: 'الشاشة' }); return; }
+    /* جوه تطبيق أندرويد: الشاشة بتتصور من النظام نفسه (MediaProjection) مش من المتصفح */
+    var nat = window.KinoNative;
+    if (nat && nat.nativeShare && nat.nativeShare()) { nativeStart(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
       say('مشاركة الشاشة شغالة على الكمبيوتر بس (كروم أو إيدج). متصفح الموبايل مش بيدعمها.', { intent: 'الشاشة' });
       return;
@@ -588,6 +597,49 @@
   function setCaption(t) {
     var c = document.getElementById('liveCaption');
     if (c) c.textContent = t;
+  }
+
+  /* نفس الجلسة، بس الفريمات جاية من التطبيق: window.kinoFrame(dataUrl) */
+  function nativeStart() {
+    var t = '';
+    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
+    if (!t) { say('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.', { intent: 'الشاشة' }); return; }
+    live.on = true;
+    live.paused = false;
+    live.native = true;
+    live.sent = 0;
+    live.lastAt = 0;
+    try { live.speak = localStorage.getItem('kino_voice') !== '0'; } catch (e) { live.speak = true; }
+    var bar = document.getElementById('liveBar');
+    if (bar) bar.hidden = false;
+    var btn = document.getElementById('screenBtn');
+    if (btn) btn.classList.add('on');
+    live.spoken = lastAssistantText();
+    setCaption('مشاركة الشاشة شغالة من التطبيق. اسأل عن أي حاجة عليها، أو دوس «اسمعني» واتكلم.');
+    paintLeft();
+    paintVoice();
+    placeLiveBar();
+    liveBeat(true);
+    live.beat = setInterval(function () { liveBeat(false); }, 15000);
+    window.kinoFrame = function (dataUrl) {
+      if (!live.on || live.paused || live.busy) return;
+      var now = Date.now();
+      if (now - live.lastAt < LIVE_GAP) return;
+      live.lastAt = now;
+      var thumb = document.getElementById('liveThumb');
+      if (thumb) thumb.src = dataUrl;
+      liveSend(dataUrl);
+    };
+    window.kinoScreenDenied = function () {
+      liveStop('');
+      say('مشاركة الشاشة اتلغت من نافذة النظام.', { intent: 'الشاشة' });
+    };
+    window.kinoScreenEnded = function () {
+      if (live.on) liveStop('وقفت مشاركة الشاشة.');
+    };
+    try { nat = window.KinoNative; if (nat) nat.startScreenShare(); }
+    catch (e) { liveStop(''); say('مش قادر أبدأ مشاركة الشاشة.', { intent: 'الشاشة' }); return; }
+    say('الشاشة شغالة من التطبيق. Kino بيشوف فريم كل ثانيتين، وبيتكلم بصوت، وردّه بيتكتب هنا.', { intent: 'الشاشة' });
   }
 
   /* الشريط عايم فوق الكومبوزر، وبيتحرك معاه لما الصندوق يكبر */

@@ -1,0 +1,112 @@
+package ai.maytark.kino;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/* Kino على أندرويد: صفحة Kino نفسها في WebView، ومعاها حاجة واحدة المتصفح مايعرفهاش:
+   مشاركة الشاشة الحقيقية عن طريق MediaProjection. الفريمات بتوصل للصفحة من
+   window.kinoFrame، والصفحة هي اللي بتبعتهم للسيرفر بنفس عدّاد الشاشة الحية. */
+public class MainActivity extends Activity {
+  private static final int REQ_CAPTURE = 1001;
+  private static final int REQ_FILE = 1002;
+  private static final int REQ_PERMS = 1003;
+  private static final String START_URL = "https://kino-maytark.pages.dev/studio/";
+
+  private WebView web;
+  private ValueCallback<Uri[]> fileCb;
+  static MainActivity INSTANCE;
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    INSTANCE = this;
+
+    web = new WebView(this);
+    setContentView(web);
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setDatabaseEnabled(true);
+    s.setMediaPlaybackRequiresUserGesture(false);
+    /* جوجل بترفض تسجيل الدخول جوه WebView لو الـ UA فيه ; wv */
+    s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+
+    web.setWebViewClient(new WebViewClient());
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public void onPermissionRequest(final PermissionRequest r) {
+        runOnUiThread(new Runnable() { public void run() { r.grant(r.getResources()); } });
+      }
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+        fileCb = cb;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try { startActivityForResult(Intent.createChooser(i, "اختار ملف"), REQ_FILE); return true; }
+        catch (Exception e) { return false; }
+      }
+    });
+
+    web.addJavascriptInterface(new Bridge(), "KinoNative");
+    web.loadUrl(START_URL);
+
+    if (Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[]{ Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO }, REQ_PERMS);
+    }
+  }
+
+  public class Bridge {
+    @JavascriptInterface public boolean nativeShare() { return true; }
+    @JavascriptInterface public void startScreenShare() { runOnUiThread(new Runnable() { public void run() { ask(); } }); }
+    @JavascriptInterface public void stopScreenShare() { runOnUiThread(new Runnable() { public void run() { ScreenShareService.stop(MainActivity.this); } }); }
+  }
+
+  private void ask() {
+    MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+    startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+  }
+
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    if (req == REQ_CAPTURE) {
+      if (res == RESULT_OK && data != null) ScreenShareService.start(this, res, data);
+      else pushJs("window.kinoScreenDenied && window.kinoScreenDenied()");
+      return;
+    }
+    if (req == REQ_FILE) {
+      Uri[] out = null;
+      if (res == RESULT_OK && data != null) {
+        try { out = WebChromeClient.FileChooserParams.parseResult(res, data); } catch (Exception e) { out = null; }
+      }
+      if (fileCb != null) fileCb.onReceiveValue(out);
+      fileCb = null;
+      return;
+    }
+    super.onActivityResult(req, res, data);
+  }
+
+  static void pushJs(final String js) {
+    final MainActivity a = INSTANCE;
+    if (a == null || a.web == null) return;
+    a.runOnUiThread(new Runnable() { public void run() { a.web.evaluateJavascript(js, null); } });
+  }
+
+  static void pushFrame(String dataUrl) {
+    pushJs("window.kinoFrame && window.kinoFrame('" + dataUrl + "')");
+  }
+
+  @Override public void onBackPressed() {
+    if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+  }
+}
