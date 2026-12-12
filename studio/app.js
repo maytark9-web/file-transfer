@@ -1505,8 +1505,13 @@ async function callModel(prompt, extra) {
       if (!res.ok) {
         const raw = await res.text().catch(() => '');
         let m = raw;
-        try { const j = JSON.parse(raw); m = (j.error && j.error.message) || j.message || raw; } catch (e) {}
+        let jc = '';
+        try { const j = JSON.parse(raw); m = (j.error && j.error.message) || j.message || raw; jc = j.code || ''; } catch (e) {}
         lastErr = new Error(String(m || '').trim().slice(0, 300) || ('HTTP ' + res.status));
+        lastErr.code = jc;
+        lastErr.status = res.status;
+        /* خلص عدّاده: مفيش فايدة نجرب موديل تاني */
+        if (jc === 'PLAN_LIMIT') break;
         continue;
       }
       const j = await res.json();
@@ -1590,6 +1595,7 @@ async function buildProgram() {
 
   let lastError = '';
   let done = false;
+  let limited = false;
   try {
     for (let n = 1; n <= 3; n++) {
       attempts.push({ n, state: 'run', title: n === 1 ? 'المحاولة ١: بيكتب البرنامج...' : 'المحاولة ' + n + ': بيصلح الخطأ...', detail: '' });
@@ -1599,6 +1605,14 @@ async function buildProgram() {
       try {
         raw = await callModel(ask, codeRule);
       } catch (e) {
+        if (e && e.code === 'PLAN_LIMIT') {
+          /* نفس اللي بيحصل في الشات وصانع الصور: شاشة الترقية، مش رسالة جوه الكانفس */
+          attempts.pop();
+          renderAttempts();
+          limited = true;
+          if (typeof showUpgrade === 'function') showUpgrade(e.message);
+          break;
+        }
         setAttempt(n, { state: 'fail', title: 'الموديل مردّش', detail: errText(e) });
         lastError = 'مفيش كود: ' + errText(e);
         continue;
@@ -1626,7 +1640,7 @@ async function buildProgram() {
       lastError = res.msg;
       setAttempt(n, { state: 'fail', title: 'المحاولة ' + n + ': خطأ في التشغيل', detail: res.msg });
     }
-    if (!done) {
+    if (!done && !limited) {
       attempts.push({ n: 4, state: 'fail', title: 'ال٣ محاولات خلصوا والكود لسه بيفشل', detail: 'آخر خطأ: ' + lastError });
       renderAttempts();
       toast('التصليح التلقائي وقف بعد ٣ محاولات');
