@@ -680,6 +680,7 @@
   function paintPlan(j) {
     var c = document.getElementById('planChip');
     if (!c || !j) return;
+    try { localStorage.setItem('kino_plan_cache', JSON.stringify(j)); } catch (e) {}
     c.textContent = (PLAN_NAMES[j.plan] || j.plan) + ' · ' + j.used + '/' + j.limit;
     var l = document.getElementById('liveChip');
     if (l && j.live_limit) {

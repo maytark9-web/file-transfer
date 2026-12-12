@@ -145,6 +145,11 @@
   }
   function opt(v, t, cur) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + t + '</option>'; }
 
+  /* آخر أرقام شافها من السيرفر: بتتعرض فورًا بدل شرطات، وبعدها بتتحدث */
+  function cachedPlan() {
+    try { return JSON.parse(localStorage.getItem('kino_plan_cache') || 'null'); } catch (e) { return null; }
+  }
+
   function loadPlan() {
     var t = session();
     if (!t) { plan = null; paint(); return; }
@@ -216,6 +221,7 @@
     if (mq.addEventListener) mq.addEventListener('change', onMq);
   }
 
+  plan = cachedPlan();
   paint();
   loadPlan();
 })();
