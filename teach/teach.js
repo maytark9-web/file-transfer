@@ -43,7 +43,6 @@
 
   function showGate() {
     $('#gate').hidden = false;
-    $('#setup').hidden = true;
     $('#review').hidden = true;
   }
 
@@ -128,6 +127,7 @@
   function generate() {
     if (state.busy) return;
     setErr('');
+    if (!token()) { showGate(); setErr('سجّل دخول من Kino الأول، وبعدها ارجع هنا.'); return; }
     state.topic = ($('#topic').value || '').trim();
     if (!state.lang) { setErr('اختار اللغة الأول.'); return; }
     if (!state.topic) { setErr('اكتب الموضوع.'); return; }
