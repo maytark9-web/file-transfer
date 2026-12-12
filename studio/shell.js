@@ -572,8 +572,8 @@
     var sp = document.getElementById('liveSpeak');
     var mi = document.getElementById('liveMic');
     var pp = document.getElementById('livePip');
-    if (sp) { sp.classList.toggle('on', !!live.speak); sp.textContent = live.speak ? '🔊 بيتكلم' : '🔇 ساكت'; }
-    if (mi) { mi.classList.toggle('on', !!live.recOn); mi.textContent = live.recOn ? '🎙 بيسمعك' : '🎙 اسمعني'; }
+    if (sp) { sp.classList.toggle('on', !!live.speak); sp.textContent = live.speak ? 'الصوت شغال' : 'الصوت مقفول'; }
+    if (mi) { mi.classList.toggle('on', !!live.recOn); mi.textContent = live.recOn ? 'بيسمعك' : 'اسمعني'; }
     if (pp) pp.classList.toggle('on', !!live.pipWin);
   }
 
