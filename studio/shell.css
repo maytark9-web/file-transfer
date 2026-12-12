@@ -297,7 +297,7 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 96px;
+  bottom: 128px;
   z-index: 40;
   display: flex;
   align-items: center;
