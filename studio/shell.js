@@ -317,7 +317,7 @@
     var fr = document.createElement('iframe');
     fr.className = 'upg-frame';
     fr.setAttribute('title', 'الباقات');
-    fr.src = '../plans/?embed=1';
+    fr.src = '../plans/?embed=1&v=2';
     wrap.appendChild(bar);
     wrap.appendChild(line);
     wrap.appendChild(fr);
