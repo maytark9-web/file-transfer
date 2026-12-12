@@ -342,6 +342,7 @@
       var time = parseTime(text);
       var body = text.replace(/(كل يوم|يومي|كل صباح|كل مساء|فكرني|ذكرني|افتكرني|remind me|every day)/gi, ' ')
                      .replace(/(الساعة|الساعه)\s*\d{1,2}([:.]\d{2})?/g, ' ')
+                     .replace(/\b(الصبح|صباحاً|صباحا|بالليل|مساءً|مساء|العصر)\b/g, ' ')
                      .replace(/\s+/g, ' ').trim();
       saveReminder(body || text, time);
       return;
