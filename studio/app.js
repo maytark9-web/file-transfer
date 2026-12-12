@@ -1314,6 +1314,7 @@ async function sendChat() {
   const reply = { role: 'assistant', text: '' };
   store.messages.push(reply);
   input.value = '';
+  growComposer();
   chatPhoto = '';
   xpenItem = null;
   clearDraft();
@@ -2327,6 +2328,7 @@ const CHIPS = {
 function fillTemplate(text) {
   const input = $('#chatInput');
   input.value = text;
+  growComposer();
   const a = text.indexOf('[');
   const b = text.indexOf(']', a + 1);
   input.focus();
@@ -2488,9 +2490,15 @@ $('#xpenRedo').addEventListener('click', () => {
   xpenSetModes(next.mode || 'وصف');
   xpenSyncBtns();
 });
-$('#chatInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
-});
+/* إنتر بينزّل سطر جديد. الإرسال من زرار الإرسال بس — على الموبايل والكمبيوتر. */
+function growComposer() {
+  const el = $('#chatInput');
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 168) + 'px';
+}
+$('#chatInput').addEventListener('input', growComposer);
+window.addEventListener('resize', growComposer);
 $('#buildBtn').addEventListener('click', buildProgram);
 $('#runCanvasBtn').addEventListener('click', runCanvas);
 $('#sampleGameBtn').addEventListener('click', () => { editor.value = SAMPLE_GAME; runCanvas(); });
