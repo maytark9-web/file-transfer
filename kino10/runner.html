@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob:; connect-src https:; form-action 'none'; base-uri 'none'" />
+<title>Kino runner</title>
+<style>html,body{margin:0;padding:0;background:#fff;min-height:100%}</style>
+</head>
+<body>
+<script>
+/* Isolated preview runner. Lives in an iframe with sandbox="allow-scripts" only, so it has an
+   opaque origin and cannot touch the Studio page: it can only post messages.
+   One program per document: the page reloads this file before every run, so a program can
+   declare the same const twice without blowing up, and a run is never fired before we are up. */
+(function () {
+  var started = false;
+  function post(o) { try { parent.postMessage(o, '*'); } catch (e) {} }
+  function fail(msg, line) {
+    if (started) return;
+    started = true;
+    post({ kino: 'err', msg: String(msg || 'خطأ غير معروف').slice(0, 600), line: line || 0 });
+  }
+  window.onerror = function (m, s, l, c, e) { fail((e && e.message) ? e.message : m, l); return false; };
+  window.addEventListener('unhandledrejection', function (ev) {
+    var r = ev.reason;
+    fail((r && r.message) ? r.message : (r || 'promise مرفوضة'), 0);
+  });
+  var ce = console.error;
+  console.error = function () {
+    try { ce.apply(console, arguments); } catch (e) {}
+    fail(Array.prototype.slice.call(arguments).join(' '), 0);
+  };
+
+  window.addEventListener('message', function (ev) {
+    var d = ev.data || {};
+    if (!d || d.type !== 'run' || typeof d.code !== 'string') return;
+    if (started) return;
+    try {
+      document.open();
+      document.write(d.code);
+      document.close();
+    } catch (e) {
+      fail((e && e.message) ? e.message : String(e), 0);
+      return;
+    }
+    setTimeout(function () {
+      if (!started) { started = true; post({ kino: 'ok' }); }
+    }, 800);
+  });
+
+  function ready() { post({ kino: 'ready' }); }
+  if (document.readyState === 'complete') setTimeout(ready, 0);
+  else window.addEventListener('load', function () { setTimeout(ready, 0); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src https://maytark-ai.maytark.workers.dev https://accounts.google.com; frame-src 'self' https://accounts.google.com; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
+  <title>Kino</title>
+  <!-- Kino 1.0: نفس تطبيق الكينو، بس متثبت على الشاشة وبيفتح من غير شريط المتصفح. -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#131314" />
+  <meta name="description" content="كينو — مساعدك بالعربي." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="Kino" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="shell.css" />
+  <link rel="stylesheet" href="shell.css?v=10" />
+  <link rel="stylesheet" href="../signin-card.css" />
+  <link rel="stylesheet" href="../signin-card.css?v=3" />
+  <script src="vendor/marked.min.js" defer></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="app.js?v=45" defer></script>
+  <script src="shell.js?v=11" defer></script>
+  <script src="install.js" defer></script>
+</head>
+<body>
+  <div class="scrim" id="scrim"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-head">
+      <button class="new-chat-btn" id="newChatBtn" type="button">＋ محادثة جديدة</button>
+      <button class="icon-btn" id="closeSbBtn" type="button" aria-label="اقفل">✕</button>
+    </div>
+    <div class="chat-list" id="chatList"></div>
+    <div class="sb-foot">
+      <div class="status-row"><span>حالة النموذج</span><span class="status-val" id="statusVal">جاهز</span></div>
+      <button class="key-btn" id="profileBtn" type="button">👤 حسابك وإعداداتك</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="top-right">
+        <button class="icon-btn" id="menuBtn" type="button" aria-label="القائمة">☰</button>
+        <span class="brand-title">Kino</span>
+      </div>
+      <div class="top-left">
+        <button class="model-pill" id="modelPill" type="button"><span class="dot"></span><span id="modelPillText">تلقائي</span></button>
+        <button class="icon-btn" id="topPlusBtn" type="button" title="محادثة جديدة">＋</button>
+      </div>
+    </header>
+
+
+    <div class="workspace">
+    <section class="view active" id="chatView" role="tabpanel">
+      <div class="stream" id="chatBox">
+        <div class="hero" id="hero">
+          <h1>Kino</h1>
+          <p id="heroLine">أهلاً بيك.</p>
+        </div>
+        <div class="stream-inner" id="chatInner"></div>
+      </div>
+
+      <div class="composer-area">
+        <div class="composer-box">
+          <div class="chips" id="chatChips" hidden></div>
+          <div class="attach-row" id="chatAttach" hidden>
+            <div class="xpen-strip" id="xpenStrip"></div>
+            <span class="hint" id="xpenHint">الصورة هتتبعت مع الرسالة</span>
+          </div>
+          <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو ارفق صورة واسأل عنها..."></textarea>
+          <div class="composer-bottom">
+            <div class="tools-row">
+              <button class="icon-btn" id="camBtn" type="button" title="إرفاق صورة" aria-label="إرفاق صورة">＋</button>
+            </div>
+            <button class="send-pill" id="chatSend" type="button">إرسال</button>
+          </div>
+          <input type="file" id="camInput" accept="image/*" capture="environment" hidden />
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="codeView" role="tabpanel" hidden>
+      <div class="container">
+        <div class="box">
+          <h3>اطلب برنامج — Kino يكتبه، يشغّله، ولو غلط يصلحه لوحده</h3>
+          <p class="hint">اللوب: <b>يكتب</b> ← <b>يشغّل في sandbox</b> ← لو طلع خطأ <b>يرجع للموديل بالخطأ</b> ← يصلح. لحد ٣ محاولات. اللي بيعدّ بيتحفظ كمثال متحقق في تبويب الذاكرة.</p>
+          <textarea id="codePrompt" rows="2" placeholder="مثال: اعمل لعبة ثعبان بسيطة بالكيبورد والسكور"></textarea>
+          <div class="row">
+            <button class="btn primary" id="buildBtn">اكتب البرنامج وجرّبه</button>
+            <button class="btn" id="runCanvasBtn">تشغيل / تحديث المعاينة</button>
+            <button class="btn" id="sampleGameBtn">توليد قالب لعبة</button>
+            <button class="btn" id="copyCanvasBtn">نسخ الكود</button>
+          </div>
+          <div class="attempts" id="attempts"></div>
+        </div>
+        <div class="split">
+          <div class="box">
+            <h3>محرر الكود</h3>
+            <textarea id="canvasEditor" spellcheck="false"></textarea>
+          </div>
+          <div class="box">
+            <h3>المعاينة المباشرة</h3>
+            <iframe class="preview" id="canvasFrame" sandbox="allow-scripts" src="runner.html?v=32" title="معاينة"></iframe>
+            <div class="hint" id="runStatus">جاهز.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="view" id="imgView" role="tabpanel" hidden>
+      <div class="container">
+        <div class="box">
+          <h3>استوديو الصور</h3>
+          <p class="hint">الصور بتتولد على السيرفر بموديل صور حقيقي. من غير مفتاح ومن غير علامة مائية. وصف واحد بعدد صور، أو كل سطر وصف مختلف (لحد ٤).</p>
+          <textarea id="imgPrompt" rows="2" placeholder="وصف الصورة... أو كل سطر وصف مختلف"></textarea>
+          <div class="row">
+            <label class="hint" for="imgCount">عدد الصور للوصف الواحد</label>
+            <select id="imgCount" style="width:auto">
+              <option value="1">١</option>
+              <option value="2">٢</option>
+              <option value="3">٣</option>
+              <option value="4">٤</option>
+            </select>
+            <button class="btn primary" id="genImgBtn">توليد</button>
+            <button class="btn" id="pickImgBtn">اختار صورة من جهازك</button>
+            <button class="btn" id="dlImgBtn" disabled>تحميل الصورة</button>
+          </div>
+          <input type="file" id="imgFile" accept="image/*" hidden />
+          <div class="hint" id="usageLine"></div>
+        </div>
+        <div class="img-grid" id="imgGrid"></div>
+        <div class="img-frame" id="imgFrame">
+          <div class="img-empty" id="imgEmpty">مفيش صورة لسه. اكتب وصف واضغط توليد.</div>
+          <img id="imgOut" alt="" hidden />
+          <div class="img-meta" id="imgMeta"></div>
+        </div>
+        <div class="box">
+          <h3>عدّل الصورة</h3>
+          <p class="hint">التعديل بيوصف <b>الصورة كلها</b> كوحدة واحدة. مفيش تحديد جزء معيّن ولا mask في النسخة دي، فأي حاجة مش في وصفك ممكن تتغير. الصورة بتتصغّر تلقائياً قبل ما تتبعت.</p>
+          <input type="text" id="editPrompt" placeholder="مثال: خلي الجو ليلي، أو حوّلها لألوان مائية" />
+          <div class="row">
+            <button class="btn primary" id="editBtn">عدّل الصورة</button>
+            <button class="btn" id="undoImgBtn" disabled>تراجع</button>
+          </div>
+          <div class="hint" id="editStatus"></div>
+        </div>
+      </div>
+    </section>
+    <section class="view" id="trainView" role="tabpanel" hidden>
+      <div class="container">
+        <div class="box">
+          <h3>الشكل</h3>
+          <p class="hint">الاختيار بيتحفظ على الجهاز وبيغلب إعداد النظام.</p>
+          <div class="theme-row" id="themeRow" role="group" aria-label="الشكل">
+            <button type="button" class="btn small" data-theme-pref="light" aria-pressed="false">فاتح</button>
+            <button type="button" class="btn small" data-theme-pref="dark" aria-pressed="false">غامق</button>
+            <button type="button" class="btn small" data-theme-pref="system" aria-pressed="false">حسب النظام</button>
+          </div>
+        </div>
+        <div id="presetList"></div>
+
+        <div class="box">
+          <h3>تسجيل الدخول</h3>
+          <p class="hint">الدخول بجوجل هو اللي بيربط بياناتك بحسابك. السيرفر بيتأكد من توكن جوجل بنفسه، وبعدها بيديك جلسة موقّعة هو اللي بتمشي بيها طلباتك. من غير ما تسجل، أي حد يعرف لينك الصفحة يقدر يوصل لبياناتك.</p>
+          <div class="hint" id="accountLine">بيتحقق...</div>
+          <div class="row">
+            <div id="gsiButton"></div>
+            <button class="btn" id="signOutBtn" hidden>خروج من الحساب</button>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>حسابك على السيرفر</h3>
+          <p class="hint">نوعين حاجة، ومتفصلين عن بعض:<br><b>ثابت</b> — اسمك، قواعدك، البرومبتين، والخلاصة اللي بتقول مين إنت. مش بيتمسح مع المحادثات.<br><b>متحرك</b> — المحادثات نفسها وملخصها.</p>
+          <p class="hint">كل ده بيتحفظ على سيرفرك، فبتلاقيه زي ما هو من أي جهاز. لو السيرفر مش متاح، الصفحة بتكمل من النسخة اللي على الجهاز وبترفع لوحدها لما يرجع. الصور بتفضل على الجهاز؛ اللي بيتحفظ هو النص والردود والمصادر.</p>
+          <label class="hint" for="nameInput">اسمك (ثابت — بيتحفظ على السيرفر) · تقدر تغيّره</label>
+          <input type="text" id="nameInput" placeholder="اكتب اسمك" autocomplete="off" />
+          <div class="row" style="align-items:center;gap:10px">
+            <img id="avatarImg" alt="صورتك" style="width:58px;height:58px;border-radius:50%;object-fit:cover;background:#1b1f27;display:none" />
+            <div style="flex:1">
+              <label class="hint" for="avatarInput">صورتك (اختياري — بتتحفظ على السيرفر)</label>
+              <input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp" />
+            </div>
+          </div>
+          <label class="hint" for="phoneInput">رقمك (اختياري) — للعرض بس</label>
+          <input type="text" id="phoneInput" placeholder="01xxxxxxxxx" inputmode="tel" autocomplete="off" />
+          <div class="hint" id="phoneState"></div>
+          <div class="row"><button class="btn" id="saveProfileBtn">احفظ بياناتك</button><span class="hint" id="saveProfileState"></span></div>
+          <div class="hint" id="syncLine">بيحاول...</div>
+          <div class="list" id="memoryBox"></div>
+          <div class="row">
+            <button class="btn" id="summarizeBtn">اكتب الخلاصة دلوقتي</button>
+            <button class="btn" id="pullBtn">حدّث من السيرفر</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="wipeBtn">امسح المحادثات (بياناتك الثابتة مش هتتمسح)</button>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>مسح البيانات الثابتة</h3>
+          <p class="hint">ده بيمسح اسمك وقواعدك والبرومبتين والخلاصة اللي بتقول مين إنت — يعني Kino يرجع ما يعرفكش. المحادثات مش بتتمسح. مش زرار سهل، ومحتاج تكتب كلمة تأكيد.</p>
+          <div class="row">
+            <button class="btn danger" id="resetBtn">امسح بياناتي الثابتة</button>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>قواعد Kino</h3>
+          <p class="hint">كل قاعدة بتتحط في <b>كل طلب</b> بيتبعت للموديل: المحادثة وكتابة الكود. مش نص محفوظ ومتجاهل.</p>
+          <input type="text" id="ruleInput" placeholder="مثال: اشرح بالعامية المصرية وباختصار." />
+          <div class="row">
+            <button class="btn primary" id="addRuleBtn">إضافة قاعدة</button>
+          </div>
+          <div class="list" id="rulesList"></div>
+        </div>
+
+        <div class="box">
+          <h3>أمثلة متحققة</h3>
+          <p class="hint">دي برامج كتبها Kino وعدّت التشغيل فعلياً في الـsandbox. بتتحفظ تلقائياً من تبويب المبرمج. <b>مش تدريب أوزان</b> — دي أمثلة ناجحة محفوظة.</p>
+          <div class="list" id="examplesList"></div>
+        </div>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="xpen-modal" id="xpenModal">
+    <div class="xpen-top">
+      <div class="xpen-top-left">
+        <button class="xpen-top-btn" id="xpenUndo" type="button" title="تراجع">↶</button>
+        <button class="xpen-top-btn" id="xpenRedo" type="button" title="إعادة">↷</button>
+      </div>
+      <button class="xpen-top-btn" id="xpenClose" type="button" title="إغلاق">✕</button>
+    </div>
+    <div class="xpen-preview"><img id="xpenModalImg" alt="معاينة الصورة" src=""></div>
+    <div class="xpen-bottom">
+      <div class="xpen-modes" id="xpenModes">
+        <button class="xpen-mode active" type="button" data-mode="وصف">وصف</button>
+        <button class="xpen-mode" type="button" data-mode="إعادة التصميم">إعادة التصميم</button>
+        <button class="xpen-mode" type="button" data-mode="اختيار">اختيار</button>
+        <button class="xpen-mode" type="button" data-mode="تغيير الحجم">تغيير الحجم</button>
+        <button class="xpen-mode" type="button" data-mode="محو">محو</button>
+      </div>
+      <div class="xpen-bar">
+        <input type="text" id="xpenText" placeholder="وصف تعديل">
+        <button class="xpen-apply" id="xpenApply" type="button" title="حفظ التعديل">↑</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
