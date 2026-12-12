@@ -32,12 +32,25 @@
     bar = null;
   }
 
+  /* مكان الشريط: فوق صندوق الكتابة بالظبط، مش فوقه. بنقيس الصندوق نفسه
+     لأنه بيطول ويقصر، وبنعيد القياس مع أي تغيير في حجم الشاشة. */
+  function place() {
+    if (!bar) return;
+    var box = document.querySelector('.composer-area') || document.querySelector('.composer-box');
+    var h = 0;
+    if (box) {
+      var r = box.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > window.innerHeight - 40) h = r.height;
+    }
+    bar.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + ' + Math.round(h + 10) + 'px)';
+  }
+
   function build(text, onClick) {
     bar = document.createElement('div');
     bar.setAttribute('dir', 'rtl');
     bar.style.cssText = [
       'position:fixed', 'inset-inline:0', 'left:0', 'right:0',
-      'bottom:calc(env(safe-area-inset-bottom, 0px) + 84px)',
+      'bottom:calc(env(safe-area-inset-bottom, 0px) + 96px)',
       'display:flex', 'justify-content:center', 'pointer-events:none',
       'z-index:60', 'padding:0 12px'
     ].join(';');
@@ -83,6 +96,12 @@
     card.appendChild(x);
     bar.appendChild(card);
     document.body.appendChild(bar);
+    place();
+    window.addEventListener('resize', place);
+    if (window.ResizeObserver) {
+      var box = document.querySelector('.composer-area') || document.querySelector('.composer-box');
+      if (box) { try { new ResizeObserver(place).observe(box); } catch (e) {} }
+    }
   }
 
   window.addEventListener('beforeinstallprompt', function (e) {
