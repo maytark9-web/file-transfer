@@ -313,7 +313,8 @@
     bar.appendChild(x);
     var line = document.createElement('p');
     line.className = 'upg-line';
-    line.textContent = msg || 'وصلت لآخر رسالة في خطتك النهارده. العداد بيترجع بعد نص الليل بتوقيت القاهرة.';
+    if (msg === '') line.style.display = 'none';
+    else line.textContent = msg || 'وصلت لآخر رسالة في خطتك النهارده. العداد بيترجع بعد نص الليل بتوقيت القاهرة.';
     var fr = document.createElement('iframe');
     fr.className = 'upg-frame';
     fr.setAttribute('title', 'الباقات');
@@ -324,6 +325,31 @@
     document.body.appendChild(wrap);
   }
   window.showUpgrade = showUpgrade;
+
+  /* خطته اليومية: العداد واحد للشات والكود والصور، وبيظهر في الشريط الجانبي */
+  var planAt = 0;
+  var PLAN_NAMES = { free: 'مجاني', plus: 'بلس', pro: 'برو', max: 'ماكس' };
+  function paintPlan(j) {
+    var c = document.getElementById('planChip');
+    if (!c || !j) return;
+    c.textContent = (PLAN_NAMES[j.plan] || j.plan) + ' · ' + j.used + '/' + j.limit;
+  }
+  function loadPlan(force) {
+    var c = document.getElementById('planChip');
+    var t = '';
+    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
+    if (!t) { if (c) c.textContent = 'مش مسجل دخول'; return; }
+    var now = Date.now();
+    if (!force && now - planAt < 15000) return;
+    planAt = now;
+    try {
+      fetch(WORKER + '/api/plan', { headers: authHeaders() })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { if (j && j.ok) paintPlan(j); })
+        .catch(function () {});
+    } catch (e) {}
+  }
+  window.loadPlan = loadPlan;
 
   function saveRule(text) {
     var st = kinoStore();
@@ -419,4 +445,8 @@
   paintHero();
   scheduleDecorate();
   window.addEventListener('kino:rendered', renderList);
+  window.addEventListener('kino:rendered', function () { loadPlan(false); });
+  var pb = document.getElementById('planBtn');
+  if (pb) pb.addEventListener('click', function () { if (typeof closeSb === 'function') closeSb(); showUpgrade(''); });
+  loadPlan(true);
 })();
