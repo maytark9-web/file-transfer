@@ -3,8 +3,6 @@ var CONFIG = {
   appName: 'كينو',
   currency: 'ج.م',
   yearlyDiscount: 0.15,
-  /* ← رقم محفظة إتصالات كاش. السطر ده هو المكان الوحيد اللي بيتعدّل فيه. */
-  etisalatCash: 'PLACEHOLDER: حط رقم المحفظة هنا',
   studentText: 'بانتظارك اشتراك في كينو بلس لمدة 3 أشهر بسعر مخفّض للطلاب.',
   studentLink: '',
   plans: [
@@ -100,11 +98,47 @@ var CONFIG = {
     CONFIG.plans.forEach(function (p) { box.appendChild(card(p)); });
   }
 
+  var picked = null;
+
   function openSheet(p, price) {
+    picked = { plan: p.id, price: price };
     $('sheetPicked').textContent = 'الباقة المختارة: ' + p.name + ' ' + p.accent + ' — ' +
       (yearly ? 'سنوياً، ' + fmt(price * 12) + ' ' + CONFIG.currency + ' في السنة' : 'شهرياً، ' + fmt(price) + ' ' + CONFIG.currency + ' في الشهر');
-    $('wallet').textContent = CONFIG.etisalatCash;
+    var m = $('sheetMsg');
+    m.hidden = true;
+    m.textContent = '';
+    $('contact').value = '';
+    $('sheetSend').disabled = false;
+    $('sheetSend').textContent = 'ابعت الطلب';
     $('sheetWrap').hidden = false;
+  }
+
+  function sendRequest() {
+    if (!picked) return;
+    var m = $('sheetMsg');
+    var contact = ($('contact').value || '').trim();
+    m.hidden = false;
+    if (contact.length < 3) { m.textContent = 'اكتب طريقة توصلك الأول.'; return; }
+    if (!token()) { m.textContent = 'محتاج تسجيل دخول من Kino الأول عشان الطلب يتسجل على حسابك.'; return; }
+    var btn = $('sheetSend');
+    btn.disabled = true;
+    btn.textContent = 'بيبعت…';
+    fetch(API + '/api/upgrade-request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+      body: JSON.stringify({ plan: picked.plan, cycle: yearly ? 'yearly' : 'monthly', contact: contact })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) { m.textContent = 'محتاج تسجيل دخول من Kino الأول عشان الطلب يتسجل على حسابك.'; return; }
+        if (!r.ok || !j.ok) { m.textContent = String(j.error || 'الطلب مااتحفظش، جرّب تاني.'); return; }
+        m.textContent = 'وصل الطلب. هيتواصل معاك حد بتفاصيل الدفع، والباقة بتتفعّل بإيدي بعد التحويل.';
+        btn.textContent = 'تم';
+      });
+    }).catch(function () {
+      m.textContent = 'الشبكة وقعت، جرّب تاني.';
+      btn.disabled = false;
+      btn.textContent = 'ابعت الطلب';
+    });
   }
 
   function nameOf(k) {
@@ -140,6 +174,7 @@ var CONFIG = {
     $('bMonth').addEventListener('click', function () { yearly = false; render(); });
     $('bYear').addEventListener('click', function () { yearly = true; render(); });
     $('sheetClose').addEventListener('click', function () { $('sheetWrap').hidden = true; });
+    $('sheetSend').addEventListener('click', sendRequest);
     $('sheetWrap').addEventListener('click', function (e) { if (e.target === $('sheetWrap')) $('sheetWrap').hidden = true; });
     $('studentBtn').addEventListener('click', function () {
       var m = $('studentMsg');

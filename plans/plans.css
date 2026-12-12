@@ -135,6 +135,19 @@ li::before { content: "✓"; color: var(--brand); font-weight: 700; flex: none; 
 .sheet p { color: var(--muted); font-size: 14.5px; margin: 0 0 10px; }
 .sheet .sheet-picked { color: var(--text); font-size: 14.5px; }
 .sheet .wallet { color: var(--text); }
+.field { display: block; margin: 0 0 12px; }
+.field span { display: block; font-size: 13.5px; color: var(--muted); margin-bottom: 6px; }
+.field input {
+  width: 100%;
+  background: #0f1318;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font: inherit;
+  font-size: 15px;
+}
+.field input:focus { outline: 2px solid rgba(122, 167, 255, .5); outline-offset: 1px; }
 .sheet .mono {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 13px;

@@ -34,11 +34,16 @@
 
 <div class="sheet-wrap" id="sheetWrap" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <h2 id="sheetTitle">الترقية لسه مش بتتفتح لوحدها</h2>
+    <h2 id="sheetTitle">طلب الترقية</h2>
     <p class="sheet-picked" id="sheetPicked"></p>
-    <p>مفيش بوابة دفع على الحساب لسه. عشان تفتح الباقة: حوّل على <b>إتصالات كاش</b>، وابعت صورة التحويل، والباقة بتتفعّل بإيدي بعد التحويل.</p>
-    <p class="wallet">محفظة إتصالات كاش: <span class="mono" id="wallet"></span></p>
-    <button class="light" id="sheetClose" type="button">تمام</button>
+    <p>الترقية مش بتتفتح لوحدها لسه. سيب طريقة توصلك، وهنبعتلك تفاصيل الدفع، والباقة بتتفعّل بإيدي بعد التحويل.</p>
+    <label class="field">
+      <span>طريقة توصلك</span>
+      <input id="contact" type="text" autocomplete="off" placeholder="تليجرام أو واتساب أو إيميل" />
+    </label>
+    <button class="cta" id="sheetSend" type="button">ابعت الطلب</button>
+    <p class="msg" id="sheetMsg" hidden></p>
+    <button class="light" id="sheetClose" type="button">إغلاق</button>
   </div>
 </div>
 
