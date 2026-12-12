@@ -303,7 +303,7 @@
     bar.className = 'upg-bar';
     var title = document.createElement('span');
     title.className = 'upg-title';
-    title.textContent = 'خطتك اليومية خلصت';
+    title.textContent = msg === '' ? 'الباقات' : 'خطتك اليومية خلصت';
     var x = document.createElement('button');
     x.type = 'button';
     x.className = 'upg-x';
