@@ -21,8 +21,8 @@
   $$('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () { showView(b.dataset.view); closeSb(); });
   });
-  if ($('#profileBtn')) $('#profileBtn').addEventListener('click', function () { showView('trainView'); closeSb(); });
-  if ($('#modelPill')) $('#modelPill').addEventListener('click', function () { showView('trainView'); });
+  if ($('#profileBtn')) $('#profileBtn').addEventListener('click', async function () { closeSb(); var t=''; try{t=localStorage.getItem('kino_session')||'';}catch(e){} if(!t){ if(typeof requireSignIn==='function') await requireSignIn(false); return; } var st=kinoStore(); say('حسابك: '+(st&&st.name?st.name:'من غير اسم')+'\nقواعدك: '+((st&&st.rules&&st.rules.length)||0)+'\nتذكيراتك: '+((st&&st.reminders&&st.reminders.length)||0)+'\n\nتقدر تغيّر أي حاجة بالكلام: «من دلوقتي …» لقاعدة، و«فكرني كل يوم …» لتذكير.', { intent: 'حسابك' }); });
+  if ($('#modelPill')) $('#modelPill').addEventListener('click', function () { say('الموديل بيتختار تلقائيًا من السيرفر حسب الطلب. مفيش اختيار تدوس عليه.', { intent: 'الموديل' }); });
 
   /* ---------- قائمة المحادثات (محادثة واحدة دلوقتي) ---------- */
   function kinoStore() { try { return (typeof store !== 'undefined' && store) ? store : null; } catch (e) { return null; } }
@@ -174,6 +174,207 @@
 
   if ($('#nameInput')) $('#nameInput').addEventListener('input', paintHero);
   if ($('#saveProfileBtn')) $('#saveProfileBtn').addEventListener('click', function () { setTimeout(paintHero, 300); });
+
+
+  /* ---------- راوتر: Kino بقى سطح واحد، والموديل هو اللي يفهم المطلوب ---------- */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function pushMsg(m) {
+    var st = kinoStore();
+    if (!st) return false;
+    st.messages.push(m);
+    repaint();
+    try { if (typeof save === 'function') save(); } catch (e) {}
+    return true;
+  }
+  function say(text, extra) {
+    var m = { role: 'assistant', text: text };
+    if (extra && extra.image) m.image = extra.image;
+    if (extra && extra.intent) m.intent = extra.intent;
+    return pushMsg(m);
+  }
+
+  /* ---------- التذكيرات: محفوظة على الجهاز، وبتظهر لما يفتح Kino ---------- */
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function parseTime(t) {
+    var h = null, mi = 0;
+    var m = t.match(/(\d{1,2})\s*[:.]\s*(\d{2})/);
+    if (m) { h = parseInt(m[1], 10); mi = parseInt(m[2], 10); }
+    else {
+      var m2 = t.match(/(?:الساعة|الساعه)\s*(\d{1,2})/);
+      if (m2) h = parseInt(m2[1], 10);
+    }
+    if (h === null || isNaN(h)) return '';
+    var evening = /مساء|بالليل|الليل|العصر|بعد الضهر|بعد الظهر/.test(t);
+    var morning = /الصبح|صباح|الفجر/.test(t);
+    if (evening && h < 12) h += 12;
+    if (morning && h === 12) h = 0;
+    if (h > 23 || mi > 59) return '';
+    return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+  }
+  function checkReminders() {
+    var st = kinoStore();
+    if (!st || !Array.isArray(st.reminders) || !st.reminders.length) return;
+    var now = new Date(), hh = now.getHours(), mm = now.getMinutes(), tk = todayKey(), fired = false;
+    st.reminders.forEach(function (r) {
+      if (!r || !r.time || r.last === tk) return;
+      var p = String(r.time).split(':'), rh = parseInt(p[0], 10), rm = parseInt(p[1], 10);
+      if (hh > rh || (hh === rh && mm >= rm)) {
+        r.last = tk;
+        fired = true;
+        say('⏰ تذكير: ' + r.text);
+        try {
+          if (window.Notification && Notification.permission === 'granted') new Notification('Kino', { body: r.text });
+        } catch (e) {}
+      }
+    });
+    if (fired) { try { if (typeof save === 'function') save(); } catch (e) {} }
+  }
+  setInterval(checkReminders, 30000);
+  setTimeout(checkReminders, 3000);
+
+  /* ---------- تنفيذ المطلوب ---------- */
+  async function runCode(text) {
+    var cp = $('#codePrompt'), b = $('#buildBtn');
+    if (!cp || !b) return;
+    say('بكتب البرنامج وأجرّبه في الـsandbox...', { intent: 'برمجة' });
+    var holder = kinoStore().messages[kinoStore().messages.length - 1];
+    cp.value = text;
+    b.click();
+    var waited = 0;
+    while (b.disabled && waited < 150000) { await sleep(600); waited += 600; }
+    var code = $('#canvasEditor') ? $('#canvasEditor').value : '';
+    var status = $('#runStatus') ? $('#runStatus').textContent : '';
+    holder.text = status
+      ? 'جرّبته: ' + status + (code ? '\n\n```html\n' + code + '\n```' : '')
+      : (code ? '```html\n' + code + '\n```' : 'مقدرتش أطلّع كود المرة دي.');
+    holder.intent = 'برمجة';
+    repaint();
+    try { if (typeof save === 'function') save(); } catch (e) {}
+  }
+
+  async function runImage(text) {
+    say('بجهّز الصورة...', { intent: 'صورة' });
+    var holder = kinoStore().messages[kinoStore().messages.length - 1];
+    try {
+      var res = await fetch(API_IMAGE, {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+        body: JSON.stringify({ prompt: text })
+      });
+      var raw = await res.text().catch(function () { return ''; });
+      var j = null;
+      try { j = JSON.parse(raw); } catch (e) {}
+      if (!res.ok) {
+        var msg = (j && (j.error || j.message)) || ('HTTP ' + res.status);
+        var quota = /QUOTA|AI_DAILY_LIMIT|429|رصيد|RESOURCE_EXHAUSTED/i.test(raw + ' ' + String(res.status));
+        holder.text = quota
+          ? 'مش قادر أولّد صورة دلوقتي: رصيد صور Cloudflare مقفول. مش عيب في الطلب، جرّب تاني بعد ما الرصيد يرجع.'
+          : 'الصورة ما اتولدتش: ' + String(msg).slice(0, 200);
+        holder.intent = 'صورة';
+      } else {
+        var url = (typeof pickImageUrl === 'function') ? pickImageUrl(j) : '';
+        if (!url) { holder.text = 'السيرفر رد من غير صورة.'; holder.intent = 'صورة'; }
+        else { holder.text = 'الصورة جاهزة: ' + text; holder.image = url; holder.intent = 'صورة'; }
+      }
+    } catch (e) {
+      holder.text = 'الصورة ما اتولدتش: ' + String((e && e.message) || e);
+      holder.intent = 'صورة';
+    }
+    repaint();
+    try { if (typeof save === 'function') save(); } catch (e) {}
+  }
+
+  function saveRule(text) {
+    var st = kinoStore();
+    if (!st) return;
+    if (!Array.isArray(st.rules)) st.rules = [];
+    if (st.rules.indexOf(text) === -1) st.rules.push(text);
+    try { if (typeof save === 'function') save(); } catch (e) {}
+    try { if (typeof scheduleProfileSync === 'function') scheduleProfileSync(); } catch (e) {}
+    try { if (typeof renderRules === 'function') renderRules(); } catch (e) {}
+    say('اتحفظت قاعدة وهتتحط في كل طلب من دلوقتي:\n\n«' + text + '»', { intent: 'قاعدة' });
+  }
+
+  function saveReminder(text, time) {
+    var st = kinoStore();
+    if (!st) return;
+    if (!Array.isArray(st.reminders)) st.reminders = [];
+    var r = { text: text, time: time || '', at: Date.now(), last: '' };
+    st.reminders.push(r);
+    try { if (typeof save === 'function') save(); } catch (e) {}
+    var when = time ? ('كل يوم الساعة ' + time) : 'كل مرة تفتح Kino';
+    say('تمام، هفكرك بـ«' + text + '» ' + when + '.\n\n'
+      + 'بصراحة: التذكير بيظهر جوه Kino لما تفتحه، أو كإشعار من المتصفح لو الصفحة مفتوحة وسمحت بالإشعارات. لو التاب مقفول مش هيوصلك حاجة، لأن الصفحة مش سيرفر.', { intent: 'تذكير' });
+  }
+
+  function classify(t) {
+    var s = String(t || '');
+    if (/(كل يوم|يومي|كل صباح|كل مساء|فكرني|ذكرني|افتكرني|remind me|every day)/i.test(s)) return 'reminder';
+    if (/(ازاي|إزاي|كيف)\s*(ا)?(درب|درّب|اتعلم|أعلم)/i.test(s)) return 'howtrain';
+    if (/(قاعدة|قواعد|من دلوقتي|خليك|اتعلم|اتدرب|درّبك|دربك|افتكر|تذكر|خد بالك|rule|remember)/i.test(s)) return 'rule';
+    if (/(ارسم|ارسملي|صورة|صور لي|صوّر|صمم لي صورة|generate.*image|draw)/i.test(s)) return 'image';
+    if (/(اكتب|اعمل|سوي|سوّي|برمج|كود|لعبة|صفحة|موقع|تطبيق|برنامج|game|code|app|page)/i.test(s)) return 'code';
+    return 'chat';
+  }
+
+  async function handledFlow(text, kind) {
+    if (kind !== 'reminder') {
+      var tok = '';
+      try { tok = localStorage.getItem('kino_session') || ''; } catch (e) { tok = ''; }
+      if (!tok) {
+        var ok = (typeof requireSignIn === 'function') ? await requireSignIn(false) : false;
+        if (!ok) {
+          var ta0 = $('#chatInput');
+          if (ta0 && !ta0.value.trim()) ta0.value = text;
+          return;
+        }
+      }
+    }
+    pushMsg({ role: 'user', text: text });
+    var ta = $('#chatInput');
+    if (ta) { ta.value = ''; ta.style.height = 'auto'; }
+
+    if (kind === 'reminder') {
+      var time = parseTime(text);
+      var body = text.replace(/(كل يوم|يومي|كل صباح|كل مساء|فكرني|ذكرني|افتكرني|remind me|every day)/gi, ' ')
+                     .replace(/(الساعة|الساعه)\s*\d{1,2}([:.]\d{2})?/g, ' ')
+                     .replace(/\s+/g, ' ').trim();
+      saveReminder(body || text, time);
+      return;
+    }
+    if (kind === 'howtrain') {
+      say('تدرّبني بطريقتين، وكلهم من الشات نفسه:\n\n'
+        + '١. قول لي القاعدة اللي عايزها بصيغة أمر، زي «من دلوقتي اشرح بالعامية وباختصار» أو «خليك دقيق في الأرقام» — هحفظها في بروفايلك وأطبّقها في كل طلب.\n'
+        + '٢. قول «فكرني كل يوم الساعة ٩ الصبح بكذا» — هحفظها كتذكير وأعرضها لك لما تفتح Kino.\n\n'
+        + 'القواعد بتتحفظ على السيرفر وبتفضل معاك على أي جهاز بعد ما تسجل دخول. التذكيرات على الجهاز ده بس.', { intent: 'تدريب' });
+      return;
+    }
+    if (kind === 'rule') {
+      var rule = text.replace(/^(من دلوقتي|خليك|اتعلم|اتدرب|خد بالك|افتكر|تذكر)\s*/i, '').trim();
+      saveRule(rule || text);
+      return;
+    }
+    if (kind === 'image') { runImage(text); return; }
+    if (kind === 'code') { runCode(text); return; }
+  }
+
+  var sendBtn2 = $('#chatSend');
+  if (sendBtn2) {
+    sendBtn2.addEventListener('click', function (ev) {
+      var ta = $('#chatInput');
+      var text = ta ? ta.value.trim() : '';
+      if (!text) return;
+      var kind = classify(text);
+      if (kind === 'chat') return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      handledFlow(text, kind);
+    }, true);
+  }
 
   /* ---------- أول رسم ---------- */
   renderList();
