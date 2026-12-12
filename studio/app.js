@@ -1114,6 +1114,7 @@ async function streamNews(question, onText, onSources, signal) {
 
 /* ---------- a photo with the message ---------- */
 let chatPhoto = '';
+let chatAudio = '';   /* رسالة صوتية جاهزة للإرسال (data:audio/wav;base64) */
 const CAM_MAX = 1280;
 const CAM_QUALITY = 0.8;
 
@@ -1222,6 +1223,33 @@ async function onPhotoPicked(ev) {
   } catch (e) {
     toast('مش قادر أفتح الصورة: ' + errText(e));
   }
+}
+
+async function streamWithAudio(text, audio, onText, signal) {
+  const res = await fetch(API_CHAT, {
+    method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+    body: JSON.stringify({ user: text || 'اسمع الرسالة الصوتية دي ورد عليّا', audio: audio, stream: true }),
+    signal
+  });
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '');
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+    const m = (j && (j.error || j.message)) || raw;
+    const err = new Error(String(m || ('HTTP ' + res.status)).slice(0, 240));
+    err.status = res.status;
+    err.code = j && j.code;
+    throw err;
+  }
+  let acc = '';
+  await readSSE(res, (ev) => {
+    if (typeof ev.text !== 'string' || !ev.text) return;
+    if (ev.done) acc = ev.text;
+    else acc = ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text;
+    onText(acc);
+  }, signal);
+  return { text: acc };
 }
 
 async function streamWithPhoto(text, photo, onText, signal) {
@@ -1339,14 +1367,16 @@ async function sendChat() {
   const input = $('#chatInput');
   let text = input.value.trim();
   const photo = chatPhoto;
-  if (!text && !photo) return;
+  const audio = chatAudio;
+  if (!text && !photo && !audio) return;
+  if (audio && !text) text = 'رسالة صوتية';
 
   /* الرسالة بتتحفظ قبل أي حاجة، فمفيش طريق تضيع فيه */
   saveDraft(text, photo);
 
   /* من غير حساب كمان بيشتغل: السيرفر بيعدّ على معرّف الجهاز. */
 
-  store.messages.push({ role: 'user', text, photo: photo || '' });
+  store.messages.push({ role: 'user', text, photo: photo || '', audio: audio ? 'voice' : '' });
   if (photo && xpenItem && (xpenItem.mode || xpenItem.text)) {
     text = text + '\n\n[تعديل الصورة المطلوب: ' + (xpenItem.mode || '') + (xpenItem.text ? ' — ' + xpenItem.text : '') + ']';
   }
@@ -1355,6 +1385,7 @@ async function sendChat() {
   input.value = '';
   growComposer();
   chatPhoto = '';
+  chatAudio = '';
   xpenItem = null;
   clearDraft();
   renderAttach();
@@ -1369,7 +1400,11 @@ async function sendChat() {
 
   /* محاولة واحدة للرد. بتتنادى تاني بعد تسجيل الدخول، بنفس الرسالة. */
   const attempt = async () => {
-    if (photo) {
+    if (audio) {
+      reply.intent = 'رسالة صوتية';
+      await streamWithAudio(text, audio, (t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
+      if (!reply.text) paintStream('');
+    } else if (photo) {
       reply.intent = 'صورة + سؤال';
       await streamWithPhoto(text, photo, (t) => { reply.text = t; paintStream(t); }, abortCtl.signal);
       if (!reply.text) paintStream('');
@@ -2494,7 +2529,106 @@ function renderExamples() {
 /* ---------- bindings ---------- */
 $('#chatSend').addEventListener('click', sendChat);
 $('#camBtn').addEventListener('click', () => $('#camInput').click());
+$('#photoBtn').addEventListener('click', () => $('#camShot').click());
 $('#camInput').addEventListener('change', onPhotoPicked);
+$('#camShot').addEventListener('change', onPhotoPicked);
+
+/* ---------- رسالة صوتية: تسجيل من الميكروفون، وتحويله WAV عشان الموديل يسمعه ---------- */
+const rec = { on: false, ctx: null, stream: null, node: null, buf: [], timer: 0, t0: 0 };
+
+function paintMic() {
+  const b = $('#micBtn');
+  if (!b) return;
+  if (rec.on) {
+    const sec = Math.floor((Date.now() - rec.t0) / 1000);
+    b.textContent = '■ ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+    b.classList.add('recording');
+  } else {
+    b.textContent = '🎤';
+    b.classList.remove('recording');
+  }
+}
+
+function wavFromChunks(chunks, rate) {
+  let total = 0;
+  chunks.forEach((c) => { total += c.length; });
+  if (!total) return '';
+  const all = new Float32Array(total);
+  let off = 0;
+  chunks.forEach((c) => { all.set(c, off); off += c.length; });
+  const target = 16000;
+  const ratio = rate / target;
+  const n = Math.max(1, Math.floor(all.length / ratio));
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = all[Math.floor(i * ratio)] || 0;
+    s = Math.max(-1, Math.min(1, s));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  const ab = new ArrayBuffer(44 + n * 2);
+  const dv = new DataView(ab);
+  const ws = (o, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(o + i, str.charCodeAt(i)); };
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true);
+  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  ws(36, 'data'); dv.setUint32(40, n * 2, true);
+  new Int16Array(ab, 44).set(pcm);
+  const bytes = new Uint8Array(ab);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+
+async function micStart() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('المتصفح ده مش بيدعم التسجيل');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    rec.on = true; rec.ctx = ctx; rec.stream = stream; rec.node = node; rec.buf = []; rec.t0 = Date.now();
+    node.onaudioprocess = (e) => {
+      if (!rec.on) return;
+      rec.buf.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    };
+    src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    rec.timer = setInterval(() => {
+      paintMic();
+      if (Date.now() - rec.t0 > 60000) micStop();   /* دقيقة كحد أقصى */
+    }, 400);
+    paintMic();
+  } catch (e) {
+    toast('محتاج إذن الميكروفون عشان تسجل');
+  }
+}
+
+function micStop() {
+  if (!rec.on) return;
+  rec.on = false;
+  clearInterval(rec.timer);
+  try { rec.node.disconnect(); } catch (e) {}
+  try { rec.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+  const rate = rec.ctx ? rec.ctx.sampleRate : 44100;
+  try { rec.ctx.close(); } catch (e) {}
+  const wav = wavFromChunks(rec.buf, rate);
+  rec.buf = [];
+  paintMic();
+  if (!wav) { toast('مفيش صوت اتسجل'); return; }
+  chatAudio = wav;
+  const inp = $('#chatInput');
+  if (inp && !inp.value.trim()) { inp.value = 'رسالة صوتية'; growComposer(); }
+  const b = $('#chatSend');
+  if (b) b.click();
+}
+
+$('#micBtn').addEventListener('click', () => { if (rec.on) micStop(); else micStart(); });
 $('#xpenClose').addEventListener('click', closeXpen);
 $('#xpenModes').addEventListener('click', (e) => {
   const b = e.target.closest('.xpen-mode');
