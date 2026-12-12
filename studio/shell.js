@@ -327,7 +327,14 @@
   window.showUpgrade = showUpgrade;
 
   /* ---------- الشاشة الحية: بيبدأها بضغطة، وفريم كل شوية أو لما الشاشة تتغير ---------- */
-  var live = { on: false, stream: null, timer: 0, video: null, canvas: null, last: '', lastAt: 0, sent: 0, busy: false };
+  var LIVE_GAP = 2000; /* فريم كل ثانيتين على الأكثر */
+  var live = {
+    on: false, stream: null, timer: 0, video: null, canvas: null,
+    last: '', lastAt: 0, sent: 0, busy: false,
+    speak: true, spoken: '', speakTimer: 0,
+    rec: null, recOn: false, recSend: 0,
+    pipWin: null, pipTimer: 0, pipOwner: null
+  };
 
   function liveCount() {
     var c = document.getElementById('liveCount');
@@ -336,7 +343,12 @@
 
   function liveStop(reason) {
     live.on = false;
-    if (live.timer) { clearInterval(live.timer); live.timer = 0; }
+    stopLoop();
+    live.recOn = false;
+    pauseListen();
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    if (live.pipWin) { var w0 = live.pipWin; live.pipWin = null; try { w0.close(); } catch (e) {} }
+    paintVoice();
     if (live.stream) {
       try { live.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     }
@@ -394,9 +406,168 @@
     live.canvas = cv;
     var track = stream.getVideoTracks()[0];
     if (track) track.addEventListener('ended', function () { liveStop('وقفت مشاركة الشاشة.'); });
+    live.spoken = lastAssistantText();
     placeLiveBar();
-    live.timer = setInterval(liveTick, 1000);
-    say('الشاشة شغالة. Kino بيبعت فريم لما الشاشة تتغير، مرة كل ٦ ثواني على الأكثر. كل فريم بيتحسب رسالة من رسايلك النهارده.', { intent: 'الشاشة' });
+    startLoop();
+    paintVoice();
+    say('الشاشة شغالة. Kino بيشوف فريم كل ثانيتين، وبيتكلم بصوت وردّه بيتكتب هنا، وبيسمعك لما تدوس 🎙. دوس 🪟 نافذة فوق عشان يكمّل وهو مقفول. كل فريم بيتحسب رسالة من رسايلك النهارده.', { intent: 'الشاشة' });
+  }
+
+  /* ---------- اللوب: في نافذة فوق لو مفتوحة، عشان المتصفح ميبطّأهوش وهو بره كينو ---------- */
+  function startLoop() {
+    stopLoop();
+    if (live.pipWin) {
+      live.pipOwner = live.pipWin;
+      try { live.pipTimer = live.pipWin.setInterval(liveTick, 1000); } catch (e) { live.timer = setInterval(liveTick, 1000); }
+    } else {
+      live.timer = setInterval(liveTick, 1000);
+    }
+  }
+  function stopLoop() {
+    if (live.timer) { clearInterval(live.timer); live.timer = 0; }
+    if (live.pipTimer && live.pipOwner) { try { live.pipOwner.clearInterval(live.pipTimer); } catch (e) {} }
+    live.pipTimer = 0; live.pipOwner = null;
+  }
+
+  /* ---------- نافذة صغيرة فوق كل البرامج: الشاشة تفضل بتتصور وانت بره كينو ---------- */
+  async function openPip() {
+    if (live.pipWin) { say('النافذة فوق مفتوحة أصلاً.', { intent: 'الشاشة' }); return; }
+    if (!window.documentPictureInPicture || !window.documentPictureInPicture.requestWindow) {
+      say('المتصفح ده مش بيدعم النافذة اللي فوق. يعني لو خرجت من كينو، المتصفح بيبطّأ التصوير. سيب كينو في نافذة صغيرة جانب الشغل، أو استخدم كروم على الكمبيوتر.', { intent: 'الشاشة' });
+      return;
+    }
+    var w;
+    try { w = await window.documentPictureInPicture.requestWindow({ width: 320, height: 210 }); }
+    catch (e) { say('المتصفح رفض يفتح النافذة. دوس الزرار تاني.', { intent: 'الشاشة' }); return; }
+    live.pipWin = w;
+    try {
+      var d = w.document;
+      var st = d.createElement('style');
+      st.textContent = 'html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}video{width:100%;height:100%;object-fit:contain;display:block}.tag{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px;display:flex;align-items:center;gap:6px}.dot{width:8px;height:8px;border-radius:50%;background:#e2695f}';
+      d.head.appendChild(st);
+      var v2 = d.createElement('video');
+      v2.muted = true; v2.playsInline = true; v2.autoplay = true;
+      if (live.stream) v2.srcObject = live.stream;
+      d.body.appendChild(v2);
+      var tag = d.createElement('div'); tag.className = 'tag';
+      var dot = d.createElement('span'); dot.className = 'dot';
+      tag.appendChild(dot); tag.appendChild(d.createTextNode('Kino بيشوف'));
+      d.body.appendChild(tag);
+      try { await v2.play(); } catch (e) {}
+      w.addEventListener('pagehide', function () {
+        live.pipWin = null; live.pipTimer = 0; live.pipOwner = null;
+        if (live.on) { startLoop(); say('اتقفلت نافذة الشاشة. لو خرجت من كينو الفريمات هتبطّأ.', { intent: 'الشاشة' }); }
+      });
+    } catch (e) { /* النافذة اتفتحت بس مش قادر أرسم جواها */ }
+    if (live.on) startLoop();
+    say('النافذة فوق شغالة. تقدر تقفل كينو أو تروح لأي برنامج تاني وهو لسه شايف الشاشة.', { intent: 'الشاشة' });
+  }
+
+  /* ---------- الصوت: Kino يتكلم، وكل اللي بيقوله بيتكتب في الشات ---------- */
+  function lastAssistantText() {
+    var st = kinoStore();
+    if (!st || !st.messages) return '';
+    for (var i = st.messages.length - 1; i >= 0; i--) {
+      if (st.messages[i].role === 'assistant' && st.messages[i].text) return st.messages[i].text;
+    }
+    return '';
+  }
+  function arabicVoice() {
+    try {
+      var vs = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < vs.length; i++) { if (/^ar/i.test(vs[i].lang || '')) return vs[i]; }
+    } catch (e) {}
+    return null;
+  }
+  function cleanSpeech(t) {
+    return String(t || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`#>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function speakOut(text) {
+    if (!live.on || !live.speak || !window.speechSynthesis) return;
+    var t = cleanSpeech(text);
+    if (!t) return;
+    try {
+      var u = new SpeechSynthesisUtterance(t.slice(0, 420));
+      var v = arabicVoice();
+      u.lang = v ? v.lang : 'ar-EG';
+      if (v) u.voice = v;
+      u.rate = 1.02;
+      u.onstart = function () { if (live.recOn) pauseListen(); };
+      u.onend = function () { if (live.recOn && !live.rec) listenStart(); };
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function speakLast() {
+    if (!live.on || !live.speak) return;
+    var t = lastAssistantText();
+    if (!t || t === live.spoken) return;
+    live.spoken = t;
+    speakOut(t);
+  }
+
+  /* ---------- الميكروفون: اللي بيقوله بيتكتب في الخانة وبيتبعت لوحده ---------- */
+  function pauseListen() {
+    if (!live.rec) return;
+    var r = live.rec; live.rec = null;
+    try { r.abort(); } catch (e) {}
+  }
+  function listenStart() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { say('المتصفح ده مش بيدعم تحويل الكلام لنص. اكتب عادي.', { intent: 'الصوت' }); return; }
+    if (live.rec) return;
+    var r = new SR();
+    r.lang = 'ar-EG';
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.onresult = function (ev) {
+      var fin = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) fin += ev.results[i][0].transcript;
+      }
+      fin = fin.trim();
+      if (!fin) return;
+      var ta = document.getElementById('chatInput');
+      if (ta) {
+        ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + ' ' : '') + fin;
+        if (typeof growComposer === 'function') growComposer();
+      }
+      clearTimeout(live.recSend);
+      live.recSend = setTimeout(function () {
+        var b = document.getElementById('chatSend');
+        var i2 = document.getElementById('chatInput');
+        if (b && i2 && i2.value.trim().length > 1) b.click();
+      }, 1400);
+    };
+    r.onerror = function (ev) {
+      var er = ev && ev.error;
+      if (er === 'not-allowed' || er === 'service-not-allowed') {
+        live.recOn = false; live.rec = null; paintVoice();
+        say('المتصفح رفض إذن الميكروفون. لازم تسمح بالميكروفون من إعدادات الموقع.', { intent: 'الصوت' });
+      }
+    };
+    r.onend = function () {
+      if (live.rec !== r) return;
+      live.rec = null;
+      if (live.recOn) setTimeout(function () { if (live.recOn && !live.rec) listenStart(); }, 350);
+    };
+    live.rec = r;
+    live.recOn = true;
+    try { r.start(); } catch (e) { live.rec = null; }
+    paintVoice();
+  }
+  function paintVoice() {
+    var sp = document.getElementById('liveSpeak');
+    var mi = document.getElementById('liveMic');
+    var pp = document.getElementById('livePip');
+    if (sp) { sp.classList.toggle('on', !!live.speak); sp.textContent = live.speak ? '🔊 بيتكلم' : '🔇 ساكت'; }
+    if (mi) { mi.classList.toggle('on', !!live.recOn); mi.textContent = live.recOn ? '🎙 بيسمعك' : '🎙 اسمعني'; }
+    if (pp) pp.classList.toggle('on', !!live.pipWin);
   }
 
   /* الشريط عايم فوق الكومبوزر، وبيتحرك معاه لما الصندوق يكبر */
@@ -421,7 +592,7 @@
     var thumb = document.getElementById('liveThumb');
     if (thumb) thumb.src = cv.toDataURL('image/jpeg', 0.45);
     var now = Date.now();
-    if (now - live.lastAt < 6000) return;
+    if (now - live.lastAt < LIVE_GAP) return;
     var h = liveHash(ctx, cv.width, cv.height);
     if (h === live.last) return;
     live.last = h;
@@ -585,6 +756,32 @@
   if (sb2) sb2.addEventListener('click', function () { liveStart(); });
   var lb = document.getElementById('liveStop');
   if (lb) lb.addEventListener('click', function () { liveStop('وقفت مشاركة الشاشة.'); });
+  var lsp = document.getElementById('liveSpeak');
+  if (lsp) lsp.addEventListener('click', function () {
+    live.speak = !live.speak;
+    if (!live.speak) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    else if (live.on) speakOut('الصوت شغال.');
+    paintVoice();
+  });
+  var lmi = document.getElementById('liveMic');
+  if (lmi) lmi.addEventListener('click', function () {
+    if (live.recOn) { live.recOn = false; pauseListen(); paintVoice(); }
+    else listenStart();
+  });
+  var lpp = document.getElementById('livePip');
+  if (lpp) lpp.addEventListener('click', function () {
+    if (live.on) openPip();
+    else say('شغّل الشاشة الأول من زرار 🖥.', { intent: 'الشاشة' });
+  });
+  /* كل رد جديد في الشات بيتقرا بصوت وهو شغال */
+  var ci = document.getElementById('chatInner');
+  if (ci && window.MutationObserver) {
+    new MutationObserver(function () {
+      if (!live.on || !live.speak) return;
+      clearTimeout(live.speakTimer);
+      live.speakTimer = setTimeout(speakLast, 1100);
+    }).observe(ci, { childList: true, subtree: true, characterData: true });
+  }
   var pb = document.getElementById('planBtn');
   if (pb) pb.addEventListener('click', function () { if (typeof closeSb === 'function') closeSb(); showUpgrade(''); });
   loadPlan(true);

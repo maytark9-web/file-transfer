@@ -324,6 +324,24 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
   flex: none; background: #000;
 }
 .live-bar[hidden] { display: none !important; }
+.live-bar { flex-wrap: wrap; }
+.live-voice { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 6px; }
+.live-chip {
+  border: 1px solid var(--line, #262d36);
+  background: transparent;
+  color: var(--muted, #97a2b0);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+.live-chip.on {
+  color: #fff;
+  border-color: var(--accent, #5b9bff);
+  background: rgba(91, 155, 255, .16);
+}
+.live-hint { font-size: 11px; color: var(--muted, #97a2b0); margin-inline-start: auto; }
 .live-text { flex: 1; color: var(--muted, #97a2b0); }
 .live-text b { color: var(--text, #e9edf2); }
 .live-stop {
