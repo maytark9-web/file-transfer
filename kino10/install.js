@@ -40,7 +40,8 @@
     var h = 0;
     if (box) {
       var r = box.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > window.innerHeight - 40) h = r.height;
+      /* المسافة من آخر الشاشة لحد أول صندوق الكتابة. */
+      if (r.height > 0 && r.bottom > window.innerHeight - 80) h = window.innerHeight - r.top;
     }
     bar.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + ' + Math.round(h + 10) + 'px)';
   }
