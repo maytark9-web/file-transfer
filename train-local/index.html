@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://maytark-ai.maytark.workers.dev; base-uri 'none'; form-action 'none'">
+<title>درّب موديلك على جهازك</title>
+<style>
+  :root{--bg:#131314;--card:#1e1f20;--card2:#282a2c;--border:rgba(255,255,255,.1);--text:#e3e3e3;--muted:#9aa0a6;--accent:#a8c7fa;--accent-dark:#062e6f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.75}
+  .wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--muted);font-size:13.5px;margin:0 0 18px}
+  .box{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:14px}
+  .box h2{font-size:15px;margin:0 0 8px}
+  .box p{margin:0 0 8px;font-size:13.5px}
+  .hint{color:var(--muted);font-size:12.5px}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;text-align:left}
+  pre{background:#0d1117;border:1px solid #30363d;border-radius:12px;padding:12px;overflow-x:auto;font-size:12.5px;margin:8px 0}
+  .btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-dark);border:0;border-radius:999px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none}
+  .btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border);font-weight:600}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+  .state{font-size:12.5px;color:var(--muted)}
+  .ok{color:#81c995}
+  .bad{color:#f2b8b5}
+  ol{padding-right:20px;margin:6px 0 0}
+  ol li{margin-bottom:8px;font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>درّب موديلك على كلامك</h1>
+  <p class="sub">الملف اللي كتبته بيشتغل على جهازك إنت. الموقع ده بيخدم الملف والبيانات وبس.</p>
+
+  <div class="box">
+    <h2>١. نزّل ملف الموديل</h2>
+    <p class="hint">نفس ملفك زي ما هو، من غير أي تعديل.</p>
+    <div class="row">
+      <a class="btn" href="arabic_chat_ai.py" download="arabic_chat_ai.py">نزّل arabic_chat_ai.py</a>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>٢. نزّل بياناتك من Kino</h2>
+    <p class="hint">سطر لكل تبادل: سؤالك وردّ Kino، من الأقدم للأحدث. بيطلع من حسابك إنت بس، ومحتاج تكون مسجل دخول.</p>
+    <div class="row">
+      <button class="btn" id="dl" type="button">نزّل kino-data.jsonl</button>
+      <button class="btn ghost" id="cnt" type="button">كام تبادل عندي؟</button>
+      <span class="state" id="state"></span>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>٣. على جهازك، بالترتيب</h2>
+    <ol>
+      <li>ثبّت مكتبة واحدة:
+        <pre>pip install torch</pre>
+      </li>
+      <li>جرّب إن الملف شغال، من غير تدريب:
+        <pre>python arabic_chat_ai.py sample</pre>
+      </li>
+      <li>درّب على بياناتك. ابدأ بالحجم الصغير جداً، لأن التدريب على جهاز عادي بياخد وقت:
+        <pre>python arabic_chat_ai.py train --data kino-data.jsonl --size tiny --steps 3000</pre>
+        <span class="hint">لو جهازك فيه كارت شاشة كويس، جرّب <code>--size small</code> بعد كده.</span>
+      </li>
+      <li>كلّم الموديل:
+        <pre>python arabic_chat_ai.py chat --ckpt model.pt</pre>
+      </li>
+    </ol>
+  </div>
+
+  <div class="box">
+    <h2>الحقيقة عن اللي بيحصل هنا</h2>
+    <p>GitHub Pages بيخدم ملفات بس، ومش بيشغّل بايثون. يعني الصفحة دي بتنزّل لك الملف والبيانات، والتدريب نفسه بيحصل على جهازك، مش على الموقع.</p>
+    <p class="hint">والملف بيقرأ النص كبايتات، فالعربي والعامية شغالين زي ما هما. ومفيش أي بيانات بتتخزن على الموقع: التنزيل بيحصل في المتصفح، والملف اللي بيتنزّل بيفضل عندك.</p>
+  </div>
+</div>
+
+<script src="train.js" defer></script>
+</body>
+</html>
