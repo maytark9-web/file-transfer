@@ -741,7 +741,7 @@
 
   /* خطته اليومية: العداد واحد للشات والكود والصور، وبيظهر في الشريط الجانبي */
   var planAt = 0;
-  var PLAN_NAMES = { free: 'مجاني', plus: 'بلس', pro: 'برو', max: 'ماكس' };
+  var PLAN_NAMES = { free: 'مجاني', plus: 'بلس', pro: 'برو', max: 'ماكس', guest: 'ضيف' };
   function paintPlan(j) {
     var c = document.getElementById('planChip');
     if (!c || !j) return;

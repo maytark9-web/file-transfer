@@ -37,9 +37,28 @@ function setSession(t) {
   } catch (e) {}
 }
 
+/* معرّف الجهاز: بيتولد مرة على الجهاز وبيفضل. السيرفر بيعدّ عليه الزوار
+   من غير حساب، فلو اتمسح بيرجع من الأول — عشان كده في حد لكل IP كمان. */
+const DEVICE_KEY = 'kino_device';
+function deviceId() {
+  try {
+    let d = localStorage.getItem(DEVICE_KEY);
+    if (!d || !/^[A-Za-z0-9_-]{8,64}$/.test(d)) {
+      d = (crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+      d = String(d).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+      localStorage.setItem(DEVICE_KEY, d);
+    }
+    return d;
+  } catch (e) { return ''; }
+}
+
 function authHeaders() {
   const t = sessionToken();
-  return t ? { Authorization: 'Bearer ' + t } : {};
+  const h = {};
+  if (t) h.Authorization = 'Bearer ' + t;
+  const d = deviceId();
+  if (d) h['X-Kino-Device'] = d;
+  return h;
 }
 
 const $ = (s) => document.querySelector(s);
@@ -1297,15 +1316,7 @@ async function sendChat() {
   /* الرسالة بتتحفظ قبل أي حاجة، فمفيش طريق تضيع فيه */
   saveDraft(text, photo);
 
-  /* مش مسجل؟ الشاشة تظهر، ولو قفلها الكلام يفضل في الخانة زي ما هو */
-  if (!sessionToken()) {
-    const ok = await requireSignIn(false);
-    if (!ok) {
-      const inp = $('#chatInput');
-      if (inp && !inp.value.trim()) inp.value = text;
-      return;
-    }
-  }
+  /* من غير حساب كمان بيشتغل: السيرفر بيعدّ على معرّف الجهاز. */
 
   store.messages.push({ role: 'user', text, photo: photo || '' });
   if (photo && xpenItem && (xpenItem.mode || xpenItem.text)) {
