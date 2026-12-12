@@ -2,7 +2,7 @@
 var CONFIG = {
   appName: 'كينو',
   currency: 'ج.م',
-  yearlyDiscount: 0.16,
+  yearlyDiscount: 0.15,
   /* ← رقم محفظة إتصالات كاش. السطر ده هو المكان الوحيد اللي بيتعدّل فيه. */
   etisalatCash: 'PLACEHOLDER: حط رقم المحفظة هنا',
   studentText: 'بانتظارك اشتراك في كينو بلس لمدة 3 أشهر بسعر مخفّض للطلاب.',
@@ -11,7 +11,7 @@ var CONFIG = {
     {
       id: 'plus', name: 'كينو', accent: 'بلس', tag: 'خطة ننصح بها', recommended: true,
       chip: '☁️ ردود أسرع وسقف رسائل أعلى',
-      monthly: 99, oldMonthly: 149,
+      monthly: 75, oldMonthly: 99,
       features: [
         'سقف رسائل يومي مضاعف مقارنةً بالخطة المجانية',
         'الوصول لموديل أقوى في الفهم والكتابة',
@@ -22,7 +22,7 @@ var CONFIG = {
     {
       id: 'pro', name: 'كينو', accent: 'برو', tag: '',
       chip: '🚀 للمحترفين والمبرمجين',
-      monthly: 299,
+      monthly: 225,
       features: [
         'سقف استخدام أعلى بأربعة أضعاف مقارنةً بالخطة المجانية',
         'أقوى موديل متاح في الموقع',
@@ -34,7 +34,7 @@ var CONFIG = {
     {
       id: 'max', name: 'كينو', accent: 'ماكس', tag: '',
       chip: '⚡ بدون حدود تقريباً',
-      monthly: 999,
+      monthly: 750,
       features: [
         'أعلى سقف استخدام، يعني خمسة أضعاف برو',
         'أولوية قصوى وأسرع ردود',
