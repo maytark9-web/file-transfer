@@ -580,11 +580,15 @@
   /* الشريط عايم فوق الكومبوزر، وبيتحرك معاه لما الصندوق يكبر */
   function placeLiveBar() {
     var b = document.getElementById('liveBar');
-    if (!b || b.hidden) return;
+    var st = document.querySelector('.stream');
+    if (!b) return;
+    if (b.hidden) { if (st) st.style.paddingBottom = ''; return; }
     var c = document.querySelector('.composer-box');
     if (!c) return;
     var r = c.getBoundingClientRect();
     b.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 8)) + 'px';
+    /* الشريط عايم فوق آخر رسالة، فبنوسّع تحت المحادثة بقده عشان مفيش كلام يتغطى */
+    if (st) st.style.paddingBottom = Math.round(b.getBoundingClientRect().height + 18) + 'px';
   }
   window.addEventListener('resize', placeLiveBar);
 
@@ -596,6 +600,7 @@
     var ctx = cv.getContext('2d');
     cv.height = Math.max(144, Math.round(cv.width * v.videoHeight / v.videoWidth));
     ctx.drawImage(v, 0, 0, cv.width, cv.height);
+    placeLiveBar();
     var thumb = document.getElementById('liveThumb');
     if (thumb) thumb.src = cv.toDataURL('image/jpeg', 0.45);
     var now = Date.now();
