@@ -1,35 +1,35 @@
 :root {
-  --bg: #0b0c0e;
-  --card: #15171c;
-  --card-2: #1c1f26;
-  --hover: #222630;
+  --bg: #000000;
+  --card: #16171a;
+  --card-2: #1f2126;
+  --hover: #24272d;
   --text: #f3f4f6;
-  --muted: #9ca3af;
-  --accent: #5b9bff;
-  --accent-solid: #5b9bff;
+  --muted: #9aa0a6;
+  --accent: #8ab4f8;
+  --accent-solid: #4c8dff;
   --danger: #f87171;
-  --border: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.07);
 }
 html[data-theme="light"] {
-  --bg: #f4f6f9;
+  --bg: #f6f7f9;
   --card: #ffffff;
   --card-2: #eef1f6;
   --hover: #e7ebf2;
   --text: #111827;
-  --muted: #4b5563;
-  --accent: #2563eb;
-  --accent-solid: #2563eb;
+  --muted: #5f6368;
+  --accent: #1a73e8;
+  --accent-solid: #1a73e8;
   --danger: #dc2626;
-  --border: rgba(0, 0, 0, 0.09);
+  --border: rgba(0, 0, 0, 0.08);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
 body {
-  background: var(--bg); color: var(--text); padding: 18px;
-  display: flex; justify-content: center; transition: background .2s, color .2s;
-  min-height: 100vh;
+  background: var(--bg); color: var(--text); padding: 16px;
+  display: flex; justify-content: center; min-height: 100vh;
+  transition: background .2s, color .2s;
 }
-.app { width: 100%; max-width: 580px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px 10px; }
+.app { width: 100%; max-width: 480px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px 8px; }
 .topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .topbar h1 { font-size: 1.18rem; font-weight: 600; }
 .btn-icon, .back-btn {
@@ -40,7 +40,7 @@ body {
 .back-btn { display: none; }
 .back-btn.visible { display: inline-block; }
 .section-label { font-size: .84rem; color: var(--muted); margin: 18px 10px 8px; font-weight: 500; }
-.card { background: var(--card); border-radius: 18px; overflow: hidden; margin-bottom: 10px; border: 1px solid var(--border); }
+.card { background: var(--card); border-radius: 22px; overflow: hidden; margin-bottom: 10px; }
 .item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 15px 18px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background .15s;
@@ -49,6 +49,8 @@ body {
 .item:hover { background: var(--hover); }
 .item.plain { cursor: default; }
 .item.plain:hover { background: transparent; }
+.item-right { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.icon { width: 22px; text-align: center; font-size: 1.05rem; flex-shrink: 0; color: var(--muted); }
 .meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .title { font-size: .96rem; font-weight: 500; }
 .desc { font-size: .8rem; color: var(--muted); line-height: 1.5; }
@@ -67,9 +69,10 @@ body {
 .switch input:checked + .slider { background: var(--accent-solid); }
 .switch input:checked + .slider:before { transform: translateX(-20px); }
 select.select-pill {
-  background: var(--card-2); color: var(--text); border: 1px solid var(--border);
-  border-radius: 10px; padding: 7px 10px; font-size: .84rem; cursor: pointer; outline: none; font-family: inherit;
+  background: transparent; color: var(--muted); border: none; font-size: .9rem;
+  cursor: pointer; outline: none; font-family: inherit;
 }
+select.select-pill option { background: var(--card); color: var(--text); }
 .btn-sm {
   background: var(--card-2); color: var(--text); border: 1px solid var(--border);
   border-radius: 10px; padding: 7px 12px; font-size: .82rem; cursor: pointer; font-family: inherit;
@@ -77,9 +80,9 @@ select.select-pill {
 .btn-sm.primary { background: var(--accent-solid); color: #fff; border: none; font-weight: 600; }
 .btn-sm.danger { color: var(--danger); border-color: rgba(248, 113, 113, .35); background: transparent; }
 .footer-note { margin: 18px 10px 24px; font-size: .8rem; color: var(--muted); line-height: 1.6; }
-.list-item { padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: .88rem; line-height: 1.6; }
+.list-item { padding: 13px 18px; border-bottom: 1px solid var(--border); font-size: .88rem; line-height: 1.6; }
 .list-item:last-child { border-bottom: none; }
-.empty { padding: 16px 18px; color: var(--muted); font-size: .85rem; }
+.empty { padding: 16px 18px; color: var(--muted); font-size: .85rem; line-height: 1.6; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
   background: var(--card-2); color: var(--text); border: 1px solid var(--border);

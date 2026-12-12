@@ -335,7 +335,7 @@
     speak: true, spoken: '', speakTimer: 0,
     rec: null, recOn: false, recSend: 0,
     pipWin: null, pipTimer: 0, pipOwner: null,
-    left: 0, limit: 0, beat: 0, beatAt: 0, lastLeftAt: 0
+    left: 0, limit: 0, beat: 0, beatAt: 0, lastLeftAt: 0, paused: false
   };
 
   function liveCount() {
@@ -389,7 +389,9 @@
       return; /* قفل نافذة الاختيار: مفيش حاجة تحصل */
     }
     live.on = true;
+    live.paused = false;
     try { live.speak = localStorage.getItem('kino_voice') !== '0'; } catch (e) { live.speak = true; }
+    setCaption('تم بدء مشاركة الشاشة. اسأل عن أي حاجة عليها، أو دوس «اسمعني» واتكلم.');
     live.stream = stream;
     live.sent = 0;
     live.last = '';
@@ -570,12 +572,22 @@
     paintVoice();
   }
   function paintVoice() {
-    var sp = document.getElementById('liveSpeak');
+    var sp = document.getElementById('liveMute');
     var mi = document.getElementById('liveMic');
     var pp = document.getElementById('livePip');
-    if (sp) { sp.classList.toggle('on', !!live.speak); sp.textContent = live.speak ? 'الصوت شغال' : 'الصوت مقفول'; }
+    var pa = document.getElementById('livePause');
+    var st = document.getElementById('liveStatus');
+    var dot = document.getElementById('liveDot');
+    if (sp) { sp.classList.toggle('on', !!live.speak); sp.textContent = live.speak ? 'كتم الصوت' : 'إلغاء الكتم'; }
     if (mi) { mi.classList.toggle('on', !!live.recOn); mi.textContent = live.recOn ? 'بيسمعك' : 'اسمعني'; }
     if (pp) pp.classList.toggle('on', !!live.pipWin);
+    if (pa) { pa.classList.toggle('on', !!live.paused); pa.textContent = live.paused ? 'استئناف' : 'إيقاف مؤقت'; }
+    if (st) st.textContent = live.paused ? 'متوقفة مؤقتًا' : 'شغالة';
+    if (dot) dot.classList.toggle('paused', !!live.paused);
+  }
+  function setCaption(t) {
+    var c = document.getElementById('liveCaption');
+    if (c) c.textContent = t;
   }
 
   /* الشريط عايم فوق الكومبوزر، وبيتحرك معاه لما الصندوق يكبر */
@@ -594,7 +606,7 @@
   window.addEventListener('resize', placeLiveBar);
 
   function liveTick() {
-    if (!live.on || live.busy) return;
+    if (!live.on || live.busy || live.paused) return;
     placeLiveBar();
     var v = live.video, cv = live.canvas;
     if (!v || !cv || !v.videoWidth) return;
@@ -666,6 +678,7 @@
       if (!text) return;
       live.sent++;
       liveCount();
+      setCaption(String(text).trim());
       say('**على شاشتك:** ' + String(text).trim(), { intent: 'شاشة' });
     } catch (e) {
       /* الشبكة وقعت: نسيبها شغالة ونحاول تاني */
@@ -818,11 +831,18 @@
   if (sb2) sb2.addEventListener('click', function () { liveStart(); });
   var lb = document.getElementById('liveStop');
   if (lb) lb.addEventListener('click', function () { liveStop('وقفت مشاركة الشاشة.'); });
-  var lsp = document.getElementById('liveSpeak');
+  var lsp = document.getElementById('liveMute');
   if (lsp) lsp.addEventListener('click', function () {
     live.speak = !live.speak;
-    if (!live.speak) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-    else if (live.on) speakOut('الصوت شغال.');
+    if (!live.speak) { try { window.speechSynthesis.cancel(); } catch (e) {} setCaption('الصوت مكتوم. Kino مش هيتكلم، والردود بتتكتب في الشات.'); }
+    else { setCaption('الصوت رجع.'); if (live.on) speakOut('الصوت رجع.'); }
+    paintVoice();
+  });
+  var lpa = document.getElementById('livePause');
+  if (lpa) lpa.addEventListener('click', function () {
+    if (!live.on) return;
+    live.paused = !live.paused;
+    setCaption(live.paused ? 'متوقفة مؤقتًا. مش بيتبعت فريم ولا بيتحسب وقت.' : 'رجعنا. Kino بيشوف الشاشة تاني.');
     paintVoice();
   });
   var lmi = document.getElementById('liveMic');

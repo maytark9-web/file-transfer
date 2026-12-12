@@ -8,13 +8,13 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="style.css?v=37" />
   <link rel="stylesheet" href="shell.css" />
-  <link rel="stylesheet" href="shell.css?v=19" />
+  <link rel="stylesheet" href="shell.css?v=20" />
   <link rel="stylesheet" href="../signin-card.css" />
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="app.js?v=47" defer></script>
-  <script src="shell.js?v=27" defer></script>
+  <script src="shell.js?v=28" defer></script>
 </head>
 <body>
   <div class="scrim" id="scrim"></div>
@@ -57,16 +57,24 @@
       </div>
 
       <div class="composer-area">
-        <div class="live-bar" id="liveBar" hidden>
-          <span class="live-dot"></span>
-          <img class="live-thumb" id="liveThumb" alt="" />
-          <span class="live-text">Kino بيشوف شاشتك · <b id="liveCount">0</b> فريم · فاضل <b id="liveLeft">—</b></span>
-          <button class="live-stop" id="liveStop" type="button">إيقاف</button>
-          <div class="live-voice">
-            <button class="live-chip on" id="liveSpeak" type="button">الصوت شغال</button>
-            <button class="live-chip" id="liveMic" type="button">اسمعني</button>
-            <button class="live-chip" id="livePip" type="button">نافذة فوق</button>
-            <span class="live-hint" id="liveHint">٣٠ ثانية = رسالة شاشة</span>
+        <div class="live-panel" id="liveBar" hidden>
+          <div class="live-head">
+            <span class="live-title">Kino Live · مشاركة الشاشة</span>
+            <span class="live-status"><span class="live-dot" id="liveDot"></span><span id="liveStatus">شغالة</span></span>
+          </div>
+          <div class="live-stage">
+            <img class="live-thumb" id="liveThumb" alt="" />
+            <div class="live-caption" id="liveCaption">الشاشة شغالة. اسأل عن أي حاجة عليها، أو دوس «اسمعني» واتكلم.</div>
+          </div>
+          <div class="live-controls">
+            <button class="live-ctrl on" id="liveMute" type="button">كتم الصوت</button>
+            <button class="live-ctrl" id="liveMic" type="button">اسمعني</button>
+            <button class="live-ctrl" id="livePause" type="button">إيقاف مؤقت</button>
+            <button class="live-ctrl end" id="liveStop" type="button">إنهاء</button>
+          </div>
+          <div class="live-meta">
+            <span><b id="liveCount">0</b> فريم · فاضل <b id="liveLeft">—</b></span>
+            <button class="live-link" id="livePip" type="button">نافذة فوق</button>
           </div>
         </div>
         <div class="composer-box">
