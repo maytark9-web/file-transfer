@@ -1,0 +1,148 @@
+:root {
+  --bg: #0b0d10;
+  --card: #14181d;
+  --card2: #1a1f26;
+  --text: #e9edf2;
+  --muted: #97a2b0;
+  --brand: #7aa7ff;
+  --brand-soft: #1d2a44;
+  --border: #262d36;
+  --green: #4ec98a;
+  --strike: #7d8590;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans Arabic", Tahoma, sans-serif;
+  padding: 20px 14px calc(30px + env(safe-area-inset-bottom, 0px));
+  line-height: 1.7;
+}
+.wrap { max-width: 520px; margin: 0 auto; }
+h1 { font-size: 25px; line-height: 1.45; text-align: center; margin: 10px 0 6px; }
+h1 .brand { color: var(--brand); }
+.sub { text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+.status {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.status b { color: var(--text); }
+.status .mono { color: #b9cdff; }
+.toggle { display: flex; gap: 10px; margin-bottom: 18px; }
+.toggle button {
+  flex: 1;
+  padding: 14px 8px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.toggle button.on { background: var(--brand-soft); border-color: var(--brand); font-weight: 700; }
+.toggle small { display: block; color: var(--green); font-size: 13px; }
+.plan {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 20px 18px;
+  margin-bottom: 16px;
+}
+.plan.rec { border: 2px solid var(--brand); }
+.tag { color: var(--brand); font-size: 14px; margin-bottom: 4px; }
+.name { font-size: 27px; font-weight: 700; margin: 0 0 10px; }
+.name b { color: var(--brand); }
+.chip {
+  display: inline-block;
+  background: var(--card2);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 14px;
+  margin-bottom: 14px;
+  color: #cdd6e2;
+}
+.old { color: var(--strike); text-decoration: line-through; font-size: 14px; min-height: 20px; }
+.price { font-size: 33px; font-weight: 700; color: var(--green); margin: 0; }
+.price small { font-size: 15px; font-weight: 400; }
+.note { color: var(--muted); font-size: 13px; margin: 2px 0 14px; min-height: 20px; }
+.cta {
+  width: 100%;
+  padding: 15px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #08111f;
+  font: inherit;
+  font-size: 16.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cta:active { opacity: .85; }
+.feat-title { font-weight: 700; margin: 20px 0 8px; font-size: 16.5px; }
+ul { list-style: none; padding: 0; margin: 0; }
+li { display: flex; gap: 10px; padding: 7px 0; font-size: 15px; }
+li::before { content: "✓"; color: var(--brand); font-weight: 700; flex: none; }
+.student {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 20px 18px;
+  margin-bottom: 16px;
+}
+.student .emoji { font-size: 28px; }
+.student h2 { margin: 6px 0 8px; font-size: 21px; }
+.student p { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
+.light {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15.5px;
+  cursor: pointer;
+}
+.msg { color: #e2b04a; font-size: 13.5px; margin: 10px 0 0; }
+.legal { font-size: 12px; color: var(--muted); text-align: center; margin-top: 10px; }
+.sheet-wrap {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 9, .72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 14px;
+  z-index: 50;
+}
+.sheet {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  max-width: 520px;
+  width: 100%;
+}
+.sheet h2 { margin: 0 0 8px; font-size: 19px; }
+.sheet p { color: var(--muted); font-size: 14.5px; margin: 0 0 10px; }
+.sheet .sheet-picked { color: var(--text); font-size: 14.5px; }
+.sheet .wallet { color: var(--text); }
+.sheet .mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #ffd98a;
+  background: #0f1318;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 2px 8px;
+  display: inline-block;
+}
+[hidden] { display: none !important; }

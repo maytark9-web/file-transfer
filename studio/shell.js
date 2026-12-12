@@ -268,7 +268,11 @@
       var raw = await res.text().catch(function () { return ''; });
       var j = null;
       try { j = JSON.parse(raw); } catch (e) {}
-      if (!res.ok) {
+      if (!res.ok && j && j.code === 'PLAN_LIMIT') {
+        holder.text = String(j.error || 'خلصت رسايل النهارده.');
+        holder.intent = 'الخطة';
+        showUpgrade(holder.text);
+      } else if (!res.ok) {
         var msg = (j && (j.error || j.message)) || ('HTTP ' + res.status);
         var quota = /QUOTA|AI_DAILY_LIMIT|429|رصيد|RESOURCE_EXHAUSTED/i.test(raw + ' ' + String(res.status));
         holder.text = quota
@@ -287,6 +291,39 @@
     repaint();
     try { if (typeof save === 'function') save(); } catch (e) {}
   }
+
+  /* شاشة الترقية: بتتفتح لما العدّاد اليومي يخلص. الصفحة نفسها في /plans/ */
+  function showUpgrade(msg) {
+    var old = document.getElementById('kinoUpgrade');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'kinoUpgrade';
+    wrap.className = 'upg-wrap';
+    var bar = document.createElement('div');
+    bar.className = 'upg-bar';
+    var title = document.createElement('span');
+    title.className = 'upg-title';
+    title.textContent = 'خطتك اليومية خلصت';
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'upg-x';
+    x.textContent = 'إغلاق';
+    x.addEventListener('click', function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); });
+    bar.appendChild(title);
+    bar.appendChild(x);
+    var line = document.createElement('p');
+    line.className = 'upg-line';
+    line.textContent = msg || 'وصلت لآخر رسالة في خطتك النهارده. العداد بيترجع بعد نص الليل بتوقيت القاهرة.';
+    var fr = document.createElement('iframe');
+    fr.className = 'upg-frame';
+    fr.setAttribute('title', 'الباقات');
+    fr.src = '../plans/?embed=1';
+    wrap.appendChild(bar);
+    wrap.appendChild(line);
+    wrap.appendChild(fr);
+    document.body.appendChild(wrap);
+  }
+  window.showUpgrade = showUpgrade;
 
   function saveRule(text) {
     var st = kinoStore();

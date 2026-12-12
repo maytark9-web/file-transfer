@@ -35,7 +35,11 @@
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (r.status === 401) { showGate(); throw new Error('signin'); }
-          if (!r.ok) throw new Error((j && j.error) || 'خطأ من السيرفر');
+          if (!r.ok) {
+            var err = new Error((j && j.error) || 'خطأ من السيرفر');
+            err.code = (j && j.code) || '';
+            throw err;
+          }
           return j;
         });
       });
@@ -117,6 +121,14 @@
     $('#statsCard').hidden = false;
   }
 
+  function showLimit(msg) {
+    var g = $('#gate');
+    $('#gateText').textContent = msg;
+    var link = g.querySelector('a.link');
+    if (link) { link.textContent = 'شوف الباقات'; link.href = '../plans/'; }
+    g.hidden = false;
+  }
+
   function setErr(msg) {
     var e = $('#err');
     if (!msg) { e.hidden = true; e.textContent = ''; return; }
@@ -145,7 +157,9 @@
         renderBatch(j.pairs || []);
       })
       .catch(function (e) {
-        if (e.message !== 'signin') setErr(e.message || 'حصل خطأ');
+        if (e.message === 'signin') return;
+        if (e.code === 'PLAN_LIMIT') { showLimit(e.message); return; }
+        setErr(e.message || 'حصل خطأ');
       })
       .then(function () {
         state.busy = false;

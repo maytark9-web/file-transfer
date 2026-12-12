@@ -1375,6 +1375,10 @@ async function sendChat() {
     } else if (photo && /image|photo|صورة|صور|multimodal/i.test(errText(e) + ' ' + String(e.code || ''))) {
       reply.text = '**الصورة ما اتبعتتش.**\n\nالسيرفر لسه بياخد نص بس في المحادثة (' + errText(e) + '). الصورة محفوظة في رسالتك فوق، جرّب تبعتها تاني بعد شوية.';
       reply.intent = 'صورة + سؤال';
+    } else if (e && e.code === 'PLAN_LIMIT') {
+      reply.text = '';
+      reply.intent = '';
+      if (typeof showUpgrade === 'function') showUpgrade(e.message);
     } else if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
       reply.text = '**محتاج تسجيل الدخول بجوجل.**\n\nرسالتك محفوظة هنا. سجّل الدخول وبعدها اضغط إرسال تاني، أو سجّل من تاب «التدريب والذاكرة».';
       reply.intent = 'محتاج دخول';

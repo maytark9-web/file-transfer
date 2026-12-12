@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://maytark-ai.maytark.workers.dev; base-uri 'none'; form-action 'none'" />
+<title>الترقية · Kino</title>
+<link rel="stylesheet" href="plans.css" />
+</head>
+<body>
+<main class="wrap">
+  <h1>الترقية تعني ميزات أكتر في <span class="brand">كينو</span></h1>
+  <p class="sub">تقدر تلغي الاشتراك في أي وقت.</p>
+
+  <div class="status" id="status" hidden></div>
+
+  <div class="toggle">
+    <button id="bMonth" class="on" type="button">شهرياً</button>
+    <button id="bYear" type="button">سنوياً<small id="save"></small></button>
+  </div>
+
+  <div id="plans"></div>
+
+  <div class="student">
+    <div class="emoji">🎓</div>
+    <h2>مزايا أكتر للطلاب</h2>
+    <p id="studentText"></p>
+    <button class="light" id="studentBtn" type="button">الاطلاع على عروض الطلاب</button>
+    <p class="msg" id="studentMsg" hidden></p>
+  </div>
+
+  <p class="legal">بالضغط على «الحصول على الباقة» بتوافق على شروط الاستخدام وسياسة الخصوصية.</p>
+</main>
+
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h2 id="sheetTitle">الترقية لسه مش بتتفتح لوحدها</h2>
+    <p class="sheet-picked" id="sheetPicked"></p>
+    <p>مفيش بوابة دفع على الحساب لسه. عشان تفتح الباقة: حوّل على <b>إتصالات كاش</b>، وابعت صورة التحويل، والباقة بتتفعّل بإيدي بعد التحويل.</p>
+    <p class="wallet">محفظة إتصالات كاش: <span class="mono" id="wallet"></span></p>
+    <button class="light" id="sheetClose" type="button">تمام</button>
+  </div>
+</div>
+
+<script src="plans.js"></script>
+</body>
+</html>
