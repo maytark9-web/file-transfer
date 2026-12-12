@@ -323,6 +323,7 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
   border-radius: 6px; border: 1px solid var(--line, #262d36);
   flex: none; background: #000;
 }
+.live-bar[hidden] { display: none !important; }
 .live-text { flex: 1; color: var(--muted, #97a2b0); }
 .live-text b { color: var(--text, #e9edf2); }
 .live-stop {
