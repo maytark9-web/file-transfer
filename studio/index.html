@@ -8,13 +8,13 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="style.css?v=37" />
   <link rel="stylesheet" href="shell.css" />
-  <link rel="stylesheet" href="shell.css?v=17" />
+  <link rel="stylesheet" href="shell.css?v=18" />
   <link rel="stylesheet" href="../signin-card.css" />
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="app.js?v=47" defer></script>
-  <script src="shell.js?v=21" defer></script>
+  <script src="shell.js?v=22" defer></script>
 </head>
 <body>
   <div class="scrim" id="scrim"></div>
@@ -29,6 +29,7 @@
       <div class="status-row"><span>حالة النموذج</span><span class="status-val" id="statusVal">جاهز</span></div>
       <button class="key-btn" id="profileBtn" type="button">👤 حسابك وإعداداتك</button>
       <button class="key-btn plan-btn" id="planBtn" type="button">💳 خطتك: <span id="planChip">…</span></button>
+      <div class="status-row live-row"><span>🖥 الشاشة الحية</span><span class="status-val" id="liveChip">…</span></div>
     </div>
   </aside>
 
@@ -59,7 +60,7 @@
         <div class="live-bar" id="liveBar" hidden>
           <span class="live-dot"></span>
           <img class="live-thumb" id="liveThumb" alt="" />
-          <span class="live-text">Kino بيشوف شاشتك · <b id="liveCount">0</b> فريم</span>
+          <span class="live-text">Kino بيشوف شاشتك · <b id="liveCount">0</b> فريم · فاضل <b id="liveLeft">—</b></span>
           <button class="live-stop" id="liveStop" type="button">إيقاف</button>
           <div class="live-voice">
             <button class="live-chip on" id="liveSpeak" type="button">🔊 بيتكلم</button>

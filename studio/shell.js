@@ -328,12 +328,14 @@
 
   /* ---------- الشاشة الحية: بيبدأها بضغطة، وفريم كل شوية أو لما الشاشة تتغير ---------- */
   var LIVE_GAP = 2000; /* فريم كل ثانيتين على الأكثر */
+  var BASE = String(API_CHAT).replace(/\/api\/chat\/?$/, '');
   var live = {
     on: false, stream: null, timer: 0, video: null, canvas: null,
     last: '', lastAt: 0, sent: 0, busy: false,
     speak: true, spoken: '', speakTimer: 0,
     rec: null, recOn: false, recSend: 0,
-    pipWin: null, pipTimer: 0, pipOwner: null
+    pipWin: null, pipTimer: 0, pipOwner: null,
+    left: 0, limit: 0, beat: 0, beatAt: 0, lastLeftAt: 0
   };
 
   function liveCount() {
@@ -345,6 +347,8 @@
     live.on = false;
     stopLoop();
     live.recOn = false;
+    live.beatAt = 0;
+    if (live.beat) { clearInterval(live.beat); live.beat = 0; }
     pauseListen();
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     if (live.pipWin) { var w0 = live.pipWin; live.pipWin = null; try { w0.close(); } catch (e) {} }
@@ -406,11 +410,14 @@
     live.canvas = cv;
     var track = stream.getVideoTracks()[0];
     if (track) track.addEventListener('ended', function () { liveStop('وقفت مشاركة الشاشة.'); });
+    paintLeft();
     live.spoken = lastAssistantText();
     placeLiveBar();
     startLoop();
     paintVoice();
-    say('الشاشة شغالة. Kino بيشوف فريم كل ثانيتين، وبيتكلم بصوت وردّه بيتكتب هنا، وبيسمعك لما تدوس 🎙. دوس 🪟 نافذة فوق عشان يكمّل وهو مقفول. كل فريم بيتحسب رسالة من رسايلك النهارده.', { intent: 'الشاشة' });
+    liveBeat(true);
+    live.beat = setInterval(function () { liveBeat(false); }, 15000);
+    say('الشاشة شغالة. Kino بيشوف فريم كل ثانيتين، وبيتكلم بصوت وردّه بيتكتب هنا، وبيسمعك لما تدوس 🎙. دوس 🪟 نافذة فوق عشان يكمّل وهو مقفول. وقت الشاشة بيتحسب على عدّاد لوحده (كل ٣٠ ثانية = رسالة شاشة)، ورسايل الشات مش بتتأثر.', { intent: 'الشاشة' });
   }
 
   /* ---------- اللوب: في نافذة فوق لو مفتوحة، عشان المتصفح ميبطّأهوش وهو بره كينو ---------- */
@@ -600,10 +607,34 @@
     liveSend(cv.toDataURL('image/jpeg', 0.6));
   }
 
+  /* كل ١٥ ثانية بنقول للسيرفر إحنا شغالين، وهو اللي بيحسب ويرد بالباقي. */
+  async function liveBeat(first) {
+    var t = '';
+    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
+    if (!t) return;
+    var secs = 15;
+    if (first) secs = 0;
+    try {
+      var res = await fetch(BASE + '/api/live/beat', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ secs: secs })
+      });
+      var j = null;
+      try { j = await res.json(); } catch (e) { j = null; }
+      if (res.status === 429 && j && j.code === 'LIVE_LIMIT') {
+        liveStop('خلص وقت الشاشة الحية بتاع النهارده. رسايل الشات لسه زي ما هي.');
+        showUpgrade(j.error || '');
+        return;
+      }
+      if (j && j.ok) paintLive(j);
+    } catch (e) { /* الشبكة وقعت: منكملش نعدّ غلط، بنحاول في الدقيقة اللي بعدها */ }
+  }
+
   async function liveSend(dataUrl) {
     live.busy = true;
     try {
-      var res = await fetch(API_CHAT, {
+      var res = await fetch(BASE + '/api/live/frame', {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify({
@@ -616,10 +647,11 @@
       var j = null;
       try { j = await res.json(); } catch (e) {}
       if (!res.ok) {
-        if (j && j.code === 'PLAN_LIMIT') { liveStop(''); showUpgrade(j.error); return; }
+        if (j && j.code === 'LIVE_LIMIT') { liveStop(''); showUpgrade(j.error); return; }
         if (res.status === 401) { liveStop('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.'); return; }
         return;
       }
+      if (j) paintLive(j);
       var text = (j && j.text) || '';
       if (!text) return;
       live.sent++;
@@ -639,6 +671,25 @@
     var c = document.getElementById('planChip');
     if (!c || !j) return;
     c.textContent = (PLAN_NAMES[j.plan] || j.plan) + ' · ' + j.used + '/' + j.limit;
+    var l = document.getElementById('liveChip');
+    if (l && j.live_limit) {
+      l.textContent = (j.live_used_messages || 0) + '/' + j.live_limit + ' · فاضل ' + (j.live_minutes_left || 0) + ' د';
+    }
+  }
+  /* عدّاد الشاشة الحية: بيتحدث من الرد نفسه، عشان يفضل مطابق للسيرفر */
+  function paintLive(j) {
+    if (!j) return;
+    live.left = typeof j.live_left_secs === 'number' ? j.live_left_secs : live.left;
+    live.limit = typeof j.live_limit === 'number' ? j.live_limit : live.limit;
+    var l = document.getElementById('liveChip');
+    if (l) l.textContent = (j.live_used_messages || 0) + '/' + (j.live_limit || 0) + ' · فاضل ' + (j.live_minutes_left || 0) + ' د';
+    paintLeft();
+  }
+  function paintLeft() {
+    var e = document.getElementById('liveLeft');
+    if (!e) return;
+    var s = Math.max(0, live.left | 0);
+    e.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
   }
   function loadPlan(force) {
     var c = document.getElementById('planChip');
