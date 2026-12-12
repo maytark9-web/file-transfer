@@ -769,9 +769,6 @@
   }
   function loadPlan(force) {
     var c = document.getElementById('planChip');
-    var t = '';
-    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
-    if (!t) { if (c) c.textContent = 'مش مسجل دخول'; return; }
     var now = Date.now();
     if (!force && now - planAt < 15000) return;
     planAt = now;
