@@ -1027,6 +1027,34 @@ function historyContents() {
 
 async function streamAnswer(onText, signal) {
   const contents = historyContents();
+  /* من غير حساب مفيش مرور مباشر على Gemini: بنروح على /api/chat المحدود
+     بالسيرفر، والرد بييجي كامل مش ستريم. */
+  if (!sessionToken()) {
+    const msgs = (store.messages || []).filter((m) => m.text);
+    const cur = msgs.length ? String(msgs[msgs.length - 1].text) : '';
+    const past = msgs.slice(0, -1).slice(-6).map((m) => (m.role === 'user' ? 'أنا: ' : 'Kino: ') + String(m.text).slice(0, 300)).join('\n');
+    const res = await fetch(API_CHAT, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({
+        user: (past ? 'سياق اللي فات:\n' + past + '\n\n' : '') + cur,
+        system: instructions(),
+        stream: false,
+        maxTokens: 900
+      }),
+      signal
+    });
+    let j = null;
+    try { j = await res.json(); } catch (e) { j = null; }
+    if (!res.ok) {
+      const err = new Error((j && j.error) || ('HTTP ' + res.status));
+      err.code = (j && j.code) || '';
+      throw err;
+    }
+    const text = String((j && j.text) || '');
+    if (text) onText(text);
+    return { text: text, model: 'kino' };
+  }
   let lastErr = null;
   for (const model of modelOrder()) {
     try {
