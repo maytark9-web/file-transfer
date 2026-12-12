@@ -394,12 +394,25 @@
     live.canvas = cv;
     var track = stream.getVideoTracks()[0];
     if (track) track.addEventListener('ended', function () { liveStop('وقفت مشاركة الشاشة.'); });
+    placeLiveBar();
     live.timer = setInterval(liveTick, 1000);
     say('الشاشة شغالة. Kino بيبعت فريم لما الشاشة تتغير، مرة كل ٦ ثواني على الأكثر. كل فريم بيتحسب رسالة من رسايلك النهارده.', { intent: 'الشاشة' });
   }
 
+  /* الشريط عايم فوق الكومبوزر، وبيتحرك معاه لما الصندوق يكبر */
+  function placeLiveBar() {
+    var b = document.getElementById('liveBar');
+    if (!b || b.hidden) return;
+    var c = document.querySelector('.composer-box');
+    if (!c) return;
+    var r = c.getBoundingClientRect();
+    b.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 8)) + 'px';
+  }
+  window.addEventListener('resize', placeLiveBar);
+
   function liveTick() {
     if (!live.on || live.busy) return;
+    placeLiveBar();
     var v = live.video, cv = live.canvas;
     if (!v || !cv || !v.videoWidth) return;
     var ctx = cv.getContext('2d');
