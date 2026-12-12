@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://maytark-ai.maytark.workers.dev; base-uri 'none'; form-action 'none'" />
+<title>Kino · مدرّب اللغات</title>
+<link rel="stylesheet" href="teach.css" />
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <h1>مدرّب اللغات</h1>
+    <p class="lead">اختار لغة وموضوع، وكينو يكتب أزواج تدريب: سطر منك وسطر رد. تقرا الأزواج، تقبل اللي صح، ترفض اللي غلط، وتصلّح الرد بنفسك. المحفوظ بيروح لملف التدريب بتاعك.</p>
+  </header>
+
+  <section class="note" id="honest">
+    <strong>قبل ما تبدأ:</strong> الموديل بيتعلم اللغات اللي يشوف منها أمثلة كفاية. عشر لغات، كل واحدة كام مية زوج، هتطلع ضعيفة في العشر كلهم — مش قوية في ولا واحدة. الكمية لوحدها مش هتحل ده؛ الحل إنك تختار لغة أو اتنين وتزوّد فيهم.
+  </section>
+
+  <section class="card" id="gate" hidden>
+    <p id="gateText">محتاج تسجيل دخول. افتح Kino وسجّل بجوجل مرة واحدة، وبعدها ارجع هنا.</p>
+    <p><a class="link" href="https://maytark9-web.github.io/file-transfer/studio/">افتح Kino وسجّل</a></p>
+  </section>
+
+  <section class="card" id="statsCard" hidden>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="card" id="setup">
+    <h2>١. اللغة</h2>
+    <div class="langs" id="langs"></div>
+
+    <h2>٢. الموضوع</h2>
+    <input id="topic" type="text" placeholder="مثال: الأكل، السفر، مقابلة شغل، الرياضيات" autocomplete="off" />
+    <div class="chips" id="topics"></div>
+
+    <h2>٣. الدفعة</h2>
+    <div class="row">
+      <label class="sizes" id="sizes"></label>
+    </div>
+    <p class="cost" id="cost">كل دفعة = طلب واحد لجيميني على الموديل <span class="mono">gemini-3.5-flash-lite</span>. التكلفة بتتقاس بالتوكنات: تقدير دفعة من ١٠ أزواج ≈ ٧٠٠–١٢٠٠ توكن خروج، وأول دفعة هتوريك الرقم الحقيقي هنا.</p>
+    <button class="primary" id="gen" type="button">اكتب دفعة</button>
+    <p class="err" id="err" hidden></p>
+  </section>
+
+  <section id="review" class="review" hidden>
+    <h2 class="rh">راجع الأزواج <span class="count" id="left"></span></h2>
+    <div id="cards"></div>
+  </section>
+</main>
+<script src="teach.js"></script>
+</body>
+</html>
