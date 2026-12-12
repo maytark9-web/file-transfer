@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
+import android.provider.MediaStore;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +26,8 @@ public class MainActivity extends Activity {
   private static final int REQ_CAPTURE = 1001;
   private static final int REQ_FILE = 1002;
   private static final int REQ_PERMS = 1003;
+  private static final int REQ_SHOT = 1004;
+  private Uri photoUri;
   private static final String START_URL = "https://kino-maytark.pages.dev/studio/";
 
   private WebView web;
@@ -50,9 +55,24 @@ public class MainActivity extends Activity {
       }
       @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
         fileCb = cb;
+        /* الصفحة بتبعت capture لما يكون عايز كاميرا: بنفتح كاميرا النظام ونرجّع الصورة */
+        if (p.isCaptureEnabled()) {
+          try {
+            File dir = new File(getCacheDir(), "shots");
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, "kino-" + System.currentTimeMillis() + ".jpg");
+            photoUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f);
+            Intent shot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            shot.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
+            shot.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(shot, REQ_SHOT);
+            return true;
+          } catch (Exception e) { /* نرجع للمعرض لو الكاميرا مش متاحة */ }
+        }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
+        String[] acc = p.getAcceptTypes();
+        i.setType(acc != null && acc.length > 0 && acc[0] != null && acc[0].length() > 0 ? acc[0] : "*/*");
         try { startActivityForResult(Intent.createChooser(i, "اختار ملف"), REQ_FILE); return true; }
         catch (Exception e) { return false; }
       }
@@ -61,9 +81,9 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Bridge(), "KinoNative");
     web.loadUrl(START_URL);
 
-    if (Build.VERSION.SDK_INT >= 33
-        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[]{ Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO }, REQ_PERMS);
+    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[]{ Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA }, REQ_PERMS);
     }
   }
 
@@ -82,6 +102,13 @@ public class MainActivity extends Activity {
     if (req == REQ_CAPTURE) {
       if (res == RESULT_OK && data != null) ScreenShareService.start(this, res, data);
       else pushJs("window.kinoScreenDenied && window.kinoScreenDenied()");
+      return;
+    }
+    if (req == REQ_SHOT) {
+      Uri[] out = (res == RESULT_OK && photoUri != null) ? new Uri[]{ photoUri } : null;
+      if (fileCb != null) fileCb.onReceiveValue(out);
+      fileCb = null;
+      photoUri = null;
       return;
     }
     if (req == REQ_FILE) {
