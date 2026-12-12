@@ -326,6 +326,128 @@
   }
   window.showUpgrade = showUpgrade;
 
+  /* ---------- الشاشة الحية: بيبدأها بضغطة، وفريم كل شوية أو لما الشاشة تتغير ---------- */
+  var live = { on: false, stream: null, timer: 0, video: null, canvas: null, last: '', lastAt: 0, sent: 0, busy: false };
+
+  function liveCount() {
+    var c = document.getElementById('liveCount');
+    if (c) c.textContent = String(live.sent);
+  }
+
+  function liveStop(reason) {
+    live.on = false;
+    if (live.timer) { clearInterval(live.timer); live.timer = 0; }
+    if (live.stream) {
+      try { live.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    }
+    live.stream = null;
+    live.video = null;
+    live.busy = false;
+    var bar = document.getElementById('liveBar');
+    if (bar) bar.hidden = true;
+    var btn = document.getElementById('screenBtn');
+    if (btn) btn.classList.remove('on');
+    if (reason) say(reason, { intent: 'الشاشة' });
+  }
+
+  function liveHash(ctx, w, h) {
+    var d = ctx.getImageData(0, 0, w, h).data;
+    var acc = 0;
+    for (var i = 0; i < d.length; i += 64) acc = (acc * 31 + d[i] + d[i + 1] * 7 + d[i + 2] * 13) % 1000000007;
+    return String(acc);
+  }
+
+  async function liveStart() {
+    if (live.on) { liveStop('وقفت مشاركة الشاشة.'); return; }
+    var t = '';
+    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
+    if (!t) { say('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.', { intent: 'الشاشة' }); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      say('مشاركة الشاشة شغالة على الكمبيوتر بس (كروم أو إيدج). متصفح الموبايل مش بيدعمها.', { intent: 'الشاشة' });
+      return;
+    }
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 2 }, audio: false });
+    } catch (e) {
+      return; /* قفل نافذة الاختيار: مفيش حاجة تحصل */
+    }
+    live.on = true;
+    live.stream = stream;
+    live.sent = 0;
+    live.last = '';
+    live.lastAt = 0;
+    liveCount();
+    var bar = document.getElementById('liveBar');
+    if (bar) bar.hidden = false;
+    var btn = document.getElementById('screenBtn');
+    if (btn) btn.classList.add('on');
+    var v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.srcObject = stream;
+    try { await v.play(); } catch (e) {}
+    live.video = v;
+    var cv = document.createElement('canvas');
+    cv.width = 384;
+    cv.height = 216;
+    live.canvas = cv;
+    var track = stream.getVideoTracks()[0];
+    if (track) track.addEventListener('ended', function () { liveStop('وقفت مشاركة الشاشة.'); });
+    live.timer = setInterval(liveTick, 1000);
+    say('الشاشة شغالة. Kino بيبعت فريم لما الشاشة تتغير، مرة كل ٦ ثواني على الأكثر. كل فريم بيتحسب رسالة من رسايلك النهارده.', { intent: 'الشاشة' });
+  }
+
+  function liveTick() {
+    if (!live.on || live.busy) return;
+    var v = live.video, cv = live.canvas;
+    if (!v || !cv || !v.videoWidth) return;
+    var ctx = cv.getContext('2d');
+    cv.height = Math.max(144, Math.round(cv.width * v.videoHeight / v.videoWidth));
+    ctx.drawImage(v, 0, 0, cv.width, cv.height);
+    var thumb = document.getElementById('liveThumb');
+    if (thumb) thumb.src = cv.toDataURL('image/jpeg', 0.45);
+    var now = Date.now();
+    if (now - live.lastAt < 6000) return;
+    var h = liveHash(ctx, cv.width, cv.height);
+    if (h === live.last) return;
+    live.last = h;
+    live.lastAt = now;
+    liveSend(cv.toDataURL('image/jpeg', 0.6));
+  }
+
+  async function liveSend(dataUrl) {
+    live.busy = true;
+    try {
+      var res = await fetch(API_CHAT, {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+        body: JSON.stringify({
+          user: 'دي لقطة من شاشتي دلوقتي. في سطر أو اتنين بس: أهم حاجة عليها، أو أي مشكلة باينة.',
+          image: dataUrl,
+          stream: false,
+          maxTokens: 160
+        })
+      });
+      var j = null;
+      try { j = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        if (j && j.code === 'PLAN_LIMIT') { liveStop(''); showUpgrade(j.error); return; }
+        if (res.status === 401) { liveStop('سجّل دخول الأول عشان Kino يقدر يبعت الفريمات.'); return; }
+        return;
+      }
+      var text = (j && j.text) || '';
+      if (!text) return;
+      live.sent++;
+      liveCount();
+      say('**على شاشتك:** ' + String(text).trim(), { intent: 'شاشة' });
+    } catch (e) {
+      /* الشبكة وقعت: نسيبها شغالة ونحاول تاني */
+    } finally {
+      live.busy = false;
+    }
+  }
+
   /* خطته اليومية: العداد واحد للشات والكود والصور، وبيظهر في الشريط الجانبي */
   var planAt = 0;
   var PLAN_NAMES = { free: 'مجاني', plus: 'بلس', pro: 'برو', max: 'ماكس' };
@@ -446,6 +568,10 @@
   scheduleDecorate();
   window.addEventListener('kino:rendered', renderList);
   window.addEventListener('kino:rendered', function () { loadPlan(false); });
+  var sb2 = document.getElementById('screenBtn');
+  if (sb2) sb2.addEventListener('click', function () { liveStart(); });
+  var lb = document.getElementById('liveStop');
+  if (lb) lb.addEventListener('click', function () { liveStop('وقفت مشاركة الشاشة.'); });
   var pb = document.getElementById('planBtn');
   if (pb) pb.addEventListener('click', function () { if (typeof closeSb === 'function') closeSb(); showUpgrade(''); });
   loadPlan(true);

@@ -290,3 +290,42 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
 /* صف الخطة في الشريط الجانبي */
 .plan-btn { margin-top: 8px; font-size: 13.5px; }
 .plan-btn #planChip { color: var(--accent, #7aa7ff); font-weight: 600; }
+
+/* الشاشة الحية */
+#screenBtn.on { background: var(--bad, #e2695f); color: #fff; border-color: transparent; }
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #262d36);
+  border-radius: 12px;
+  background: var(--surface-2, #14181d);
+  font-size: 13px;
+}
+.live-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--bad, #e2695f);
+  flex: none;
+  animation: livePulse 1.4s ease-in-out infinite;
+}
+@keyframes livePulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.live-thumb {
+  width: 54px; height: 34px; object-fit: cover;
+  border-radius: 6px; border: 1px solid var(--line, #262d36);
+  flex: none; background: #000;
+}
+.live-text { flex: 1; color: var(--muted, #97a2b0); }
+.live-text b { color: var(--text, #e9edf2); }
+.live-stop {
+  border: 1px solid var(--line, #262d36);
+  background: transparent;
+  color: var(--text, #e9edf2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  flex: none;
+}
