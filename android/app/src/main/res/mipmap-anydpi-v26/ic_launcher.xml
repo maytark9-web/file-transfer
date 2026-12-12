@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- الصورة نفسها فيها الحواف المستديرة، فبنحطها كخلفية كاملة: اللانشر بيقصّها
+     بشكل بتاعه، فالحواف اللي جواها بتتشال ومفيش تدوير مرتين. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@drawable/kino_icon" />
+  <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

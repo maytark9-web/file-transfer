@@ -68,7 +68,7 @@ public class ScreenShareService extends Service {
     Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CH) : new Notification.Builder(this);
     b.setContentTitle(getString(R.string.live_title))
      .setContentText(getString(R.string.live_text))
-     .setSmallIcon(R.drawable.ic_launcher)
+     .setSmallIcon(R.drawable.ic_notif)
      .setOngoing(true);
     Notification n = b.build();
     if (Build.VERSION.SDK_INT >= 29) {
