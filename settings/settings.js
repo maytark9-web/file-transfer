@@ -225,8 +225,26 @@
 })();
 
 /* تخزين الصفحة عشان كينو يفتح من غير نت (لازم في ملف خارجي: سياسة الصفحة بتمنع سكربت جوه الصفحة) */
+function kinoWarmCache() {
+  if (!('caches' in window)) return;
+  var urls = [location.href];
+  var els = document.querySelectorAll('link[rel="stylesheet"][href], script[src]');
+  for (var i = 0; i < els.length; i++) {
+    var u = els[i].getAttribute('href') || els[i].getAttribute('src');
+    try { var a = new URL(u, location.href); if (a.origin === location.origin) urls.push(a.href); } catch (e) {}
+  }
+  caches.open('kino-shell-v1').then(function (c) {
+    urls.forEach(function (u) {
+      c.match(u).then(function (hit) {
+        if (hit) return;
+        return fetch(u).then(function (r) { if (r.ok) return c.put(u, r); }).catch(function () {});
+      });
+    });
+  }).catch(function () {});
+}
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('/sw.js').catch(function () {});
+    navigator.serviceWorker.register('/sw.js').then(kinoWarmCache).catch(function () {});
+    kinoWarmCache();
   });
 }
