@@ -7,6 +7,12 @@ import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
 import android.provider.MediaStore;
 import androidx.core.content.FileProvider;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 import java.io.File;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +33,9 @@ public class MainActivity extends Activity {
   private static final int REQ_FILE = 1002;
   private static final int REQ_PERMS = 1003;
   private static final int REQ_SHOT = 1004;
+  private static final int REQ_GOOGLE = 1005;
+  /* نفس الـ Web client بتاع الصفحة: التوكن لازم يكون جمهوره هو ده عشان الوركر يقبله */
+  private static final String WEB_CLIENT_ID = "387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com";
   private Uri photoUri;
   private static final String START_URL = "https://kino-maytark.pages.dev/studio/";
 
@@ -90,7 +99,26 @@ public class MainActivity extends Activity {
   public class Bridge {
     @JavascriptInterface public boolean nativeShare() { return true; }
     @JavascriptInterface public void startScreenShare() { runOnUiThread(new Runnable() { public void run() { ask(); } }); }
+    @JavascriptInterface public void signIn() { runOnUiThread(new Runnable() { public void run() { googleSignIn(); } }); }
+    @JavascriptInterface public void signOut() {
+      runOnUiThread(new Runnable() { public void run() {
+        try { client().signOut(); } catch (Exception e) {}
+      } });
+    }
     @JavascriptInterface public void stopScreenShare() { runOnUiThread(new Runnable() { public void run() { ScreenShareService.stop(MainActivity.this); } }); }
+  }
+
+  private GoogleSignInClient client() {
+    GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+        .requestIdToken(WEB_CLIENT_ID)
+        .requestEmail()
+        .build();
+    return GoogleSignIn.getClient(this, gso);
+  }
+
+  private void googleSignIn() {
+    try { startActivityForResult(client().getSignInIntent(), REQ_GOOGLE); }
+    catch (Exception e) { pushJs("window.kinoGoogleError && window.kinoGoogleError('مش قادر أفتح تسجيل الدخول')"); }
   }
 
   private void ask() {
@@ -102,6 +130,21 @@ public class MainActivity extends Activity {
     if (req == REQ_CAPTURE) {
       if (res == RESULT_OK && data != null) ScreenShareService.start(this, res, data);
       else pushJs("window.kinoScreenDenied && window.kinoScreenDenied()");
+      return;
+    }
+    if (req == REQ_GOOGLE) {
+      Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+      try {
+        GoogleSignInAccount acc = task.getResult(ApiException.class);
+        String idToken = acc != null ? acc.getIdToken() : null;
+        if (idToken == null || idToken.length() < 20) {
+          pushJs("window.kinoGoogleError && window.kinoGoogleError('جوجل مرجّعش توكن. اتأكد إن الـ Android client متسجل بالباكدج والبصمة')");
+        } else {
+          pushJs("window.kinoGoogleToken && window.kinoGoogleToken('" + idToken + "')");
+        }
+      } catch (ApiException e) {
+        pushJs("window.kinoGoogleError && window.kinoGoogleError('الدخول اتلغى أو مش متاح (" + String.valueOf(e.getStatusCode()) + ")')");
+      }
       return;
     }
     if (req == REQ_SHOT) {

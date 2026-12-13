@@ -29,6 +29,21 @@
     return h;
   }
 
+  /* جوه تطبيق أندرويد: جوجل بتمنع تسجيل الدخول في WebView، فالتطبيق بيعمل
+     الدخول بنفسه (Google Identity على أندرويد) وبيبعت الـID token هنا. */
+  var nativeAuth = !!(window.KinoNative && window.KinoNative.signIn);
+  window.kinoAuthNative = nativeAuth;
+
+  window.kinoGoogleToken = function (credential) {
+    if (!credential) { if (window.kinoAuthClose) window.kinoAuthClose(false, 'مفيش توكن من جوجل'); return; }
+    onCredential({ credential: credential }, null, function (ok) {
+      if (window.kinoAuthClose) window.kinoAuthClose(!!ok);
+    });
+  };
+  window.kinoGoogleError = function (msg) {
+    if (window.kinoAuthClose) window.kinoAuthClose(false, String(msg || 'الدخول اتلغى'));
+  };
+
   window.kinoSession = token;
   window.kinoSignIn = function () { return askToSignIn(false); };
 
@@ -81,7 +96,7 @@
     var l = document.createElement('link');
     l.id = 'kinoCardCss';
     l.rel = 'stylesheet';
-    l.href = '../signin-card.css?v=3';
+    l.href = '../signin-card.css?v=4';
     document.head.appendChild(l);
   }
 
@@ -114,6 +129,25 @@
       var tries = 0;
       function paint() {
         tries++;
+        if (nativeAuth) {
+          var nb = document.createElement('button');
+          nb.type = 'button';
+          nb.className = 'kbtn';
+          nb.textContent = 'الدخول بحساب جوجل';
+          nb.addEventListener('click', function () {
+            err.textContent = 'بنجهّز الدخول…';
+            try { window.KinoNative.signIn(); }
+            catch (e) { err.textContent = 'مش قادر أفتح تسجيل الدخول.'; }
+          });
+          slot.textContent = '';
+          slot.appendChild(nb);
+          window.kinoAuthClose = function (ok, msg) {
+            window.kinoAuthClose = null;
+            if (ok) { close(true); return; }
+            if (err) err.textContent = msg || 'الدخول اتلغى. جرّب تاني.';
+          };
+          return;
+        }
         if (!(window.google && window.google.accounts && window.google.accounts.id)) {
           if (tries < 24) { setTimeout(paint, 500); return; }
           err.textContent = 'زرار جوجل مش نازل على الصفحة دي. حدّث الصفحة وجرّب تاني.';

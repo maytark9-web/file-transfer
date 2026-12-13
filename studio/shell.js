@@ -913,6 +913,24 @@
       live.speakTimer = setTimeout(speakLast, 1100);
     }).observe(ci, { childList: true, subtree: true, characterData: true });
   }
+  /* زرار الدخول: بيظهر بس وهو مش مسجل، وبينده مسار الدخول اللي في auth.js
+     (جوه التطبيق بيستخدم جوجل الأصلي، وفي المتصفح زرار جوجل). */
+  function paintSignIn() {
+    var b = document.getElementById('signInBtn');
+    if (!b) return;
+    var t = '';
+    try { t = localStorage.getItem('kino_session') || ''; } catch (e) { t = ''; }
+    b.hidden = !!t;
+  }
+  var sbBtn = document.getElementById('signInBtn');
+  if (sbBtn) sbBtn.addEventListener('click', function () {
+    closeSb();
+    if (typeof window.kinoSignIn === 'function') { window.kinoSignIn().then(paintSignIn); return; }
+    location.href = '../signin/';
+  });
+  paintSignIn();
+  window.addEventListener('kino:rendered', paintSignIn);
+
   var pb = document.getElementById('planBtn');
   if (pb) pb.addEventListener('click', function () { if (typeof closeSb === 'function') closeSb(); showUpgrade(''); });
   loadPlan(true);
