@@ -336,7 +336,7 @@
     return out;
   }
 
-  function askKino(system, user, maxTokens) {
+  function askKino(system, user, maxTokens, signal) {
     var headers = { 'Content-Type': 'application/json' };
     var t = token();
     if (t) headers.Authorization = 'Bearer ' + t;
@@ -359,7 +359,8 @@
         user: user,
         maxTokens: maxTokens,
         temp: 0.7
-      })
+      }),
+      signal: signal
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (r.status === 401) { var e1 = new Error('signin'); throw e1; }
@@ -451,7 +452,11 @@
     go.addEventListener('click', function () {
       runFile(f, { busy: busy, fill: fill, note: note });
     });
-    stop.addEventListener('click', function () { state.cancel = true; note.textContent = 'بيوقف…'; });
+    stop.addEventListener('click', function () {
+      state.cancel = true;
+      note.textContent = 'بيوقف…';
+      if (state.abort) { try { state.abort.abort(); } catch (e) {} }
+    });
     del.addEventListener('click', function () {
       if (state.busy) { setErr('استنى الدفعة تخلص الأول.'); return; }
       dbDel(f.id).then(function () {
@@ -488,13 +493,28 @@
     var got = [];
     var i = 0;
 
+    /* طلب واحد للجزء، بمهلة ٩٠ ثانية ومحاولة تانية لو الشبكة قطعت. */
+    function askOnce(chunk, n) {
+      var ac = new AbortController();
+      state.abort = ac;
+      var timer = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 90000);
+      return askKino('انت بتكتب داتا تدريب قصيرة. بترد بـJSON بس، من غير أي كلام تاني.',
+        promptFor(chunk, n), Math.min(4000, 260 * n + 300), ac.signal)
+        .then(function (t) { clearTimeout(timer); return t; }, function (e) {
+          clearTimeout(timer);
+          if (state.cancel || (e && e.message === 'signin') || (e && e.code === 'PLAN_LIMIT')) throw e;
+          return askKino('انت بتكتب داتا تدريب قصيرة. بترد بـJSON بس، من غير أي كلام تاني.',
+            promptFor(chunk, n), Math.min(4000, 260 * n + 300));
+        });
+    }
+
     function next() {
       if (state.cancel) return done('اتوقفت. الأزواج اللي اتكتبت تحت جاهزة للمراجعة.', '');
       if (i >= parts.length) return done('', 'خلاص: ' + got.length + ' زوج جاهز للمراجعة تحت.');
       var n = Math.min(plan.per, 20);
       ui.note.textContent = 'جزء ' + (i + 1) + ' من ' + parts.length + '…';
       ui.fill.style.width = Math.round((i / parts.length) * 100) + '%';
-      askKino('انت بتكتب داتا تدريب قصيرة. بترد بـJSON بس، من غير أي كلام تاني.', promptFor(parts[i], n), Math.min(4000, 260 * n + 300))
+      askOnce(parts[i], n)
         .then(function (text) {
           var pairs = parsePairs(text, n);
           pairs.forEach(function (p) {
@@ -518,6 +538,7 @@
 
     function done(errMsg, okMsg) {
       state.busy = false;
+      state.abort = null;
       ui.busy(false);
       ui.fill.style.width = '100%';
       ui.note.textContent = okMsg || '';
