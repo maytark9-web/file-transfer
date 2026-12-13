@@ -14,15 +14,7 @@
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="app.js?v=50" defer></script>
-  <script src="shell.js?v=32" defer></script>
-  <script>
-    /* تخزين الصفحة عشان كينو يفتح من غير نت */
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('/sw.js').catch(function () {});
-      });
-    }
-  </script>
+  <script src="shell.js?v=33" defer></script>
 </head>
 <body>
   <div class="scrim" id="scrim"></div>

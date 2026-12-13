@@ -223,3 +223,10 @@
   paint();
   loadPlan();
 })();
+
+/* تخزين الصفحة عشان كينو يفتح من غير نت (لازم في ملف خارجي: سياسة الصفحة بتمنع سكربت جوه الصفحة) */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}

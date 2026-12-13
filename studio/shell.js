@@ -935,3 +935,10 @@
   if (pb) pb.addEventListener('click', function () { if (typeof closeSb === 'function') closeSb(); showUpgrade(''); });
   loadPlan(true);
 })();
+
+/* تخزين الصفحة عشان كينو يفتح من غير نت (لازم في ملف خارجي: سياسة الصفحة بتمنع سكربت جوه الصفحة) */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}

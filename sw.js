@@ -4,7 +4,8 @@ const CACHE = 'kino-shell-v1';
 const SHELL = [
   '/studio/', '/studio/index.html',
   '/studio/app.js', '/studio/shell.js', '/studio/shell.css', '/studio/style.css',
-  '/auth.js', '/signin-card.css', '/offline/'
+  '/auth.js', '/signin-card.css', '/offline/',
+  '/settings/', '/settings/settings.js', '/settings/settings.css'
 ];
 
 self.addEventListener('install', (e) => {
