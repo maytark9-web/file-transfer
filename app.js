@@ -244,9 +244,10 @@ $('send').onclick = async () => {
     try { await navigator.clipboard.writeText(link); log('اللينك اتنسخ.'); } catch (e) {}
     refresh();
   } catch (e) {
-    setBar('فشل', 0);
-    log('فشل: ' + e.message);
-    if (rkey && e.message !== 'اتلغى') log('دوس «ارفع» تاني وهيكمّل من الأجزاء اللي اتقبلت، مش من الأول.');
+    const cancelled = e.message === 'اتلغى';
+    setBar(cancelled ? 'اتلغى' : 'فشل', 0);
+    log(cancelled ? 'اتلغى الرفع.' : 'فشل: ' + e.message);
+    if (rkey) log('دوس «ارفع» تاني وهيكمّل من الأجزاء اللي اتقبلت، مش من الأول.');
   } finally {
     $('send').disabled = false; busy = false; $('cancel').hidden = true;
   }
