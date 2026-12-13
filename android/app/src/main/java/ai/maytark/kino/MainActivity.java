@@ -57,7 +57,21 @@ public class MainActivity extends Activity {
     /* جوجل بترفض تسجيل الدخول جوه WebView لو الـ UA فيه ; wv */
     s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
 
-    web.setWebViewClient(new WebViewClient());
+    web.setWebViewClient(new WebViewClient() {
+      @Override public void onReceivedError(WebView v, android.webkit.WebResourceRequest r, android.webkit.WebResourceError e) {
+        if (r != null && r.isForMainFrame()) showOffline();
+      }
+      @Override public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+        showOffline();
+      }
+      @Override public void onPageFinished(WebView v, String url) {
+        if (url != null && url.startsWith("http")) showingOffline = false;
+      }
+      @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+        if (url != null && url.startsWith("kino://retry")) { v.loadUrl(START_URL); return true; }
+        return false;
+      }
+    });
     web.setWebChromeClient(new WebChromeClient() {
       @Override public void onPermissionRequest(final PermissionRequest r) {
         runOnUiThread(new Runnable() { public void run() { r.grant(r.getResources()); } });
@@ -99,6 +113,12 @@ public class MainActivity extends Activity {
   public class Bridge {
     @JavascriptInterface public boolean nativeShare() { return true; }
     @JavascriptInterface public void startScreenShare() { runOnUiThread(new Runnable() { public void run() { ask(); } }); }
+    @JavascriptInterface public void retryLoad() {
+      runOnUiThread(new Runnable() { public void run() {
+        showingOffline = false;
+        web.loadUrl(START_URL);
+      } });
+    }
     @JavascriptInterface public void signIn() { runOnUiThread(new Runnable() { public void run() { googleSignIn(); } }); }
     @JavascriptInterface public void signOut() {
       runOnUiThread(new Runnable() { public void run() {
@@ -106,6 +126,16 @@ public class MainActivity extends Activity {
       } });
     }
     @JavascriptInterface public void stopScreenShare() { runOnUiThread(new Runnable() { public void run() { ScreenShareService.stop(MainActivity.this); } }); }
+  }
+
+  private boolean showingOffline = false;
+
+  private void showOffline() {
+    if (showingOffline) return;
+    showingOffline = true;
+    runOnUiThread(new Runnable() { public void run() {
+      web.loadUrl("file:///android_asset/offline.html");
+    } });
   }
 
   private GoogleSignInClient client() {

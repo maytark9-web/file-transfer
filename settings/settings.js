@@ -142,6 +142,11 @@
       row({ icon: '⬇', title: 'بياناتك', desc: 'تنزيل نسخة من كل حاجة', go: 'data' })
     );
 
+    html += label('عن Kino');
+    html += card(
+      row({ icon: 'ℹ', title: 'Kino App', desc: 'إصدار 1.0.20261215 · نسخة تجريبية ممكن تتمسح في أي وقت', left: badge('تجريبي'), plain: true })
+    );
+
     view.innerHTML = html;
   }
 

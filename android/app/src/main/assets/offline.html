@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Kino — مفيش نت</title>
+<style>
+  :root { --bg:#0b0c0e; --card:#15171c; --card2:#1c1f26; --text:#f3f4f6; --muted:#9ca3af; --accent:#5b9bff; --border:rgba(255,255,255,.08); --bad:#e2695f; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; }
+  body { background:var(--bg); color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .wrap { width:100%; max-width:420px; text-align:center; }
+  .k { width:78px; height:78px; border-radius:22px; margin:0 auto 18px; display:grid; place-items:center;
+       background:linear-gradient(140deg,#5b9bff,#c07ce0); color:#fff; font-size:38px; font-weight:700; }
+  h1 { font-size:1.25rem; margin-bottom:8px; }
+  p { color:var(--muted); font-size:.9rem; line-height:1.7; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:16px; margin-top:18px; text-align:right; }
+  .row { display:flex; align-items:flex-start; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); font-size:.86rem; }
+  .row:last-child { border-bottom:none; }
+  .dot { width:8px; height:8px; border-radius:50%; margin-top:6px; flex:none; }
+  .ok { background:#22c55e; } .no { background:var(--bad); }
+  .btn { display:block; width:100%; margin-top:18px; padding:13px; border-radius:999px; border:none;
+         background:var(--accent); color:#07121f; font:inherit; font-weight:700; font-size:.95rem; cursor:pointer; }
+  .ver { margin-top:18px; font-size:.78rem; color:var(--muted); line-height:1.8; }
+  .ver b { color:var(--text); font-weight:600; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="k">K</div>
+    <h1>مفيش نت دلوقتي</h1>
+    <p>Kino فتح، بس مش قادر يوصل للسيرفر. المحادثات والإعدادات اللي على الجهاز ده موجودة زي ما هي.</p>
+
+    <div class="card">
+      <div class="row"><span class="dot ok"></span><span>محادثاتك المحفوظة على الجهاز، وقواعدك وإعداداتك</span></div>
+      <div class="row"><span class="dot ok"></span><span>الوضع الفاتح والغامق، وشاشة الإعدادات</span></div>
+      <div class="row"><span class="dot no"></span><span>الكلام مع الموديل — محتاج نت</span></div>
+      <div class="row"><span class="dot no"></span><span>الصور والمبرمج والشاشة الحية — محتاجين نت</span></div>
+      <div class="row"><span class="dot no"></span><span>تسجيل الدخول — محتاج نت</span></div>
+    </div>
+
+    <button class="btn" onclick="retry()">حاول تاني</button>
+
+    <p class="ver">Kino App — إصدار <b>1.0.20261215</b><br />دي نسخة تجريبية، ممكن تتمسح في أي وقت.</p>
+  </div>
+  <script>
+    function retry() {
+      if (window.KinoNative && window.KinoNative.retryLoad) { window.KinoNative.retryLoad(); return; }
+      location.replace('https://kino-maytark.pages.dev/studio/');
+    }
+  </script>
+</body>
+</html>
