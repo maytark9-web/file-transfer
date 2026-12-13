@@ -168,11 +168,12 @@
       });
   }
 
-  function renderBatch(pairs) {
+  function renderBatch(pairs, meta) {
     var box = $('#cards');
     box.textContent = '';
     if (!pairs.length) { $('#review').hidden = true; return; }
-    pairs.forEach(function (p) { box.appendChild(pairCard(p)); });
+    var m = meta || { lang: state.lang, topic: state.topic };
+    pairs.forEach(function (p) { box.appendChild(pairCard(p, m)); });
     $('#review').hidden = false;
     updateLeft();
     $('#review').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -183,8 +184,9 @@
     $('#left').textContent = left ? '(' + left + ' لسه)' : '(خلصت الدفعة)';
   }
 
-  function pairCard(p) {
+  function pairCard(p, meta) {
     var card = el('div', 'pair');
+    if (p.src) card.appendChild(el('p', 'src', 'من ملف: ' + p.src));
     var uLine = el('p', 'line');
     uLine.appendChild(el('span', 'tag', 'سطر المستخدم'));
     var u = el('span', 'txt', p.user);
@@ -223,7 +225,7 @@
       okBtn.disabled = edBtn.disabled = noBtn.disabled = true;
       api('/api/teacher/pairs', {
         method: 'POST',
-        body: { lang: state.lang, topic: state.topic, user: p.user, bot: botText, status: status }
+        body: { lang: (meta && meta.lang) || '', topic: (meta && meta.topic) || '', user: p.user, bot: botText, status: status }
       }).then(function (j) {
         if (j.stats) { state.stats = j.stats; renderStats(); renderCost(); }
         done(status, status === 'corrected' ? 'محفوظ بتصحيحك ✓' : 'محفوظ ✓');
@@ -283,6 +285,17 @@
       .then(function (j) { state.stats = j.stats; renderStats(); renderCost(); })
       .catch(function () { /* the gate already shows on 401 */ });
   }
+
+  /* files.js بيستخدم نفس شاشة المراجعة ونفس الحفظ، عشان الملفات والدفعات
+     المكتوبة يبقوا في نفس مكان واحد. */
+  window.KinoTeach = {
+    token: token,
+    showGate: showGate,
+    showLimit: showLimit,
+    setErr: setErr,
+    renderPairs: renderBatch,
+    setStats: function (s) { if (s) { state.stats = s; renderStats(); renderCost(); } }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

@@ -32,7 +32,8 @@
       var j = await r.json().catch(function () { return null; });
       if (r.status === 401) { needSignIn(); return; }
       if (!r.ok || !j) { setState('السيرفر مردّش: HTTP ' + r.status, 'bad'); return; }
-      setState('عندك ' + j.count + ' تبادل في ' + j.chats + ' محادثة.', 'ok');
+      var extra = j.teacher ? '، منهم ' + j.teacher + ' زوج من المدرّب' : '';
+      setState('عندك ' + j.count + ' زوج في ' + j.chats + ' محادثة' + extra + '.', 'ok');
     } catch (e) {
       setState('مش قادر أوصل للسيرفر: ' + String((e && e.message) || e), 'bad');
     }

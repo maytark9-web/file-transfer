@@ -44,11 +44,24 @@
     <p class="err" id="err" hidden></p>
   </section>
 
+  <section class="card" id="filesCard">
+    <h2>٤. أو ارفع ملف يكتب منه</h2>
+    <p class="hint">اختار ملف من جهازك، وكينو يقراه ويكتب منه أزواج سؤال ورد. الملف بيتقري على جهازك إنت، ومش بيترفع على أي سيرفر ولا بيتخزن في الموقع. اللي بيوصل السيرفر هو الأزواج اللي تقبلها أو تصلّحها بس.</p>
+    <p class="hint">الصيغ اللي بتتقري على الجهاز: <b>TXT · MD · CSV · JSON · PY · HTML · PDF · DOCX</b>. أي صيغة تانية حوّلها TXT الأول.</p>
+    <input id="filePick" type="file" multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.log,.srt,.vtt,.py,.js,.ts,.css,.html,.htm,.xml,.yaml,.yml,.ini,.sql,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+    <p class="hint" id="filesEmpty">مفيش ملفات لسه.</p>
+    <div id="fileList" class="filelist"></div>
+    <div class="row"><span class="hint">عايز كام زوج من الملف:</span><label class="sizes" id="filePairs"></label></div>
+    <p class="cost" id="fileCost"></p>
+  </section>
+
   <section id="review" class="review" hidden>
     <h2 class="rh">راجع الأزواج <span class="count" id="left"></span></h2>
     <div id="cards"></div>
   </section>
 </main>
-<script src="teach.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="teach.js?v=2"></script>
+<script src="files.js?v=2"></script>
 </body>
 </html>

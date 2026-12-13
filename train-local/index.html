@@ -22,7 +22,7 @@
 
   <div class="box">
     <h2>٢. نزّل بياناتك من Kino</h2>
-    <p class="hint">سطر لكل تبادل: سؤالك وردّ Kino، من الأقدم للأحدث. بيطلع من حسابك إنت بس، ومحتاج تكون مسجل دخول.</p>
+    <p class="hint">سطر لكل تبادل: سؤالك وردّ Kino، ومعاهم أزواج الملفات اللي قبلتها في صفحة المدرّب، من الأقدم للأحدث. بيطلع من حسابك إنت بس، ومحتاج تكون مسجل دخول.</p>
     <div class="row">
       <button class="btn" id="dl" type="button">نزّل kino-data.jsonl</button>
       <button class="btn ghost" id="cnt" type="button">كام تبادل عندي؟</button>
@@ -31,7 +31,15 @@
   </div>
 
   <div class="box">
-    <h2>٣. على جهازك، بالترتيب</h2>
+    <h2>٣. عايزه يتدرب على ملفات؟</h2>
+    <p class="hint">افتح صفحة المدرّب وارفع ملفات (TXT · MD · CSV · JSON · PDF · DOCX). الملف بيتقري على جهازك، وكينو بيكتب منه أزواج سؤال ورد، وتقبل أو تصلّح أو ترفض. اللي تقبله بينزل هنا في نفس ملف <span class="mono">kino-data.jsonl</span> اللي في الخطوة اللي قبل دي، بنفس الصيغة بالظبط.</p>
+    <div class="row">
+      <a class="btn" href="../teach/">افتح صفحة المدرّب</a>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>٤. على جهازك، بالترتيب</h2>
     <ol>
       <li>ثبّت مكتبة واحدة:
         <pre>pip install torch</pre>
@@ -56,6 +64,6 @@
   </div>
 </div>
 
-<script src="train.js" defer></script>
+<script src="train.js?v=2" defer></script>
 </body>
 </html>

@@ -158,3 +158,59 @@ textarea {
 .saved-tag { color: var(--ok); font-size: 13.5px; }
 .link { color: var(--accent); }
 [hidden] { display: none !important; }
+
+/* ---------------- ملفات المدرّب ---------------- */
+.hint { color: var(--muted); font-size: 13.5px; margin: 6px 0 10px; }
+.hint b { color: #c8d3e2; font-weight: 600; }
+input[type="file"] {
+  width: 100%;
+  background: #0f1318;
+  border: 1px dashed var(--line);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 14px 12px;
+  font-family: inherit;
+  font-size: 14.5px;
+  margin: 4px 0 12px;
+}
+input[type="file"]::file-selector-button {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 14px;
+  margin-inline-end: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.filelist { display: flex; flex-direction: column; gap: 10px; }
+.frow {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 13px;
+}
+.fhead { display: flex; flex-direction: column; gap: 3px; }
+.fname { font-size: 15px; word-break: break-all; }
+.fmeta { color: var(--muted); font-size: 12.5px; }
+.fwarn { color: var(--warn); font-size: 12.5px; margin: 8px 0 0; }
+.fnote { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.fnote:empty { display: none; }
+.fbar { height: 6px; background: #0d1116; border-radius: 99px; overflow: hidden; margin: 10px 0 0; }
+.fbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+.facts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.facts button {
+  font-family: inherit;
+  font-size: 14px;
+  border-radius: 9px;
+  padding: 8px 14px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #101519;
+  color: var(--text);
+}
+.facts .fgo { border-color: rgba(122, 167, 255, .5); color: #a9c4ff; }
+.facts .fdel { border-color: rgba(226, 105, 95, .4); color: var(--bad); }
+.facts button[disabled] { opacity: .5; cursor: default; }
+.pair .src { color: var(--muted); font-size: 12px; margin: 0 0 9px; }
