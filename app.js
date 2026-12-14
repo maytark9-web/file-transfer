@@ -222,6 +222,10 @@ $('send').onclick = async () => {
  if (f.size === 0) return alert('الملف فاضي');
  if (busy) return;
  if (!getCode()) { showCodeCard('اكتب كود الرفع الأول عشان تقدر ترفع.'); return; }
+ // بنتأكد من الكود قبل ما نبدأ: لو الكود بايظ الرسالة تبان واضحة
+ // بدل ما أول جزء يفشل بـ"الاتصال قطع".
+ try { await api('/api/verify', { method: 'POST' }); }
+ catch (e) { showCodeCard('كود الرفع مش مقبول: ' + e.message); return; }
  busy = true; CANCEL = false; $('cancel').hidden = false; $('send').disabled = true;
  $('log').textContent = ''; $('chunks').textContent = ''; $('p').hidden = false; $('plabel').hidden = false;
  let rkey = null, resumedAny = false;

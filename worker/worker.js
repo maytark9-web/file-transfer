@@ -54,20 +54,21 @@ function requireCode(req, env) {
 // عدّاد في الذاكرة لكل نسخة من الوركر (بست-إيفورت، مش مخزّن على طول).
 // الكود هو القفل الأساسي؛ ده بس بيمنع الطرق على الباب بمحاولات كتير.
 const RL_WINDOW = 10 * 60 * 1000;
-const RL_MAX = 500;       // كل الطلبات من نفس الـ IP في 10 دقايق (ملف 2 جيجا = 256 جزء)
-const RL_BAD_MAX = 12;    // كود غلط كام مرة في 10 دقايق
-const RL_ACTIVE_MAX = 12; // طلبات شغالة في نفس اللحظة من نفس الـ IP
+const RL_MAX = 500;    // كل الطلبات من نفس الـ IP في 10 دقايق (ملف 2 جيجا = 256 جزء)
+const RL_BAD_MAX = 12; // كود غلط كام مرة في 10 دقايق
+// مفيش حد لعدد الطلبات المتزامنة عن قصد: لو رفضنا طلب وهو لسه بيتبعت
+// المتصفح بيعتبرها "الاتصال قطع" بدل ما يقرا الرسالة. حد الطلبات فوق كفاية.
 const RL = new Map();
 
 function rlEntry(ip) {
  const now = Date.now();
  let e = RL.get(ip);
  if (!e || now - e.start > RL_WINDOW) {
- e = { start: now, hits: 0, bad: 0, active: 0 };
+ e = { start: now, hits: 0, bad: 0 };
  RL.set(ip, e);
  }
  if (RL.size > 4000) {
- for (const [k, v] of RL) { if (!v.active && now - v.start > RL_WINDOW) RL.delete(k); }
+ for (const [k, v] of RL) { if (now - v.start > RL_WINDOW) RL.delete(k); }
  }
  return e;
 }
@@ -375,13 +376,6 @@ export default {
  error: 'طلبات كتير بسرعة من الجهاز ده — استنى شوية وجرب تاني', detail: '',
  }, 429, cors);
  }
- if (entry.active >= RL_ACTIVE_MAX) {
- return jsonRes({
- ok: false, code: 'TOO_BUSY',
- error: 'فيه طلبات كتير شغالة في نفس اللحظة — استنى ثانية وجرب تاني', detail: '',
- }, 429, cors);
- }
- entry.active++;
  }
 
  try {
@@ -395,8 +389,6 @@ export default {
  error: e.message || 'خطأ غير معروف',
  detail: e.detail || '',
  }, e.status || 500, cors);
- } finally {
- if (entry) entry.active--;
  }
  },
 };
