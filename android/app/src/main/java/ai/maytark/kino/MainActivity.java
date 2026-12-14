@@ -80,6 +80,8 @@ public class MainActivity extends Activity {
   static MainActivity INSTANCE;
 
   private boolean pageLoaded = false;       /* onPageFinished ناداها على صفحة http */
+  private int progress = 0;                 /* نسبة تحميل الصفحة */
+  private long progressAt = 0;              /* آخر مرة النسبة اتغيرت */
   private boolean showingOffline = false;
   private long loadStartedAt = 0;
   private long lastPing = 0;
@@ -155,6 +157,10 @@ public class MainActivity extends Activity {
     });
 
     web.setWebChromeClient(new WebChromeClient() {
+      @Override public void onProgressChanged(WebView v, int p) {
+        progress = p;
+        progressAt = SystemClock.elapsedRealtime();
+      }
       @Override public void onPermissionRequest(final PermissionRequest r) {
         runOnUiThread(new Runnable() { public void run() { r.grant(r.getResources()); } });
       }
@@ -188,6 +194,8 @@ public class MainActivity extends Activity {
 
   private void loadStart() {
     loadStartedAt = SystemClock.elapsedRealtime();
+    progress = 0;
+    progressAt = loadStartedAt;
     pageLoaded = false;
     showingOffline = false;
     web.loadUrl(START_URL);
@@ -212,9 +220,12 @@ public class MainActivity extends Activity {
     String url = web.getUrl();
     boolean onHttp = url != null && url.startsWith("http");
 
-    /* ١) تحميل بدأ وماخلصش: الصفحة بتعلق بيا، فبنعيدها */
-    if (onHttp && !pageLoaded && loadStartedAt > 0 && now - loadStartedAt > LOAD_TIMEOUT_MS) {
-      log("load stuck " + (now - loadStartedAt) + "ms at " + url);
+    /* ١) تحميل بدأ وماخلصش ومابقاش بيتحرك: الصفحة علّقت. النت البطيء مش علوق —
+       بنقيس آخر مرة النسبة اتغيرت، مش الوقت الكلي. */
+    if (onHttp && !pageLoaded && loadStartedAt > 0
+        && now - loadStartedAt > LOAD_TIMEOUT_MS
+        && now - progressAt > LOAD_TIMEOUT_MS) {
+      log("load stuck: progress=" + progress + " idle=" + (now - progressAt) + "ms at " + url);
       recover("الصفحة علّقت — بجيبها تاني");
       return;
     }

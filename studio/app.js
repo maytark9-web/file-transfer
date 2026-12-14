@@ -1209,10 +1209,15 @@ async function streamAnswer(onText, signal) {
     return { text: text, model: 'kino' };
   }
   let lastErr = null;
+  /* سقف واحد لكل المحاولات: ٣ موديلات × ٣٠ ثانية = دقيقة ونص من الشاشة الواقفة */
+  const startedAt = Date.now();
+  const TOTAL_MS = 60000;
   for (const model of modelOrder()) {
+    const left = TOTAL_MS - (Date.now() - startedAt);
+    if (left < 5000) break;
     try {
       const tmo = new AbortController();
-      const kill = setTimeout(() => tmo.abort(), 30000);
+      const kill = setTimeout(() => tmo.abort(), Math.min(30000, left));
       const signal2 = signal ? anySignal([signal, tmo.signal]) : tmo.signal;
       const res = await fetch(API_GEMINI + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', {
         method: 'POST',
@@ -1584,6 +1589,11 @@ async function sendChat() {
     reply.via = 'cloud';
   };
 
+  /* لو مفيش ولا حرف وصل بعد ١٠ ثواني، نقول إنه لسه بيرد بدل ما الشاشة تبان واقفة */
+  const slow = setTimeout(() => {
+    if (!reply.text && busy) paintStream('لسه بيرد…');
+  }, 10000);
+
   try {
     try {
       await attempt();
@@ -1623,6 +1633,7 @@ async function sendChat() {
       reply.intent = 'خطأ';
     }
   } finally {
+    clearTimeout(slow);
     busy = false;
     abortCtl = null;
     btn.textContent = 'إرسال';
