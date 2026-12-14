@@ -152,8 +152,8 @@ function appBuild() {
 }
     html += label('عن Kino');
     html += card(
-      row({ icon: 'ℹ', title: 'Kino App', desc: 'إصدار 1.0.20261215 · نسخة تجريبية ممكن تتمسح في أي وقت', left: badge('تجريبي'), plain: true }),
-      row({ icon: '📱', title: 'نسخة التطبيق', desc: appBuild(), left: badge(appBuild()), plain: true })
+      row({ icon: 'ℹ', title: 'Kino App', desc: 'إصدار 1.0.20261215 · نسخة تجريبية ممكن تتمسح في أي وقت', left: badge('تجريبي'), plain: true })
+      + row({ icon: '📱', title: 'نسخة التطبيق', desc: appBuild(), left: badge(appBuild()), plain: true })
     );
 
     view.innerHTML = html;
