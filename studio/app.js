@@ -10,6 +10,11 @@ const LOCAL = 'http://127.0.0.1:8000';
 const LOCAL_CHAT = LOCAL + '/api/chat';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 const KEY = 'kino_studio_v2';
+/* نسخة صغيرة من آخر الكلام (نص بس، من غير صور) بتتكتب الأول قبل أي حاجة تقيلة.
+   لو التخزين على الموبايل امتلى أو الصفحة أعادت تحميل نفسها، الكلام يفضل موجود. */
+const CTX_KEY = 'kino_ctx';
+const CTX_TURNS = 40;
+const TURN_MAX = 8000;
 const API_CHATS = WORKER + '/api/chats';
 const API_MEMORY = WORKER + '/api/memory';
 const API_PROFILE = WORKER + '/api/profile';
@@ -106,20 +111,109 @@ const store = (function () {
     delete d.preset;
   }
   if (!d.usage || typeof d.usage !== 'object') d.usage = { date: '', images: 0, edits: 0 };
+  /* لو المفتاح الأساسي اتمسح أو اتخرب (مساحة، تنظيف من النظام، إعادة تحميل في نص الكتابة)
+     بنرجّع آخر الكلام من النسخة الصغيرة بدل ما المحادثة تبدأ من الصفر */
+  if (!d.messages.length) {
+    const back = readContext(d.chatId);
+    if (back.length) d.messages = back;
+  }
   return d;
 })();
 
+function readContext(chatId) {
+  try {
+    const c = JSON.parse(localStorage.getItem(CTX_KEY) || 'null');
+    if (!c || !Array.isArray(c.turns) || !c.turns.length) return [];
+    if (chatId && c.chatId && c.chatId !== chatId) return [];
+    return c.turns.map((t) => ({ role: t.r === 'u' ? 'user' : 'assistant', text: String(t.t || '') }))
+      .filter((m) => m.text);
+  } catch (e) { return []; }
+}
+
+function saveContext() {
+  try {
+    const turns = [];
+    (store.messages || []).forEach((m) => {
+      if (!m || !m.text || (m.role !== 'user' && m.role !== 'assistant')) return;
+      turns.push({ r: m.role === 'user' ? 'u' : 'a', t: String(m.text).slice(0, 4000) });
+    });
+    localStorage.setItem(CTX_KEY, JSON.stringify({ at: Date.now(), chatId: store.chatId, turns: turns.slice(-CTX_TURNS) }));
+    return true;
+  } catch (e) { return false; }
+}
+
 function saveLocal() {
+  /* الأول: النص الصغير. ده اللي بيمنع المحادثة إنها تضيع. */
+  saveContext();
   try {
     localStorage.setItem(KEY, JSON.stringify(store));
-    return;
+    return true;
   } catch (e) {}
-  for (let i = 0; i < store.messages.length; i++) {
-    if (store.messages[i].photo) {
-      delete store.messages[i].photo;
-      try { localStorage.setItem(KEY, JSON.stringify(store)); return; } catch (e) {}
-    }
-  }
+  /* مفيش مساحة كفاية: بنحفظ نسخة من غير صور. الصور نفسها محفوظة في IndexedDB،
+     والرسايل اللي في الشات مابنلمسهاش — النسخة القديمة كانت بتمسح الصور من الشات نفسه. */
+  try {
+    const light = Object.assign({}, store, {
+      messages: (store.messages || []).map((m) => {
+        const c = Object.assign({}, m);
+        delete c.photo;
+        return c;
+      })
+    });
+    localStorage.setItem(KEY, JSON.stringify(light));
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ---------- الصور: في IndexedDB بدل localStorage (مساحته ٥ ميجا وبتمتلي بسرعة) ---------- */
+const IMG_DB = 'kino-img';
+const IMG_STORE = 'photos';
+let imgDbP = null;
+function imgDb() {
+  if (imgDbP) return imgDbP;
+  imgDbP = new Promise((resolve, reject) => {
+    try {
+      const rq = indexedDB.open(IMG_DB, 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore(IMG_STORE); } catch (e) {} };
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    } catch (e) { reject(e); }
+  }).catch(() => null);
+  return imgDbP;
+}
+
+function putPhoto(id, dataUrl) {
+  if (!id || !dataUrl) return Promise.resolve(false);
+  return imgDb().then((db) => {
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IMG_STORE, 'readwrite');
+        tx.objectStore(IMG_STORE).put(dataUrl, id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  });
+}
+
+function getPhoto(id) {
+  if (!id) return Promise.resolve('');
+  return imgDb().then((db) => {
+    if (!db) return '';
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IMG_STORE, 'readonly');
+        const rq = tx.objectStore(IMG_STORE).get(id);
+        rq.onsuccess = () => resolve(String(rq.result || ''));
+        rq.onerror = () => resolve('');
+      } catch (e) { resolve(''); }
+    });
+  });
+}
+
+function newPhotoId() {
+  return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
 /* كل حفظ = كتابة على الجهاز فوراً، ورفعة للسيرفر بعد لحظة.
@@ -153,10 +247,10 @@ async function apiCall(path, opts) {
    الصور نفسها بتفضل على الجهاز. */
 function serverCopy(list) {
   const out = [];
-  list.forEach((m) => {
+  (list || []).slice(-120).forEach((m) => {
     if (!m || typeof m !== 'object') return;
     const c = { role: m.role === 'user' ? 'user' : 'assistant' };
-    if (m.text) c.text = String(m.text).slice(0, 20000);
+    if (m.text) c.text = String(m.text).slice(0, 6000);
     if (m.photo) c.photo = 'local';
     if (m.intent) c.intent = m.intent;
     if (m.model) c.model = m.model;
@@ -220,7 +314,7 @@ function scheduleSync() {
 
 function adoptRemote(chat) {
   const list = Array.isArray(chat.messages) ? chat.messages : [];
-  store.messages = list.map((m) => {
+  const mapped = list.map((m) => {
     const c = { role: m && m.role === 'user' ? 'user' : 'assistant' };
     c.text = m && typeof m.text === 'string' ? m.text : '';
     if (m && m.photo) c.photo = '';
@@ -231,7 +325,22 @@ function adoptRemote(chat) {
     if (m && typeof m.image === 'string') c.image = m.image;
     return c;
   });
-  store.messages = store.messages.filter((m) => m && (m.role === 'user' || m.text || m.image || (Array.isArray(m.sources) && m.sources.length)));
+  const remote = mapped.filter((m) => m && (m.role === 'user' || m.text || m.image || (Array.isArray(m.sources) && m.sources.length)));
+  const local = store.messages || [];
+  /* السيرفر مش عنده كل حاجة: الصور بتتحفظ عنده كعلامة، والرسايل اللي لسه ما اترفعتش
+     مش موجودة أصلاً. فمش بنستبدل اللي على الجهاز بيه إلا لو السيرفر فعلاً بيكمّل
+     نفس المحادثة (نفس الأول وزيادة). غير كده نسخة الجهاز هي الأحدث وبنرفعها. */
+  const same = (a, b) => a && b && a.role === b.role && String(a.text || '') === String(b.text || '');
+  let serverExtends = remote.length > local.length;
+  for (let i = 0; serverExtends && i < local.length; i++) if (!same(local[i], remote[i])) serverExtends = false;
+  if (local.length && !serverExtends) {
+    store.savedAt = Number(chat.updated_at || 0);
+    saveLocal();
+    renderChat();
+    if (remote.length < local.length) pushChat().catch(() => {});
+    return;
+  }
+  store.messages = remote;
   store.savedAt = Number(chat.updated_at || 0);
   saveLocal();
   renderChat();
@@ -894,9 +1003,16 @@ function errText(e) {
 let busy = false;
 let abortCtl = null;
 
-function renderChat() {
+/* الشات مابيترسمش كله في صفحة واحدة: المحادثة الطويلة بمئات الرسايل والصور
+   هي اللي بتاكل ذاكرة الـ WebView. بنرسم آخر ٦٠، والباقي بزرار. */
+const RENDER_MAX = 60;
+let renderAll = false;
+
+function renderChat(showAll) {
   const inner = $('#chatInner');
   inner.textContent = '';
+  if (showAll === true) renderAll = true;
+  if (showAll === false) renderAll = false;
   if (!store.messages.length) {
     const hello = el('div', 'msg bot');
     const card = el('div', 'card');
@@ -905,7 +1021,14 @@ function renderChat() {
     inner.appendChild(hello);
     return;
   }
-  store.messages.forEach((m) => inner.appendChild(messageNode(m)));
+  const total = store.messages.length;
+  const from = (!renderAll && total > RENDER_MAX) ? total - RENDER_MAX : 0;
+  if (from > 0) {
+    const more = el('button', 'btn small', 'اعرض ' + from + ' رسالة أقدم');
+    more.addEventListener('click', () => renderChat(true));
+    inner.appendChild(more);
+  }
+  store.messages.slice(from).forEach((m) => inner.appendChild(messageNode(m)));
   $('#chatBox').scrollTop = $('#chatBox').scrollHeight;
 }
 
@@ -917,7 +1040,22 @@ function messageNode(m) {
       const im = document.createElement('img');
       im.src = m.photo;
       im.alt = 'صورة مرفقة';
+      im.loading = 'lazy';
       bubble.appendChild(im);
+    } else if (m.photoId) {
+      /* الصورة مش في الذاكرة: بنجيبها من IndexedDB وقت العرض */
+      const ph = document.createElement('div');
+      ph.className = 'photo-ph';
+      ph.textContent = '📷';
+      bubble.appendChild(ph);
+      getPhoto(m.photoId).then((d) => {
+        if (!d) return;
+        const im = document.createElement('img');
+        im.src = d;
+        im.alt = 'صورة مرفقة';
+        im.loading = 'lazy';
+        if (ph.parentNode) ph.parentNode.replaceChild(im, ph);
+      }).catch(() => {});
     }
     if (m.text) bubble.appendChild(document.createTextNode(m.text));
     wrap.appendChild(bubble);
@@ -1015,14 +1153,27 @@ function anySignal(signals) {
   return c.signal;
 }
 
-/* آخر كام رسالة بس بتتبعت للموديل؛ الأقدم منه بيتغطى بالخلاصة المحفوظة. */
-const HISTORY_WINDOW = 10;
+/* آخر كام رسالة بتتبعت للموديل. ٢٤ مش ١٠: المحادثة الطويلة كانت بتضيع بعد ٥ تبادل،
+   والخلاصة المحفوظة على السيرفر مش دايماً موجودة (خصوصاً من غير حساب). */
+const HISTORY_WINDOW = 24;
 
 function historyContents() {
-  return store.messages
-    .filter((m) => m.text && m.role !== 'system')
-    .slice(-HISTORY_WINDOW)
-    .map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
+  const msgs = (store.messages || [])
+    .filter((m) => m && m.text && m.role !== 'system' && (m.role === 'user' || m.role === 'assistant'))
+    .slice(-HISTORY_WINDOW);
+  const out = [];
+  msgs.forEach((m) => {
+    const role = m.role === 'user' ? 'user' : 'model';
+    let text = String(m.text);
+    if (text.length > TURN_MAX) text = text.slice(0, TURN_MAX) + '\n…';
+    const last = out[out.length - 1];
+    /* جيميني بيرفض دورين ورا بعض بنفس النوع، ولو ضاعت رسالة واحدة الترتيب بيتلخبط */
+    if (last && last.role === role) { last.parts[0].text += '\n\n' + text; return; }
+    out.push({ role: role, parts: [{ text: text }] });
+  });
+  /* وأول حاجة لازم تكون من المستخدم */
+  while (out.length && out[0].role === 'model') out.shift();
+  return out;
 }
 
 async function streamAnswer(onText, signal) {
@@ -1032,7 +1183,9 @@ async function streamAnswer(onText, signal) {
   if (!sessionToken()) {
     const msgs = (store.messages || []).filter((m) => m.text);
     const cur = msgs.length ? String(msgs[msgs.length - 1].text) : '';
-    const past = msgs.slice(0, -1).slice(-6).map((m) => (m.role === 'user' ? 'أنا: ' : 'Kino: ') + String(m.text).slice(0, 300)).join('\n');
+    const past = msgs.slice(0, -1).slice(-12)
+      .map((m) => (m.role === 'user' ? 'أنا: ' : 'Kino: ') + String(m.text).slice(0, 1500))
+      .join('\n\n');
     const res = await fetch(API_CHAT, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -1340,8 +1493,11 @@ async function tryLocal(reply, text, photo, cloudErr) {
 
 /* المسوّدة ملك الكومبوزر، مش ملك الزرار: بتتحفظ قبل ما شاشة الدخول تظهر،
    وبترجع مكانها لو قفلها، وبتتبعت لوحدها أول ما الدخول ينجح. */
+let draftPhoto = '';
 function saveDraft(text, photo) {
-  store.draft = { text: String(text || ''), photo: String(photo || ''), at: Date.now() };
+  /* المسودة النصية بس هي اللي بتتخزن: الصورة في الذاكرة عشان التخزين مايمتليش */
+  store.draft = { text: String(text || ''), photo: '', at: Date.now() };
+  draftPhoto = String(photo || '');
   saveLocal();
 }
 
@@ -1355,8 +1511,8 @@ function restoreDraft() {
   if (!d) return false;
   const inp = $('#chatInput');
   if (inp && !inp.value.trim()) inp.value = d.text || '';
-  if (d.photo && !xpenItem) {
-    xpenItem = { dataUrl: d.photo, mode: (d.mode || ''), text: (d.text2 || '') };
+  if (draftPhoto && !xpenItem) {
+    xpenItem = { dataUrl: draftPhoto, mode: (d.mode || ''), text: (d.text2 || '') };
     renderAttach();
   }
   return true;
@@ -1376,7 +1532,12 @@ async function sendChat() {
 
   /* من غير حساب كمان بيشتغل: السيرفر بيعدّ على معرّف الجهاز. */
 
-  store.messages.push({ role: 'user', text, photo: photo || '', audio: audio ? 'voice' : '' });
+  const userMsg = { role: 'user', text: text, photo: photo || '', audio: audio ? 'voice' : '' };
+  if (photo) {
+    userMsg.photoId = newPhotoId();
+    putPhoto(userMsg.photoId, photo);
+  }
+  store.messages.push(userMsg);
   if (photo && xpenItem && (xpenItem.mode || xpenItem.text)) {
     text = text + '\n\n[تعديل الصورة المطلوب: ' + (xpenItem.mode || '') + (xpenItem.text ? ' — ' + xpenItem.text : '') + ']';
   }
@@ -2815,3 +2976,64 @@ renderMemoryBox();
 renderAccount();
 bootGoogle();
 pullProfile().catch(() => {}).then(() => pullFromServer());
+
+/* ---------- ترحيل: الصور القديمة كانت متخزنة في localStorage كـ base64 ----------
+   المحادثات القديمة اللي فيها صور بتاخد ميجابايتات، وده اللي كان بيخلي الحفظ يفشل
+   والرسايل الجديدة تضيع. بننقلها IndexedDB مرة واحدة، والرسالة بتفضل زي ما هي. */
+(async function migratePhotos() {
+  let moved = 0;
+  try {
+    for (const m of store.messages) {
+      if (m && m.photo && String(m.photo).length > 20000) {
+        if (!m.photoId) m.photoId = newPhotoId();
+        await putPhoto(m.photoId, m.photo);
+        delete m.photo;
+        moved++;
+      }
+    }
+  } catch (e) { /* لو فشل، الرسالة تفضل زي ما هي */ }
+  if (moved) { saveLocal(); renderChat(); }
+})();
+
+/* ---------- الحرس: أي خطأ أو صفحة فاضية تبان كشاشة فيها زرار، مش شاشة بيضا ---------- */
+function showFatal(why) {
+  try {
+    if (document.getElementById('kinoFatal')) return;
+    const box = document.createElement('div');
+    box.id = 'kinoFatal';
+    box.setAttribute('dir', 'rtl');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0c0e;color:#f3f4f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px system-ui,sans-serif';
+    const t = document.createElement('div');
+    t.textContent = 'الصفحة اتلخبطت. كلامك محفوظ على جهازك.';
+    const b = document.createElement('button');
+    b.textContent = 'افتح تاني';
+    b.style.cssText = 'padding:12px 24px;border-radius:999px;border:0;background:#5b9bff;color:#07121f;font-weight:700;font-size:15px';
+    b.addEventListener('click', () => { location.reload(); });
+    const d = document.createElement('div');
+    d.textContent = String(why || '').slice(0, 160);
+    d.style.cssText = 'opacity:.55;font-size:12px';
+    box.appendChild(t); box.appendChild(b); box.appendChild(d);
+    document.body.appendChild(box);
+  } catch (e) {}
+}
+
+function nativeNote(msg) {
+  try { if (window.KinoNative && window.KinoNative.note) window.KinoNative.note(String(msg).slice(0, 200)); } catch (e) {}
+}
+
+window.addEventListener('error', (e) => { nativeNote('error: ' + ((e && e.message) || '')); });
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e && e.reason;
+  nativeNote('reject: ' + ((r && r.message) || r || ''));
+});
+
+/* نبضة للتطبيق: بيها يعرف إن الصفحة لسه شغالة، فلو وقفت بيرجّعها */
+if (window.KinoNative && window.KinoNative.ping) {
+  setInterval(() => { try { window.KinoNative.ping(); } catch (e) {} }, 5000);
+  try { window.KinoNative.ping(); } catch (e) {}
+}
+
+setTimeout(() => {
+  const inner = document.getElementById('chatInner');
+  if (!inner || !document.body || !document.body.children.length) showFatal('الصفحة ما كملتش تحميل');
+}, 7000);
