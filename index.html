@@ -19,6 +19,13 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <div class="small" id="qhint">مثال: <a href="train/" style="color:#2b6">تدريب ذكاء اصطناعي</a></div>
 </div>
 <div id="one" class="card" hidden></div>
+<div class="card" id="codecard" hidden>
+<b>كود الرفع</b>
+<div class="small">بيتطلب مرة واحدة بس، وبيتحفظ في المتصفح ده. اللي مش معاه الكود ميقدرش يرفع ولا يمسح ملف.</div>
+<input id="code" placeholder="كود الرفع" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" style="text-align:start">
+<button id="codesave">حفظ الكود</button>
+<div id="codestatus" class="small"></div>
+</div>
 <div class="card">
 <b>إرسال ملف</b>
 <div class="small" style="color:#e96">تنبيه: أي حد معاه اللينك يقدر ينزّل الملف. المستودع عام.</div>
@@ -31,13 +38,14 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <div id="chunks" class="small" style="white-space:pre-wrap"></div>
 <div id="log"></div>
 <div class="small" id="srv" style="color:#999;margin-top:8px">الرفع بيعدي على سيرفر الموقع — مفيش توكن في المتصفح.</div>
+<div class="small" id="codeline" style="margin-top:6px"></div>
 </div>
 <div class="card">
 <b>الملفات</b>
 <button id="refresh">تحديث</button>
 <div id="list"></div>
 </div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script>
 (function(){
   var q=document.getElementById('q'), hint=document.getElementById('qhint'), go=document.getElementById('qgo');
@@ -61,3 +69,4 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 })();
 </script>
 </body></html>
+
