@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob:; connect-src https:; form-action 'none'; base-uri 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
 <title>Kino runner</title>
 <style>html,body{margin:0;padding:0;background:#fff;min-height:100%}</style>
 </head>
@@ -31,13 +31,22 @@
     fail(Array.prototype.slice.call(arguments).join(' '), 0);
   };
 
+  /* خطاف الأخطاء بيتحط جوه المستند اللي بيتكتب، لأن window.onerror اللي فوق
+     بيتمسح مع document.open(). من غيره الأخطاء اللي بتحصل جوه البرنامج
+     بتتسجّل «شغال» وهي واقعة. */
+  var HOOK = '<script>(function(){' +
+    'function post(o){try{parent.postMessage(o,"*");}catch(e){}}' +
+    'window.onerror=function(m,s,l){post({kino:"err",msg:String(m||"خطأ"),line:l||0});return false;};' +
+    'window.addEventListener("unhandledrejection",function(ev){var r=ev.reason;post({kino:"err",msg:String((r&&r.message)||r||"promise مرفوضة")});});' +
+    '})();<\/script>';
+
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!d || d.type !== 'run' || typeof d.code !== 'string') return;
     if (started) return;
     try {
       document.open();
-      document.write(d.code);
+      document.write(HOOK + d.code);
       document.close();
     } catch (e) {
       fail((e && e.message) ? e.message : String(e), 0);
