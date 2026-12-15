@@ -661,6 +661,9 @@ function requireSignIn(expired) {
   return signInPending;
 }
 
+/* زرار الدخول في القائمة الجانبية بيفتح نفس كارت الدخول ده (مش صفحة تانية). */
+window.kinoSignIn = requireSignIn;
+
 /* أي طلب بيكلّف رصيد: لو اترفض بسبب إن مفيش حساب، بنفتح شاشة الدخول ونعيده مرة واحدة. */
 async function withSignInRetry(fn) {
   try {
