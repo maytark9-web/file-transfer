@@ -1,0 +1,14 @@
+# Upload backend for the file-transfer page.
+# Deployed as https://file-transfer.maytark.workers.dev
+# Secrets (never in this repo):
+#   npx wrangler secret put GH_TOKEN      # GitHub token used to store parts
+#   npx wrangler secret put UPLOAD_CODE   # the upload code the page asks for once
+name = "file-transfer"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+REPO = "maytark9-web/file-transfer"
+ALLOWED = "https://maytark9-web.github.io"
+SITE = "https://maytark9-web.github.io/file-transfer/"

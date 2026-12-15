@@ -937,6 +937,11 @@
 })();
 
 /* تخزين الصفحة عشان كينو يفتح من غير نت (لازم في ملف خارجي: سياسة الصفحة بتمنع سكربت جوه الصفحة) */
+if (window.KinoNative && window.KinoNative.ping) {
+  setInterval(function () { try { window.KinoNative.ping(); } catch (e) {} }, 5000);
+  try { window.KinoNative.ping(); } catch (e) {}
+}
+
 function kinoWarmCache() {
   if (!('caches' in window)) return;
   var urls = [location.href];
@@ -960,3 +965,27 @@ if ('serviceWorker' in navigator) {
     kinoWarmCache();
   });
 }
+
+/* حرس تاني: لو app.js نفسه مالنفعش، الصفحة تفضل فاضية. هنا بنتأكد إن الشات اترسم،
+   ولو لأ بنطلع زرار بدل الشاشة الفاضية. */
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    var inner = document.getElementById('chatInner');
+    var drawn = inner && inner.children.length > 0;
+    var hero = document.getElementById('hero');
+    if (drawn || hero) return;
+    if (document.getElementById('kinoFatal')) return;
+    var box = document.createElement('div');
+    box.id = 'kinoFatal';
+    box.setAttribute('dir', 'rtl');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0c0e;color:#f3f4f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px system-ui,sans-serif';
+    var t = document.createElement('div');
+    t.textContent = 'الصفحة ما فتحتش كويس. كلامك محفوظ على جهازك.';
+    var b = document.createElement('button');
+    b.textContent = 'افتح تاني';
+    b.style.cssText = 'padding:12px 24px;border-radius:999px;border:0;background:#5b9bff;color:#07121f;font-weight:700;font-size:15px';
+    b.addEventListener('click', function () { location.reload(); });
+    box.appendChild(t); box.appendChild(b);
+    document.body.appendChild(box);
+  }, 7000);
+});

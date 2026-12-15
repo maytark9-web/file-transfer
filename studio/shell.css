@@ -401,3 +401,7 @@ textarea#chatInput::-webkit-scrollbar { display: none; width: 0; height: 0; }
   cursor: pointer;
   flex: none;
 }
+
+/* صورة المستخدم اللي لسه بتتحمّل من التخزين على الجهاز */
+.photo-ph{width:160px;height:120px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.06);color:#9ca3af;font-size:22px}

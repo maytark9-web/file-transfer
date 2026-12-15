@@ -142,9 +142,18 @@
       row({ icon: '⬇', title: 'بياناتك', desc: 'تنزيل نسخة من كل حاجة', go: 'data' })
     );
 
+
+/* رقم البناء اللي جوه الـ APK نفسه: عشان نعرف من الشاشة إيه النسخة المثبتة بالظبط */
+function appBuild() {
+  try {
+    if (window.KinoNative && window.KinoNative.version) return String(window.KinoNative.version());
+  } catch (e) {}
+  return 'المتصفح';
+}
     html += label('عن Kino');
     html += card(
       row({ icon: 'ℹ', title: 'Kino App', desc: 'إصدار 1.0.20261215 · نسخة تجريبية ممكن تتمسح في أي وقت', left: badge('تجريبي'), plain: true })
+      + row({ icon: '📱', title: 'نسخة التطبيق', desc: appBuild(), left: badge(appBuild()), plain: true })
     );
 
     view.innerHTML = html;

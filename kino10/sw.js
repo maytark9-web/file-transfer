@@ -4,7 +4,7 @@
    كل حاجة بره مسار /kino10/ بتعدي على الشبكة زي ما هي. */
 'use strict';
 
-var CACHE = 'kino10-v1';
+var CACHE = 'kino10-v2';
 var SCOPE_PATH = new URL(self.registration.scope).pathname;
 var SHELL = [
   './',
@@ -64,15 +64,19 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  /* ملفات التطبيق: من الكاش فوراً، والتحديث في الخلفية. */
+  /* ملفات التطبيق: الجديد الأول. الكاش الأول على طول معناه إن صفحة جديدة تشتغل
+     بملف جافاسكريبت قديم، وده اللي بيعمل شاشة فاضية. ولو النت وقع، الكاش. */
   e.respondWith((async function () {
     var hit = await caches.match(req, { ignoreSearch: true });
-    var net = fetch(req).then(function (res) {
-      if (res && res.ok) {
-        caches.open(CACHE).then(function (c) { c.put(req, res.clone()); }).catch(function () {});
+    try {
+      var res = await fetch(req);
+      if (res && res.ok && !res.redirected) {
+        var cp = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, cp); }).catch(function () {});
       }
       return res;
-    }).catch(function () { return hit; });
-    return hit || net;
+    } catch (err) {
+      return hit || new Response('', { status: 503, statusText: 'offline' });
+    }
   })());
 });

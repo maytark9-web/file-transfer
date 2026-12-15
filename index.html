@@ -19,13 +19,12 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <div class="small" id="qhint">مثال: <a href="train/" style="color:#2b6">تدريب ذكاء اصطناعي</a></div>
 </div>
 <div id="one" class="card" hidden></div>
-<div class="card" id="setup">
-<b>الإعداد (مرة واحدة)</b>
-<input id="repo" placeholder="المستودع: owner/repo" value="maytark9-web/file-transfer">
-<input id="token" type="password" placeholder="التوكن (بيتحفظ في المتصفح بس)">
-<button id="save">حفظ والتحقق</button>
-<div id="status" class="small"></div>
-<div class="small">التوكن للرفع بس (classic، صلاحية repo). التحميل مش محتاج توكن.</div>
+<div class="card" id="codecard" hidden>
+<b>كود الرفع</b>
+<div class="small">بيتطلب مرة واحدة بس، وبيتحفظ في المتصفح ده. اللي مش معاه الكود ميقدرش يرفع ولا يمسح ملف.</div>
+<input id="code" placeholder="كود الرفع" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" style="text-align:start">
+<button id="codesave">حفظ الكود</button>
+<div id="codestatus" class="small"></div>
 </div>
 <div class="card">
 <b>إرسال ملف</b>
@@ -38,13 +37,15 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 <progress id="p" max="1" hidden></progress>
 <div id="chunks" class="small" style="white-space:pre-wrap"></div>
 <div id="log"></div>
+<div class="small" id="srv" style="color:#999;margin-top:8px">الرفع بيعدي على سيرفر الموقع — مفيش توكن في المتصفح.</div>
+<div class="small" id="codeline" style="margin-top:6px"></div>
 </div>
 <div class="card">
 <b>الملفات</b>
 <button id="refresh">تحديث</button>
 <div id="list"></div>
 </div>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=6"></script>
 <script>
 (function(){
   var q=document.getElementById('q'), hint=document.getElementById('qhint'), go=document.getElementById('qgo');
@@ -68,3 +69,4 @@ progress{width:100%}.small{color:#999;font-size:13px}.row{display:flex;gap:8px;a
 })();
 </script>
 </body></html>
+
