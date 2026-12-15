@@ -1,0 +1,473 @@
+/* =========================================================================
+   Kino beta — طبقة التصميم الحقيقية
+   كل صورة هنا من صوره، وكل بيانات هنا من رد السيرفر أو من ويكيبيديا.
+   اللي لسه محاكاة بيبان عليه وسم «محاكاة».
+   ========================================================================= */
+(function () {
+  'use strict';
+
+  var WORKER = 'https://maytark-ai.maytark.workers.dev';
+
+  var ART = {
+    bg: {
+      curve: 'art/bg-curve.jpg',
+      sun: 'art/bg-sun.jpg',
+      twofaces: 'art/bg-twofaces.jpg',
+      face: 'art/bg-face.jpg',
+      tower: 'art/bg-tower.jpg'
+    },
+    k: 'art/k-raw.jpg',
+    statues: [
+      { src: 'art/st-philosopher-cut.png', label: 'تمثال مفكر مع لابتوب', masked: false },
+      { src: 'art/st-phone-cut.png', label: 'تمثال جالس بهاتف أحمر', masked: false },
+      { src: 'art/st-book.jpg', label: 'تمثال يقرأ في كتاب', masked: true },
+      { src: 'art/st-think.jpg', label: 'تمثال حجري متأمل', masked: true }
+    ]
+  };
+
+  /* الخلفيات الفنية للردود العادية: لكل صورة سكريم ولون نص يناسبها */
+  var ART_CARDS = [
+    { key: 'curve', scrim: 'linear-gradient(180deg, rgba(255,255,255,.90) 0%, rgba(255,255,255,.82) 55%, rgba(109,1,26,.30) 100%)', color: '#18070c', tagBg: 'rgba(109,1,26,.10)', tagColor: '#6D011A' },
+    { key: 'sun', scrim: 'linear-gradient(180deg, rgba(0,0,0,.42) 0%, rgba(0,0,0,.55) 60%, rgba(0,0,0,.78) 100%)', color: '#ffffff', tagBg: 'rgba(0,0,0,.5)', tagColor: '#ffc9d5' },
+    { key: 'twofaces', scrim: 'linear-gradient(180deg, rgba(0,0,0,.30) 0%, rgba(0,0,0,.48) 55%, rgba(0,0,0,.76) 100%)', color: '#ffffff', tagBg: 'rgba(0,0,0,.5)', tagColor: '#ffc9d5' },
+    { key: 'face', scrim: 'linear-gradient(180deg, rgba(0,0,0,.34) 0%, rgba(0,0,0,.52) 55%, rgba(0,0,0,.80) 100%)', color: '#ffffff', tagBg: 'rgba(0,0,0,.5)', tagColor: '#ffc9d5' },
+    { key: 'tower', scrim: 'linear-gradient(180deg, rgba(0,0,0,.30) 0%, rgba(0,0,0,.50) 55%, rgba(0,0,0,.80) 100%)', color: '#ffffff', tagBg: 'rgba(0,0,0,.5)', tagColor: '#ffc9d5' }
+  ];
+
+  var TIERS = { free: '', plus: 'plus', pro: 'pro', max: 'max', guest: '' };
+  var tier = 'free';
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function token() { try { return localStorage.getItem('kino_session') || ''; } catch (e) { return ''; } }
+  function device() { try { return window.kinoDeviceId ? String(window.kinoDeviceId() || '') : ''; } catch (e) { return ''; } }
+  function headers(extra) {
+    var h = Object.assign({}, extra || {});
+    var t = token(); if (t) h.Authorization = 'Bearer ' + t;
+    var d = device(); if (d) h['X-Kino-Device'] = d;
+    return h;
+  }
+  function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+
+  /* ---------------- الشارات: من الباقة الحقيقية ---------------- */
+  function badgeSvg() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  }
+  function badgeHtml(t) {
+    var k = TIERS[t] || '';
+    if (!k) return '';
+    return '<span class="k-badge k-badge--' + k + '" title="' + esc(k.toUpperCase()) + '">' + badgeSvg() + '</span>';
+  }
+  function setTier(t) {
+    tier = TIERS.hasOwnProperty(t) ? t : 'free';
+    /* الشارة بترسم في مكان واحد: renderUserAvatars في app.js من نفس state.tier */
+    if (typeof window.kinoSetTier === 'function') window.kinoSetTier(tier);
+  }
+  function refreshTier() {
+    return fetch(WORKER + '/api/plan', { headers: headers(), cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || j.ok !== true) return;
+        setTier(j.guest ? 'guest' : String(j.plan || 'free'));
+      })
+      .catch(function () {});
+  }
+
+  /* ---------------- علامة K الكريستال على عنابي ---------------- */
+  function markHtml(size) {
+    var s = size || 36;
+    return '<span class="k-mark" style="width:' + s + 'px;height:' + s + 'px;border-radius:' + Math.round(s / 3.6) + 'px">' +
+      '<img src="' + ART.k + '" alt="Kino"></span>';
+  }
+  function paintBrand() {
+    var btn = $('brandHomeBtn');
+    if (!btn) return;
+    var box = btn.querySelector('div');
+    if (!box || box.querySelector('.k-mark')) return;
+    box.className = 'shrink-0';
+    box.innerHTML = markHtml(38);
+  }
+
+  /* ---------------- شاشة الترحيب ---------------- */
+  function paintWelcome() {
+    var el = $('welcomeScreen');
+    if (!el) return;
+    el.className = 'k-poster animate-fade-up my-5 shadow-2xl';
+    el.removeAttribute('style');
+    el.innerHTML =
+      '<div class="k-poster__art" aria-hidden="true"><img src="' + ART.k + '" alt=""></div>' +
+      '<div class="k-poster__body">' +
+        '<div class="k-poster__top">' +
+          '<div class="k-chip">' +
+            '<div id="welcomeAvatarBox" class="relative w-11 h-11 shrink-0"></div>' +
+            '<div><div id="welcomeUserName" class="k-chip__name">زائر</div>' +
+            '<div id="welcomeUserHandle" class="k-chip__handle">@visitor</div></div>' +
+          '</div>' +
+          '<div class="k-year"><b id="posterYear">2026</b><span>KINO</span></div>' +
+        '</div>' +
+        '<div class="k-dateblock">' +
+          '<div id="liveDateDisplay" class="k-big">15 ديسمبر</div>' +
+          '<div id="liveTimeDisplay" class="k-time">08:32 PM</div>' +
+        '</div>' +
+        '<div>' +
+          '<div id="welcomeGreetingMessage" class="k-copy"></div>' +
+          '<button type="button" class="k-cta" data-k-start>ابدأ الشغل</button>' +
+        '</div>' +
+      '</div>';
+    var start = el.querySelector('[data-k-start]');
+    if (start) start.addEventListener('click', function () {
+      var ta = $('promptTextarea'); if (ta) ta.focus();
+      var pill = $('heroHeader'); if (pill) pill.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  /* ---------------- بطاقة التحديث: من updates.json ---------------- */
+  var UPDATES_URL = 'updates.json';
+  var SEEN_KEY = 'kino_seen_update';
+
+  function loadUpdates() {
+    return fetch(UPDATES_URL, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return null; });
+  }
+  function paintUpdate(data) {
+    var el = $('updatesScreen');
+    if (!el) return;
+    el.className = 'k-update animate-fade-up my-5 shadow-2xl';
+    el.removeAttribute('style');
+    var items = (data && data.items) || [];
+    el.innerHTML =
+      '<div class="k-update__art" aria-hidden="true"><img src="' + ART.k + '" alt=""></div>' +
+      '<div class="k-update__body">' +
+        '<div class="k-poster__top">' +
+          '<div class="k-chip">' +
+            '<div id="updatesAvatarBox" class="relative w-11 h-11 shrink-0"></div>' +
+            '<div><div id="updatesUserName" class="k-chip__name">زائر</div>' +
+            '<div id="updatesUserHandle" class="k-chip__handle">@visitor</div></div>' +
+          '</div>' +
+          '<div class="k-year"><b id="updatesYear">2026</b><span>UPDATE</span></div>' +
+        '</div>' +
+        '<span class="k-update__pill">إشعار النظام · ' + esc((data && data.version) || '—') + '</span>' +
+        '<h2 id="updateMainTitle" class="k-update__title">' + esc((data && data.title) || 'تحديث جديد') + '</h2>' +
+        '<ul id="updateBodyText" class="k-update__list">' +
+          items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') +
+        '</ul>' +
+        '<div class="k-update__foot">' +
+          '<div class="k-update__date"><small>تاريخ التحديث</small><span id="updateTodayDate">—</span></div>' +
+          '<button type="button" id="backFromUpdatesBtn" class="k-cta">العودة للمحادثة</button>' +
+        '</div>' +
+      '</div>';
+    var back = $('backFromUpdatesBtn');
+    if (back) back.addEventListener('click', function () {
+      try { localStorage.setItem(SEEN_KEY, String((data && data.version) || '1')); } catch (e) {}
+      if (typeof window.kinoSetSection === 'function') window.kinoSetSection('welcome');
+    });
+    if (typeof window.kinoRefreshAvatars === 'function') window.kinoRefreshAvatars();
+    if (typeof window.kinoRefreshClock === 'function') window.kinoRefreshClock();
+    setTier(tier);
+  }
+  function bootUpdate() {
+    return loadUpdates().then(function (data) {
+      if (!data) return;
+      paintUpdate(data);
+      var seen = '';
+      try { seen = localStorage.getItem(SEEN_KEY) || ''; } catch (e) {}
+      if (String(data.version) !== seen && typeof window.kinoSetSection === 'function') {
+        window.kinoSetSection('updates');
+      }
+    });
+  }
+
+  /* ---------------- ويكيبيديا: بحث حقيقي بمصادر حقيقية ---------------- */
+  var WIKI = 'https://ar.wikipedia.org/w/api.php';
+  function wikiSearch(q) {
+    var url = WIKI + '?action=query&format=json&origin=*&generator=search' +
+      '&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=3' +
+      '&prop=extracts|pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=1200' +
+      '&exintro=1&explaintext=1&exsentences=4';
+    var ctl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 7000);
+    return fetch(url, { signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        clearTimeout(timer);
+        var pages = (j && j.query && j.query.pages) ? j.query.pages : null;
+        if (!pages) return null;
+        var arr = Object.keys(pages).map(function (k) { return pages[k]; });
+        arr.sort(function (a, b) { return (a.index || 99) - (b.index || 99); });
+        var p = arr[0];
+        if (!p || !p.extract) return null;
+        return {
+          title: String(p.title || ''),
+          extract: String(p.extract || ''),
+          image: p.thumbnail ? String(p.thumbnail.source || '') : '',
+          pageUrl: String(p.fullurl || ''),
+          all: arr.map(function (x) { return { title: String(x.title || ''), url: String(x.fullurl || '') }; })
+        };
+      })
+      .catch(function () { clearTimeout(timer); return null; });
+  }
+
+  function imageOrientation(src) {
+    return new Promise(function (resolve) {
+      if (!src) return resolve('');
+      var img = new Image();
+      img.onload = function () {
+        resolve(img.naturalWidth >= img.naturalHeight ? 'landscape' : 'portrait');
+      };
+      img.onerror = function () { resolve(''); };
+      img.src = src;
+    });
+  }
+
+  function paragraphs(text) {
+    return String(text || '')
+      .split(/\n{2,}/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+
+  /* هل الرد فيه كود حقيقي؟ نستخرج البلوك نفسه، مش مثال جاهز */
+  function extractCode(text) {
+    var m = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/.exec(String(text || ''));
+    if (m) return { lang: m[1] || '', code: m[2].replace(/\s+$/, '') };
+    var t = String(text || '').trim();
+    var lines = t.split('\n');
+    if (lines.length >= 4) {
+      var codeish = lines.filter(function (l) {
+        return /^\s*(import |from |const |let |var |function |def |class |#include|public |private |return |if \(|for \(|while \(|<\/?[a-z]|\{|\}|;)\s*/.test(l);
+      }).length;
+      if (codeish / lines.length > 0.5) return { lang: '', code: t };
+    }
+    return null;
+  }
+
+  function looksLikeLookup(prompt, text) {
+    var p = String(prompt || '').trim();
+    if (!p || p.charAt(0) === '/') return false;
+    if (String(text || '').length < 180) return false;
+    return true;
+  }
+
+  /* ---------------- بناء بطاقات الرد ---------------- */
+  function srcButton(msg, count) {
+    if (!count) return '';
+    return '<button type="button" class="k-srcbtn" data-k-src="' + msg.id + '">المصادر (' + count + ')</button>';
+  }
+
+  function headRow(model, srcBtn) {
+    return '<div class="k-row">' +
+      '<span class="k-brandline">Kino' + (model ? ' · ' + esc(model) : '') + '</span>' +
+      (srcBtn || '') +
+      '</div>';
+  }
+
+  function codeCard(msg, code, model, srcBtn) {
+    return '<div class="k-code animate-fade-up" data-msg-id="' + msg.id + '">' +
+      '<div class="k-code__head"><span>KINO<span class="k-dot">.</span> CODE</span><span>CHARACTER · 4–7s</span></div>' +
+      '<div class="k-code__grid">' +
+        '<div class="k-code__stage">' +
+          '<div class="k-halo"></div>' +
+          '<div class="k-statue" data-k-statue="' + msg.id + '"><img src="' + ART.statues[0].src + '" alt=""></div>' +
+          '<div class="k-code__label" data-k-statue-label="' + msg.id + '">' + esc(ART.statues[0].label) + '</div>' +
+        '</div>' +
+        '<div class="k-code__text">' +
+          headRow(model, srcBtn) +
+          '<div class="k-code__title">' + (code.lang ? '<span dir="ltr">' + esc(code.lang.toUpperCase()) + '</span> · ' : '') + 'كود من رد Kino</div>' +
+          '<div class="k-code__sub">الكود اللي رجع فعلاً · مش مثال</div>' +
+          '<pre dir="ltr"><code>' + esc(code.code) + '</code></pre>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function fullBleed(msg, v, text, model, srcBtn) {
+    var paras = paragraphs(text).slice(0, 4);
+    return '<div class="k-full animate-fade-up" data-msg-id="' + msg.id + '">' +
+      '<div class="k-full__art" aria-hidden="true"><img src="' + esc(v.image) + '" alt=""></div>' +
+      '<div class="k-full__body">' +
+        headRow(model, srcBtn) +
+        '<button type="button" class="k-full__name" data-k-name="' + msg.id + '">' + esc(v.title) + '</button>' +
+        '<div class="k-full__sub">' + esc(v.subtitle || '') + '</div>' +
+        '<div class="k-full__details">' +
+          paras.map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function searchCard(msg, v, text, model, srcBtn) {
+    var paras = paragraphs(text).slice(0, 4);
+    return '<div class="k-search animate-fade-up" data-msg-id="' + msg.id + '">' +
+      '<div class="k-search__grid">' +
+        '<div class="k-search__text">' +
+          headRow(model, srcBtn) +
+          '<div class="k-search__kicker">نتيجة بحث · ويكيبيديا</div>' +
+          '<button type="button" class="k-search__name" data-k-name="' + msg.id + '">' + esc(v.title) + '</button>' +
+          '<div class="k-search__sub">' + esc(v.subtitle || '') + '</div>' +
+          '<div class="k-search__details">' +
+            paras.map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('') +
+          '</div>' +
+          '<div class="k-search__hint">↑ اضغط على الاسم لعرض المصادر</div>' +
+        '</div>' +
+        (v.image ? '<div class="k-search__media"><img src="' + esc(v.image) + '" alt=""></div>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function artCard(msg, text, model, srcBtn) {
+    var c = ART_CARDS[hash(String(text).slice(0, 40)) % ART_CARDS.length];
+    return '<div class="k-art animate-fade-up" data-msg-id="' + msg.id + '">' +
+      '<div class="k-art__bg" aria-hidden="true"><img src="' + ART.bg[c.key] + '" alt=""></div>' +
+      '<div class="k-art__scrim" style="background:' + c.scrim + '"></div>' +
+      '<div class="k-art__body">' +
+        headRow(model, srcBtn) +
+        '<div class="k-art__text" style="color:' + c.color + '">' +
+          paragraphs(text).map(function (p) { return esc(p).replace(/\n/g, '<br>'); }).join('<br><br>') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function answerHtml(msg) {
+    var r = msg.real || {};
+    var text = String(r.text || '');
+    var srcs = Array.isArray(r.sources) ? r.sources : [];
+    var model = r.model || '';
+    var btn = srcButton(msg, srcs.length);
+    var code = extractCode(text);
+    if (code) return codeCard(msg, code, model, btn);
+    var v = msg.visual;
+    if (v && v.title && v.image && v.orientation === 'portrait') return fullBleed(msg, v, text, model, btn);
+    if (v && v.title && v.orientation) return searchCard(msg, v, text, model, btn);
+    if (v && v.title && !v.image) return searchCard(msg, v, text, model, btn);
+    return artCard(msg, text, model, btn);
+  }
+
+  /* ---------------- إثراء الرد بمصادر وصورة حقيقية ---------------- */
+  var enrichQueue = {};
+
+  function enrich(msg, prompt) {
+    if (!msg || !msg.real || msg.visual || enrichQueue[msg.id]) return Promise.resolve();
+    if (!looksLikeLookup(prompt, msg.real.text)) return Promise.resolve();
+    if (extractCode(msg.real.text)) return Promise.resolve();
+    enrichQueue[msg.id] = true;
+    return wikiSearch(prompt).then(function (w) {
+      if (!w) { msg.visual = { failed: true }; return; }
+      var srcs = (msg.real.sources || []).slice();
+      (w.all || []).forEach(function (a) {
+        if (a.url && !srcs.some(function (s) { return s.url === a.url; })) {
+          srcs.push({ title: a.title, url: a.url, source: 'ويكيبيديا' });
+        }
+      });
+      msg.real.sources = srcs;
+      return imageOrientation(w.image).then(function (o) {
+        msg.visual = {
+          title: w.title,
+          subtitle: 'ويكيبيديا · ' + w.title,
+          image: w.image,
+          pageUrl: w.pageUrl,
+          orientation: o || (w.image ? 'landscape' : '')
+        };
+      });
+    }).then(function () {
+      if (typeof window.kinoRerender === 'function') window.kinoRerender();
+    }).catch(function () { msg.visual = { failed: true }; });
+  }
+
+  /* ---------------- المصادر ---------------- */
+  function openSources(msgId) {
+    var kb = window.__kb;
+    var list = (kb && kb.state && kb.state.messages) ? kb.state.messages : [];
+    var msg = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === msgId) msg = list[i];
+    if (!msg) return;
+    var srcs = (msg.real && msg.real.sources) || [];
+    var modal = $('sourcesModal'), title = $('sourcesModalTitle'), box = $('sourcesModalList');
+    if (!modal || !box) return;
+    var name = (msg.visual && msg.visual.title) || 'الرد';
+    title.textContent = srcs.length ? 'المصادر: ' + name : 'مفيش مصادر لهذا الرد';
+    box.innerHTML = srcs.length
+      ? '<div class="k-src">' + srcs.map(function (s, i) {
+          return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' +
+            '<div class="k-srcitem__t">[' + (i + 1) + '] ' + esc(s.title || s.source || 'مصدر') + '</div>' +
+            '<div class="k-srcitem__u">' + esc(s.url) + '</div></a>';
+        }).join('') + '</div>'
+      : '<div class="k-src"><div class="k-srcitem"><div class="k-srcitem__t">مفيش مصادر حقيقية مربوطة بالرد ده.</div>' +
+        '<div class="k-srcitem__u">الرد جه من الموديل من غير روابط، ومش هنحط روابط وهمية.</div></div></div>';
+    modal.classList.remove('hidden');
+  }
+
+  /* ---------------- دوران التماثيل 4–7 ثواني ---------------- */
+  function startStatues(root) {
+    var slots = (root || document).querySelectorAll('[data-k-statue]');
+    Array.prototype.forEach.call(slots, function (slot) {
+      if (slot.getAttribute('data-k-rotating') === '1') return;
+      slot.setAttribute('data-k-rotating', '1');
+      var idx = 0;
+      var label = document.querySelector('[data-k-statue-label="' + slot.getAttribute('data-k-statue') + '"]');
+      function next() {
+        var delay = 4000 + Math.floor(Math.random() * 3001);
+        setTimeout(function () {
+          if (!document.body.contains(slot)) return;
+          idx = (idx + 1) % ART.statues.length;
+          var it = ART.statues[idx];
+          slot.style.opacity = '0';
+          setTimeout(function () {
+            slot.className = 'k-statue' + (it.masked ? ' k-statue--masked' : '');
+            slot.innerHTML = '<img src="' + it.src + '" alt="">';
+            if (label) label.textContent = it.label;
+            slot.style.opacity = '1';
+          }, 200);
+          next();
+        }, delay);
+      }
+      next();
+    });
+  }
+
+  function hydrate(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-k-src]'), function (b) {
+      if (b.getAttribute('data-k-bound') === '1') return;
+      b.setAttribute('data-k-bound', '1');
+      b.addEventListener('click', function () { openSources(b.getAttribute('data-k-src')); });
+    });
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-k-name]'), function (b) {
+      if (b.getAttribute('data-k-bound') === '1') return;
+      b.setAttribute('data-k-bound', '1');
+      b.addEventListener('click', function () { openSources(b.getAttribute('data-k-name')); });
+    });
+    startStatues(scope);
+  }
+
+  /* ---------------- تشغيل ---------------- */
+  function boot() {
+    paintBrand();
+    paintWelcome();
+    bootUpdate();
+    refreshTier();
+    var updBtn = $('updatesOpenBtn');
+    if (updBtn) updBtn.addEventListener('click', function () { loadUpdates().then(paintUpdate); });
+  }
+
+  window.KinoDesign = {
+    ART: ART,
+    boot: boot,
+    answerHtml: answerHtml,
+    hydrate: hydrate,
+    enrich: enrich,
+    setTier: setTier,
+    refreshTier: refreshTier,
+    openSources: openSources,
+    paintUpdate: paintUpdate,
+    markHtml: markHtml
+  };
+
+  /* السكربتات defer، فالـ DOM جاهز هنا */
+  boot();
+})();
