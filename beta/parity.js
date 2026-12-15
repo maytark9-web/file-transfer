@@ -415,6 +415,54 @@
   var LIVE_GAP = 4000;
   var live = { on: false, stream: null, video: null, canvas: null, timer: null, beat: null, busy: false, last: '', lastAt: 0, left: 0, limit: 0 };
 
+  var speakOn = true;
+  try { speakOn = localStorage.getItem('kino_voice') !== '0'; } catch (e) { speakOn = true; }
+
+  function speakOut(text) {
+    if (!speakOn || !window.speechSynthesis) return;
+    var t = String(text || '').replace(/[*_`#>]/g, ' ').trim();
+    if (!t) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(t.slice(0, 400));
+      u.lang = 'ar-EG';
+      var vs = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < vs.length; i++) {
+        if (/^ar/i.test(vs[i].lang)) { u.voice = vs[i]; break; }
+      }
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  /* «اسمعني»: تحويل الكلام لنص في المتصفح (زي الاستوديو) — مش بيتبعت صوت للسيرفر */
+  var listen = null;
+  function listenStart() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { window.alert('المتصفح ده مش بيدعم تحويل الكلام لنص. استخدم زرار المايك.'); return; }
+    if (listen) return;
+    var r = new SR();
+    r.lang = 'ar-EG'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = function (ev) {
+      var fin = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) fin += ev.results[i][0].transcript;
+      fin = fin.trim();
+      if (!fin) return;
+      var k = kb(); if (!k) return;
+      k.textarea.value = (k.textarea.value ? k.textarea.value.replace(/\s+$/, '') + ' ' : '') + fin;
+      k.textarea.dispatchEvent(new Event('input'));
+    };
+    r.onerror = function () {};
+    r.onend = function () { if (listen === r) { listen = null; paintLiveBar(); } };
+    try { r.start(); listen = r; } catch (e) { listen = null; }
+    paintLiveBar();
+  }
+  function listenStop() {
+    if (!listen) return;
+    try { listen.stop(); } catch (e) {}
+    listen = null;
+    paintLiveBar();
+  }
+
   function liveBar(show, html) {
     var bar = $('kbLiveBar');
     if (!bar) return;
@@ -427,10 +475,23 @@
     var left = Math.max(0, Math.floor(live.left / 60));
     liveBar(true,
       '<div class="kb-live-in"><span class="kb-live-dot"></span><span class="kb-live-t">مشاركة الشاشة شغالة · فاضل ' + left + ' دقيقة</span>' +
-      '<button type="button" class="kb-live-stop" data-kb-livestop>وقف</button></div>' +
+      '<span class="kb-live-btns">' +
+        '<button type="button" class="kb-live-mini' + (listen ? ' on' : '') + '" data-kb-listen>' + (listen ? 'بيسمعك' : 'اسمعني') + '</button>' +
+        '<button type="button" class="kb-live-mini' + (speakOn ? '' : ' on') + '" data-kb-mute>' + (speakOn ? 'اكتم الصوت' : 'شغّل الصوت') + '</button>' +
+        '<button type="button" class="kb-live-stop" data-kb-livestop>وقف</button>' +
+      '</span></div>' +
       (caption ? '<div class="kb-live-cap">' + esc(String(caption).slice(0, 200)) + '</div>' : ''));
     var b = document.querySelector('[data-kb-livestop]');
-    if (b) b.addEventListener('click', function () { liveStop('وقفت مشاركة الشاشة.'); });
+    if (b) b.addEventListener('click', function () { listenStop(); liveStop('وقفت مشاركة الشاشة.'); });
+    var lm = document.querySelector('[data-kb-listen]');
+    if (lm) lm.addEventListener('click', function () { if (listen) listenStop(); else listenStart(); });
+    var mu = document.querySelector('[data-kb-mute]');
+    if (mu) mu.addEventListener('click', function () {
+      speakOn = !speakOn;
+      try { localStorage.setItem('kino_voice', speakOn ? '1' : '0'); } catch (e) {}
+      if (!speakOn) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+      paintLiveBar();
+    });
   }
 
   function liveStop(note) {
@@ -439,6 +500,8 @@
     clearInterval(live.timer); clearInterval(live.beat);
     try { live.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     live.stream = null; live.video = null;
+    listenStop();
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     liveBar(false);
     if (note) liveBar(true, '<div class="kb-live-in"><span class="kb-live-t">' + esc(note) + '</span><button type="button" class="kb-live-stop" data-kb-liveclose>تم</button></div>');
     var c = document.querySelector('[data-kb-liveclose]');
@@ -486,6 +549,7 @@
         var text = String((x.j && x.j.text) || '').trim();
         if (!text) return;
         paintLiveBar(text);
+        speakOut(text);
         var k = kb(); if (!k) return;
         k.state.messages.push({
           id: 'a_' + Date.now(), role: 'assistant',
