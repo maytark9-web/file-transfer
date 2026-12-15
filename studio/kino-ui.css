@@ -92,3 +92,11 @@
 .kc-box .hint{color:rgba(139,21,56,.72);font-size:11px}
 .kc-box .xpen-card{background:#fff1f2;border:1px solid rgba(139,21,56,.18)}
 .kc-box .xpen-btn{background:#8b1538;color:#fff;border:0}
+
+/* #camBtn عنده ستايل قديم في shell.css — بنلغيه جوه الصندوق الجديد بس */
+.kc-box .tools-row #camBtn,
+.kc-box .tools-row #camBtn:hover{
+  background:transparent;border-color:transparent;color:#6b0f2b;
+}
+.kc-box .tools-row #camBtn:hover{background:#8b1538;color:#fff;border-color:#6b0f2b}
+.kc-box .tools-row #camBtn svg{width:18px;height:18px;display:block}
