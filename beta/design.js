@@ -199,7 +199,19 @@
         if (!pages) return null;
         var arr = Object.keys(pages).map(function (k) { return pages[k]; });
         arr.sort(function (a, b) { return (a.index || 99) - (b.index || 99); });
-        var p = arr[0];
+        /* اختيار أقرب صفحة للسؤال: الأولى في الترتيب اللي عنوانها فيه كلمة من السؤال */
+        function norm(x) {
+          return String(x || '').replace(/[\u064B-\u0652]/g, '').replace(/^ال/, '')
+            .replace(/[^\u0621-\u064Aa-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        }
+        var toks = norm(q).split(' ').filter(function (t) { return t.length > 2; });
+        var pick = null;
+        arr.forEach(function (x) {
+          if (pick) return;
+          var t = norm(x.title);
+          if (toks.some(function (k) { return t.indexOf(k) >= 0; })) pick = x;
+        });
+        var p = pick || arr[0];
         if (!p || !p.extract) return null;
         return {
           title: String(p.title || ''),
