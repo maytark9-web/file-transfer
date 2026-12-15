@@ -467,14 +467,15 @@ const SIGNIN_CSS = `
 .kalt{margin:8px 0 0;color:#7b8393;font-size:11.5px;line-height:1.6;border-top:1px solid #232833;padding-top:9px}
 .kerr{margin:10px 0 0;color:#f0a7a7;font-size:12.5px;line-height:1.6;min-height:0}
 `;
-const SIGNIN_HTML = `<div class="kcard" role="dialog" aria-modal="true" aria-label="تسجيل الدخول">
+const SIGNIN_HTML = `<div class="kc" role="dialog" aria-modal="true" aria-label="تسجيل الدخول">
   <button class="kx" type="button" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="kav">K</div>
-  <h2 class="kt">تسجيل الدخول</h2>
-  <p class="ksub">__SUB__</p>
-  <div class="kg" id="__SLOT__"></div>
-  <p class="kfine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
-  <p class="kalt">طريقة تانية للدخول (زي رقم الموبايل) هتتضاف بعدين.</p>
+  <div class="kc-logo"><img src="kino-icon.png" alt="Kino" /></div>
+  <h2 class="kc-title">أهلًا بيك في كينو</h2>
+  <p class="kc-sub">__SUB__</p>
+  <div class="kc-primary"><div class="kg" id="__SLOT__"></div></div>
+  <button class="kc-guest" type="button">كمّل من غير حساب (زائر)</button>
+  <p class="kc-note">المحادثات اللي اتزامنت مع حسابك بس هي اللي بتظهر على أي جهاز تاني. الزائر: 30 رسالة في اليوم ومحادثاته على الجهاز بس.</p>
+  <p class="kc-fine">بنستخدم حساب جوجل عشان نعرف إنك إنت. مش بننشر حاجة، ومش بنبعت رسايل لأي حد.</p>
   <p class="kerr" id="__ERR__"></p>
 </div>`;
 
@@ -502,6 +503,8 @@ function requireSignIn(expired) {
     }
 
     wrap.querySelector('.kx').addEventListener('click', () => close(false));
+    const guestBtn = wrap.querySelector('.kc-guest');
+    if (guestBtn) guestBtn.addEventListener('click', () => close(false));
 
     let tries = 0;
     const paint = () => {
@@ -1395,7 +1398,7 @@ async function sendChat() {
   busy = true;
   abortCtl = new AbortController();
   const btn = $('#chatSend');
-  btn.textContent = 'إيقاف';
+  setSendLabel('إيقاف');
   const news = RX_NEWS.test(text);
 
   /* محاولة واحدة للرد. بتتنادى تاني بعد تسجيل الدخول، بنفس الرسالة. */
@@ -1464,7 +1467,7 @@ async function sendChat() {
   } finally {
     busy = false;
     abortCtl = null;
-    btn.textContent = 'إرسال';
+    setSendLabel('إرسال');
     /* الرد الفاضي مابيسيبش فقاعة فاضية في الشات */
     if (!reply.text && !reply.image) {
       const i = store.messages.indexOf(reply);
@@ -2536,15 +2539,21 @@ $('#camShot').addEventListener('change', onPhotoPicked);
 /* ---------- رسالة صوتية: تسجيل من الميكروفون، وتحويله WAV عشان الموديل يسمعه ---------- */
 const rec = { on: false, ctx: null, stream: null, node: null, buf: [], timer: 0, t0: 0 };
 
+function setSendLabel(t) {
+  const l = $('#sendLbl');
+  if (l) l.textContent = t;
+}
+
 function paintMic() {
   const b = $('#micBtn');
   if (!b) return;
+  const lbl = $('#micLbl');
   if (rec.on) {
     const sec = Math.floor((Date.now() - rec.t0) / 1000);
-    b.textContent = '■ ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+    if (lbl) lbl.textContent = Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
     b.classList.add('recording');
   } else {
-    b.textContent = '🎤';
+    if (lbl) lbl.textContent = '';
     b.classList.remove('recording');
   }
 }
@@ -2669,6 +2678,11 @@ function growComposer() {
   if (!el) return;
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 168) + 'px';
+  const sb = $('#chatSend');
+  if (sb) {
+    const has = !!(el.value.trim() || chatPhoto || chatAudio);
+    sb.classList.toggle('ready', has);
+  }
 }
 $('#chatInput').addEventListener('input', growComposer);
 window.addEventListener('resize', growComposer);

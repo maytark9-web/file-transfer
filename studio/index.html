@@ -9,11 +9,12 @@
   <link rel="stylesheet" href="style.css?v=37" />
   <link rel="stylesheet" href="shell.css" />
   <link rel="stylesheet" href="shell.css?v=21" />
+  <link rel="stylesheet" href="kino-ui.css?v=1" />
   <link rel="stylesheet" href="../signin-card.css" />
   <link rel="stylesheet" href="../signin-card.css?v=3" />
   <script src="vendor/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="app.js?v=50" defer></script>
+  <script src="app.js?v=51" defer></script>
   <script src="shell.js?v=35" defer></script>
 </head>
 <body>
@@ -78,21 +79,21 @@
             <button class="live-link" id="livePip" type="button">نافذة فوق</button>
           </div>
         </div>
-        <div class="composer-box">
+        <div class="composer-box kc-box">
           <div class="chips" id="chatChips" hidden></div>
           <div class="attach-row" id="chatAttach" hidden>
             <div class="xpen-strip" id="xpenStrip"></div>
             <span class="hint" id="xpenHint">الصورة هتتبعت مع الرسالة</span>
           </div>
           <textarea id="chatInput" rows="1" placeholder="اسأل Kino أي حاجة، أو ارفق صورة واسأل عنها..."></textarea>
-          <div class="composer-bottom">
-            <div class="tools-row">
-              <button class="icon-btn" id="camBtn" type="button" title="إرفاق صورة من الجهاز" aria-label="إرفاق صورة">＋</button>
-              <button class="icon-btn" id="photoBtn" type="button" title="صوّر حاجة بالكاميرا" aria-label="كاميرا">📷</button>
-              <button class="icon-btn" id="micBtn" type="button" title="سجّل رسالة صوتية" aria-label="تسجيل صوت">🎤</button>
-              <button class="icon-btn" id="screenBtn" type="button" title="خلّي Kino يشوف شاشتك" aria-label="مشاركة الشاشة">🖥</button>
+          <div class="composer-bottom kc-bar">
+            <div class="tools-row kc-tools">
+              <button class="icon-btn kc-tool" id="camBtn" type="button" title="إرفاق صورة من الجهاز" aria-label="إرفاق صورة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg></button>
+              <button class="icon-btn kc-tool" id="photoBtn" type="button" title="صوّر حاجة بالكاميرا" aria-label="كاميرا"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+              <button class="icon-btn kc-tool kc-mic" id="micBtn" type="button" title="سجّل رسالة صوتية" aria-label="تسجيل صوت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span class="kc-lbl" id="micLbl"></span></button>
+              <button class="icon-btn kc-tool" id="screenBtn" type="button" title="خلّي Kino يشوف شاشتك" aria-label="مشاركة الشاشة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
             </div>
-            <button class="send-pill" id="chatSend" type="button">إرسال</button>
+            <button class="send-pill kc-send" id="chatSend" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><span class="kc-send-lbl" id="sendLbl">إرسال</span></button>
           </div>
           <input type="file" id="camInput" accept="image/*" hidden />
           <input type="file" id="camShot" accept="image/*" capture="environment" hidden />
