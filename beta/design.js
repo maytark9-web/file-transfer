@@ -51,6 +51,11 @@
     var d = device(); if (d) h['X-Kino-Device'] = d;
     return h;
   }
+  function todayText() {
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
   function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
 
   /* ---------------- الشارات: من الباقة الحقيقية ---------------- */
@@ -151,13 +156,14 @@
           '</div>' +
           '<div class="k-year"><b id="updatesYear">2026</b><span>UPDATE</span></div>' +
         '</div>' +
-        '<span class="k-update__pill">إشعار النظام · ' + esc((data && data.version) || '—') + '</span>' +
-        '<h2 id="updateMainTitle" class="k-update__title">' + esc((data && data.title) || 'تحديث جديد') + '</h2>' +
+        '<div class="k-update__label">تاريخ اليوم</div>' +
+        '<div id="updateTodayDate" class="k-update__big">—</div>' +
+        '<h2 id="updateMainTitle" class="k-update__under">' + esc((data && data.title) || 'تحديث جديد') + '</h2>' +
+        '<span class="k-update__pill">' + esc((data && data.version) || 'إشعار النظام') + '</span>' +
         '<ul id="updateBodyText" class="k-update__list">' +
           items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') +
         '</ul>' +
         '<div class="k-update__foot">' +
-          '<div class="k-update__date"><small>تاريخ التحديث</small><span id="updateTodayDate">—</span></div>' +
           '<button type="button" id="backFromUpdatesBtn" class="k-cta">العودة للمحادثة</button>' +
         '</div>' +
       '</div>';
@@ -168,6 +174,8 @@
     });
     if (typeof window.kinoRefreshAvatars === 'function') window.kinoRefreshAvatars();
     if (typeof window.kinoRefreshClock === 'function') window.kinoRefreshClock();
+    var dEl = $('updateTodayDate');
+    if (dEl) dEl.textContent = todayText();
     setTier(tier);
   }
   function bootUpdate() {
@@ -184,9 +192,15 @@
 
   /* ---------------- ويكيبيديا: بحث حقيقي بمصادر حقيقية ---------------- */
   var WIKI = 'https://ar.wikipedia.org/w/api.php';
+  /* سؤال المستخدم مش عنوان موسوعة: نشيل كلمات السؤال قبل البحث */
+  function searchQuery(p) {
+    var q = String(p || '').replace(/[؟?.,!،:]/g, ' ').replace(/\s+/g, ' ').trim();
+    q = q.replace(/^(ايه|إيه|ايه هي|إيه هي|ما هو|ما هي|مين|من هو|من هي|عرفني|عرفني عن|احكي لي|حكاية|قول لي|اشرح لي|ايه حكاية)\s+/, '');
+    return q.trim() || String(p || '').trim();
+  }
   function wikiSearch(q) {
     var url = WIKI + '?action=query&format=json&origin=*&generator=search' +
-      '&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=3' +
+      '&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=5' +
       '&prop=extracts|pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=1200' +
       '&exintro=1&explaintext=1&exsentences=4';
     var ctl = ('AbortController' in window) ? new AbortController() : null;
@@ -201,15 +215,17 @@
         arr.sort(function (a, b) { return (a.index || 99) - (b.index || 99); });
         /* اختيار أقرب صفحة للسؤال: الأولى في الترتيب اللي عنوانها فيه كلمة من السؤال */
         function norm(x) {
-          return String(x || '').replace(/[\u064B-\u0652]/g, '').replace(/^ال/, '')
+          return String(x || '').replace(/[\u064B-\u0652]/g, '')
+            .split(/\s+/).map(function (w) { return w.replace(/^ال/, ''); }).join(' ')
             .replace(/[^\u0621-\u064Aa-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
         }
         var toks = norm(q).split(' ').filter(function (t) { return t.length > 2; });
-        var pick = null;
+        var pick = null, bestScore = -1e9;
         arr.forEach(function (x) {
-          if (pick) return;
           var t = norm(x.title);
-          if (toks.some(function (k) { return t.indexOf(k) >= 0; })) pick = x;
+          var hits = toks.filter(function (k) { return t.indexOf(k) >= 0; }).length;
+          var score = hits * 100 - t.length;
+          if (score > bestScore) { bestScore = score; pick = x; }
         });
         var p = pick || arr[0];
         if (!p || !p.extract) return null;
@@ -423,7 +439,7 @@
     if (!looksLikeLookup(prompt, msg.real.text)) return Promise.resolve();
     if (extractCode(msg.real.text)) return Promise.resolve();
     enrichQueue[msg.id] = true;
-    return wikiSearch(prompt).then(function (w) {
+    return wikiSearch(searchQuery(prompt)).then(function (w) {
       if (!w) { msg.visual = { failed: true }; return; }
       var srcs = (msg.real.sources || []).slice();
       (w.all || []).forEach(function (a) {

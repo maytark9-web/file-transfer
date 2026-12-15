@@ -64,7 +64,7 @@
       // =====================================================================
       function updateDateTimeDisplays() {
         const now = new Date();
-        const locale = state.lang === "ar" ? "ar-EG" : "en-US";
+        const locale = state.lang === "ar" ? "ar-EG-u-nu-latn" : "en-US";
         const yearStr = String(now.getFullYear());
         const datePretty = now.toLocaleDateString(locale, { day: "numeric", month: "long" });
         const dateNumeric = now.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
