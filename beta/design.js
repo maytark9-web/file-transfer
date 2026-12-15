@@ -224,37 +224,6 @@
     });
   }
 
-
-  /* ---------------- ماركداون بسيط: الرد بييجي من الموديل بماركداون ---------------- */
-  function inline(t) {
-    var x = esc(t);
-    x = x.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    x = x.replace(/`([^`]+)`/g, '<code class="k-md-code">$1</code>');
-    x = x.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    x = x.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-    return x;
-  }
-  function md(src) {
-    var lines = String(src || '').split('\n');
-    var out = [], list = null;
-    function closeList() { if (list) { out.push('</' + list + '>'); list = null; } }
-    lines.forEach(function (raw) {
-      var line = raw.replace(/\s+$/, '');
-      if (!line.trim()) { closeList(); return; }
-      var h = /^(#{1,6})\s+(.*)$/.exec(line);
-      if (h) { closeList(); out.push('<div class="k-md-h">' + inline(h[2]) + '</div>'); return; }
-      var b = /^\s*([*\-•])\s+(.*)$/.exec(line);
-      if (b) { if (list !== 'ul') { closeList(); out.push('<ul class="k-md-ul">'); list = 'ul'; } out.push('<li>' + inline(b[2]) + '</li>'); return; }
-      var n = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
-      if (n) { if (list !== 'ol') { closeList(); out.push('<ol class="k-md-ol">'); list = 'ol'; } out.push('<li>' + inline(n[2]) + '</li>'); return; }
-      if (/^\s*(---|___|\*\*\*)\s*$/.test(line)) { closeList(); out.push('<hr class="k-md-hr">'); return; }
-      closeList();
-      out.push('<p>' + inline(line) + '</p>');
-    });
-    closeList();
-    return out.join('');
-  }
-
   function paragraphs(text) {
     return String(text || '')
       .split(/\n{2,}/)
@@ -264,12 +233,8 @@
 
   /* هل الرد فيه كود حقيقي؟ نستخرج البلوك نفسه، مش مثال جاهز */
   function extractCode(text) {
-    var src = String(text || '');
-    var m = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/.exec(src);
-    if (m) {
-      var intro = (src.slice(0, m.index) + '\n' + src.slice(m.index + m[0].length)).trim();
-      return { lang: m[1] || '', code: m[2].replace(/\s+$/, ''), intro: intro.slice(0, 600) };
-    }
+    var m = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/.exec(String(text || ''));
+    if (m) return { lang: m[1] || '', code: m[2].replace(/\s+$/, '') };
     var t = String(text || '').trim();
     var lines = t.split('\n');
     if (lines.length >= 4) {
@@ -314,7 +279,6 @@
           headRow(model, srcBtn) +
           '<div class="k-code__title">' + (code.lang ? '<span dir="ltr">' + esc(code.lang.toUpperCase()) + '</span> · ' : '') + 'كود من رد Kino</div>' +
           '<div class="k-code__sub">الكود اللي رجع فعلاً · مش مثال</div>' +
-          (code.intro ? '<div class="k-code__intro">' + md(code.intro) + '</div>' : '') +
           '<pre dir="ltr"><code>' + esc(code.code) + '</code></pre>' +
         '</div>' +
       '</div>' +
@@ -329,7 +293,9 @@
         headRow(model, srcBtn) +
         '<button type="button" class="k-full__name" data-k-name="' + msg.id + '">' + esc(v.title) + '</button>' +
         '<div class="k-full__sub">' + esc(v.subtitle || '') + '</div>' +
-        '<div class="k-full__details">' + md(text) + '</div>' +
+        '<div class="k-full__details">' +
+          paras.map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('') +
+        '</div>' +
       '</div>' +
     '</div>';
   }
@@ -343,7 +309,9 @@
           '<div class="k-search__kicker">نتيجة بحث · ويكيبيديا</div>' +
           '<button type="button" class="k-search__name" data-k-name="' + msg.id + '">' + esc(v.title) + '</button>' +
           '<div class="k-search__sub">' + esc(v.subtitle || '') + '</div>' +
-          '<div class="k-search__details">' + md(text) + '</div>' +
+          '<div class="k-search__details">' +
+            paras.map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('') +
+          '</div>' +
           '<div class="k-search__hint">↑ اضغط على الاسم لعرض المصادر</div>' +
         '</div>' +
         (v.image ? '<div class="k-search__media"><img src="' + esc(v.image) + '" alt=""></div>' : '') +
@@ -358,7 +326,9 @@
       '<div class="k-art__scrim" style="background:' + c.scrim + '"></div>' +
       '<div class="k-art__body">' +
         headRow(model, srcBtn) +
-        '<div class="k-art__text" style="color:' + c.color + '">' + md(text) + '</div>' +
+        '<div class="k-art__text" style="color:' + c.color + '">' +
+          paragraphs(text).map(function (p) { return esc(p).replace(/\n/g, '<br>'); }).join('<br><br>') +
+        '</div>' +
       '</div>' +
     '</div>';
   }
@@ -372,10 +342,7 @@
     var code = extractCode(text);
     if (code) return codeCard(msg, code, model, btn);
     var v = msg.visual;
-    /* البوستر بعرض كامل لما الرد قصير ومقروء فوق الصورة. الرد الطويل بيروح للكارت
-       لأن النص الطويل فوق صورة بيبقى غير مقروء — اتغيّر عن الأصل ومذكور في التقرير. */
-    var shortAnswer = text.length <= 700;
-    if (v && v.title && v.image && v.orientation === 'portrait' && shortAnswer) return fullBleed(msg, v, text, model, btn);
+    if (v && v.title && v.image && v.orientation === 'portrait') return fullBleed(msg, v, text, model, btn);
     if (v && v.title && v.orientation) return searchCard(msg, v, text, model, btn);
     if (v && v.title && !v.image) return searchCard(msg, v, text, model, btn);
     return artCard(msg, text, model, btn);

@@ -156,18 +156,3 @@
   background:rgba(255,255,255,.75); color:#8B1538; cursor:pointer;}
 .k-srcbtn:hover{background:#fff; border-color:#8B1538;}
 .k-full .k-srcbtn,.k-art .k-srcbtn,.k-code .k-srcbtn{background:rgba(0,0,0,.45); color:#ffc9d5; border-color:rgba(255,255,255,.28);}
-
-/* markdown inside cards */
-.k-md-h{font-size:15px; font-weight:900; margin:10px 0 4px; color:inherit;}
-.k-md-ul,.k-md-ol{margin:6px 0; padding-inline-start:18px; display:flex; flex-direction:column; gap:5px;}
-.k-md-ul li,.k-md-ol li{font-size:13.5px; line-height:1.8; font-weight:600;}
-.k-md-ul li{list-style:disc;} .k-md-ol li{list-style:decimal;}
-.k-md-hr{border:0; border-top:1px solid rgba(109,1,26,.2); margin:10px 0;}
-.k-full .k-md-hr,.k-art .k-md-hr{border-top-color:rgba(255,255,255,.25);}
-.k-md-code{font-family:ui-monospace,monospace; font-size:12px; padding:1px 5px; border-radius:6px;
-  background:rgba(109,1,26,.10); color:#8B1538;}
-.k-full .k-md-code,.k-art .k-md-code{background:rgba(255,255,255,.16); color:#ffd9e2;}
-.k-full__details p,.k-search__details p,.k-art__text p{margin:0 0 8px;}
-.k-full__details p:last-child,.k-search__details p:last-child,.k-art__text p:last-child{margin-bottom:0;}
-.k-code__intro{font-size:12.5px; line-height:1.8; color:#e6e1e4;}
-.k-code__intro p{margin:0 0 6px;}
