@@ -236,9 +236,19 @@
   }
   function md(src) {
     var lines = String(src || '').split('\n');
-    var out = [], list = null;
+    var out = [], list = null, inFence = false, fence = [];
     function closeList() { if (list) { out.push('</' + list + '>'); list = null; } }
+    function closeFence() {
+      out.push('<pre class="k-pre" dir="ltr" style="direction:ltr;text-align:left;unicode-bidi:isolate">' +
+        '<code style="display:block;direction:ltr;text-align:left;unicode-bidi:isolate">' + esc(fence.join('\n')) + '</code></pre>');
+      inFence = false; fence = [];
+    }
     lines.forEach(function (raw) {
+      if (/^\s*```/.test(raw)) {
+        if (inFence) { closeFence(); } else { closeList(); inFence = true; fence = []; }
+        return;
+      }
+      if (inFence) { fence.push(raw); return; }
       var line = raw.replace(/\s+$/, '');
       if (!line.trim()) { closeList(); return; }
       var h = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -251,6 +261,7 @@
       closeList();
       out.push('<p>' + inline(line) + '</p>');
     });
+    if (inFence) closeFence();
     closeList();
     return out.join('');
   }
@@ -265,18 +276,30 @@
   /* هل الرد فيه كود حقيقي؟ نستخرج البلوك نفسه، مش مثال جاهز */
   function extractCode(text) {
     var src = String(text || '');
-    var m = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/.exec(src);
-    if (m) {
-      var intro = (src.slice(0, m.index) + '\n' + src.slice(m.index + m[0].length)).trim();
-      return { lang: m[1] || '', code: m[2].replace(/\s+$/, ''), intro: intro.slice(0, 600) };
+    var re = /```([a-zA-Z0-9+#._-]*)[ \t]*\r?\n([\s\S]*?)```/g;
+    var best = null, m;
+    while ((m = re.exec(src))) {
+      if (!best || m[2].length > best.code.length) {
+        best = { lang: m[1] || '', code: m[2], index: m.index, len: m[0].length };
+      }
     }
-    var t = String(text || '').trim();
+    if (!best && src.indexOf('```') >= 0) {
+      var i = src.indexOf('```');
+      var rest = src.slice(i + 3).replace(/^[a-zA-Z0-9+#._-]*[ \t]*\r?\n/, '');
+      if (rest.trim().length > 20) best = { lang: '', code: rest, index: i, len: src.length - i };
+    }
+    if (best) {
+      var intro = (src.slice(0, best.index) + '\n' + src.slice(best.index + best.len))
+        .replace(/```[a-zA-Z0-9+#._-]*/g, ' ').trim();
+      return { lang: best.lang, code: best.code.replace(/\s+$/, ''), intro: intro.slice(0, 600) };
+    }
+    var t = src.trim();
     var lines = t.split('\n');
     if (lines.length >= 4) {
       var codeish = lines.filter(function (l) {
         return /^\s*(import |from |const |let |var |function |def |class |#include|public |private |return |if \(|for \(|while \(|<\/?[a-z]|\{|\}|;)\s*/.test(l);
       }).length;
-      if (codeish / lines.length > 0.5) return { lang: '', code: t };
+      if (codeish / lines.length > 0.5) return { lang: '', code: t, intro: '' };
     }
     return null;
   }
@@ -301,7 +324,7 @@
       '</div>';
   }
 
-  function codeCard(msg, code, model, srcBtn) {
+  function codeCard(msg, code, text, model, srcBtn) {
     return '<div class="k-code animate-fade-up" data-msg-id="' + msg.id + '">' +
       '<div class="k-code__head"><span>KINO<span class="k-dot">.</span> CODE</span><span>CHARACTER · 4–7s</span></div>' +
       '<div class="k-code__grid">' +
@@ -314,8 +337,7 @@
           headRow(model, srcBtn) +
           '<div class="k-code__title">' + (code.lang ? '<span dir="ltr">' + esc(code.lang.toUpperCase()) + '</span> · ' : '') + 'كود من رد Kino</div>' +
           '<div class="k-code__sub">الكود اللي رجع فعلاً · مش مثال</div>' +
-          (code.intro ? '<div class="k-code__intro">' + md(code.intro) + '</div>' : '') +
-          '<pre dir="ltr"><code>' + esc(code.code) + '</code></pre>' +
+          '<div class="k-code__intro">' + md(text) + '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -370,7 +392,7 @@
     var model = r.model || '';
     var btn = srcButton(msg, srcs.length);
     var code = extractCode(text);
-    if (code) return codeCard(msg, code, model, btn);
+    if (code) return codeCard(msg, code, text, model, btn);
     var v = msg.visual;
     /* البوستر بعرض كامل لما الرد قصير ومقروء فوق الصورة. الرد الطويل بيروح للكارت
        لأن النص الطويل فوق صورة بيبقى غير مقروء — اتغيّر عن الأصل ومذكور في التقرير. */

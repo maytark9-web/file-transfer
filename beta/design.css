@@ -100,8 +100,8 @@
 .k-code__head{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px;
   border-bottom:1px solid rgba(255,255,255,.10); font-size:10.5px; font-weight:900; letter-spacing:.16em; text-transform:uppercase;}
 .k-code__head .k-dot{color:#ff5d7a;}
-.k-code__grid{display:grid; grid-template-columns:1fr; gap:0;}
-@media(min-width:700px){ .k-code__grid{grid-template-columns:280px 1fr;} }
+.k-code__grid{display:grid; grid-template-columns:minmax(0,1fr); gap:0;}
+@media(min-width:700px){ .k-code__grid{grid-template-columns:280px minmax(0,1fr);} }
 .k-code__stage{position:relative; display:flex; align-items:center; justify-content:center; min-height:250px;
   background:radial-gradient(circle at 50% 45%, rgba(109,1,26,.95) 0%, rgba(70,1,17,.75) 42%, rgba(0,0,0,1) 78%);}
 .k-code__stage .k-halo{position:absolute; width:180px; height:180px; border-radius:999px; background:rgba(0,0,0,.28);
@@ -112,7 +112,7 @@
 .k-statue--masked img{mask-image:radial-gradient(ellipse 62% 62% at 50% 45%, #000 58%, transparent 100%);
   -webkit-mask-image:radial-gradient(ellipse 62% 62% at 50% 45%, #000 58%, transparent 100%);}
 .k-code__label{position:absolute; bottom:10px; left:0; right:0; text-align:center; font-size:10.5px; font-weight:800; color:#ffc9d5; z-index:3;}
-.k-code__text{padding:16px 18px; display:flex; flex-direction:column; gap:10px;}
+.k-code__text{padding:16px 18px; display:flex; flex-direction:column; gap:10px; min-width:0;}
 .k-code__title{font-size:22px; font-weight:900; line-height:1.25;}
 .k-code__sub{font-size:10.5px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; color:#ff8fa8;}
 .k-code pre{margin:0; padding:14px; border-radius:16px; background:#111114; border:1px solid rgba(255,255,255,.10);
@@ -171,3 +171,7 @@
 .k-full__details p:last-child,.k-search__details p:last-child,.k-art__text p:last-child{margin-bottom:0;}
 .k-code__intro{font-size:12.5px; line-height:1.8; color:#e6e1e4;}
 .k-code__intro p{margin:0 0 6px;}
+.k-code__intro .k-pre, .k-pre{margin:8px 0; max-width:100%; box-sizing:border-box; padding:14px; border-radius:16px; background:#111114;
+  border:1px solid rgba(255,255,255,.10); overflow:auto; font-family:ui-monospace,"JetBrains Mono",monospace;
+  font-size:12px; line-height:1.7; direction:ltr; text-align:left; color:#f1f5f9;}
+.k-code__intro .k-pre code{white-space:pre; display:block; direction:ltr; text-align:left;}
