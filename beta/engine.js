@@ -27,6 +27,7 @@
       return d;
     } catch (e) { return ''; }
   }
+  window.kinoDeviceId = deviceId;
   function headers(extra) {
     var h = Object.assign({}, extra || {});
     var t = token(); if (t) h.Authorization = 'Bearer ' + t;
@@ -41,6 +42,12 @@
 
   /* ---------------- صورة مرفقة: تصغيرها قبل الإرسال ---------------- */
   var pendingImage = '';
+  var pendingAudio = '';
+  window.kinoSetAudio = function (dataUrl) { pendingAudio = dataUrl || ''; };
+  window.kinoSetImageFile = function (file) {
+    if (!file || !/^image\//.test(file.type)) { pendingImage = ''; return Promise.resolve(''); }
+    return downscale(file, 1280).then(function (d) { pendingImage = d || ''; return pendingImage; });
+  };
   function downscale(file, maxSide) {
     return new Promise(function (resolve) {
       var fr = new FileReader();
@@ -100,6 +107,7 @@
   function askOnce(prompt, opts) {
     var body = { user: prompt, stream: true };
     if (opts.image) body.image = opts.image;
+    if (opts.audio) body.audio = opts.audio;
     if (!opts.image && RX_NEWS.test(prompt)) body.news = true;
     return fetch(WORKER + '/api/chat', {
       method: 'POST',
@@ -132,6 +140,7 @@
     var kb = window.__kb;
     if (!kb) return Promise.reject(new Error('no state'));
     var image = pendingImage; pendingImage = '';
+    var audio = pendingAudio; pendingAudio = '';
     var st = kb.state;
 
     function paint(text, sources, model) {
@@ -144,12 +153,12 @@
 
     onPartial = function (t) { paint(t, [], ''); };
 
-    return askOnce(prompt, { image: image })
+    return askOnce(prompt, { image: image, audio: audio })
       .catch(function (e) {
         if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
           return openSignIn(e.code === 'BAD_SESSION').then(function (ok) {
             if (!ok) throw e;
-            return askOnce(prompt, { image: image });
+            return askOnce(prompt, { image: image, audio: audio });
           });
         }
         throw e;
@@ -173,9 +182,12 @@
   };
 
   /* ---------------- حفظ المحادثة على الحساب (نفس مسار الاستوديو) ---------------- */
-  var chatId = 'c-' + Date.now().toString(36);
+  function currentChatId() {
+    if (!window.kinoChatId) window.kinoChatId = 'c-' + Date.now().toString(36);
+    return window.kinoChatId;
+  }
   function saveThread() {
-    if (!token()) return;                       /* الزائر محادثته على الجهاز بس */
+    if (!token()) { report('guest'); return; }   /* الزائر محادثته على الجهاز بس */
     var kb = window.__kb; if (!kb) return;
     var list = kb.state.messages.filter(function (m) { return (m.text || (m.real && m.real.text)); })
       .slice(-120)
@@ -185,11 +197,25 @@
           : { role: 'assistant', text: String((m.real && m.real.text) || '').slice(0, 6000), sources: (m.real && m.real.sources) || [] };
       });
     if (!list.length) return;
+    var id = currentChatId();
+    report('saving');
     fetch(WORKER + '/api/chats', {
       method: 'POST',
       headers: headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ id: chatId, title: String(list[0].text || 'محادثة').slice(0, 60), messages: list })
-    }).catch(function () {});
+      body: JSON.stringify({ id: id, title: String(list[0].text || 'محادثة').slice(0, 60), messages: list })
+    }).then(function (res) {
+      return res.json().then(function (j) { return { ok: res.ok && j && j.ok !== false, j: j, status: res.status }; })
+        .catch(function () { return { ok: false, j: null, status: res.status }; });
+    }).then(function (x) {
+      if (x.ok) report('saved', x.j);
+      else report('failed', x.j);
+    }).catch(function (e) { report('failed', { error: String((e && e.message) || e) }); });
+  }
+  /* الحالة الحقيقية للحفظ، من رد السيرفر نفسه — مش نص ثابت في الصفحة. */
+  function report(kind, data) {
+    try {
+      document.dispatchEvent(new CustomEvent('kino-save-state', { detail: { kind: kind, data: data || null } }));
+    } catch (e) {}
   }
 
   /* ---------------- كارت الدخول ---------------- */

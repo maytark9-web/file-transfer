@@ -199,12 +199,12 @@
     ::-webkit-scrollbar-thumb { background: rgba(109, 1, 26, 0.25); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(109, 1, 26, 0.45); }
   </style>
-  <link rel="stylesheet" href="beta.css?v=1" />
+  <link rel="stylesheet" href="beta.css?v=2" />
 </head>
 <body>
   <!-- شريط النسخة التجريبية (إضافة من كينو، مش جزء من التصميم الأصلي) -->
   <div id="kinoBetaBanner" dir="rtl" style="position:relative;z-index:50;background:linear-gradient(135deg,#6d011a,#b91c1c);color:#fff;padding:10px 14px;font-family:Cairo,system-ui,sans-serif;font-size:12.5px;line-height:1.6;text-align:center;font-weight:700">
-    نسخة تجريبية · الردود والباقات هنا للعرض بس (وهمية) ومفيش أي حاجة بتتحفظ أو بتوصل لحسابك
+    نسخة تجريبية · الشات والأخبار حقيقيين على نفس محرّك كينو · الأسعار من صفحة الباقات · اللي مكتوب عليه (محاكاة) للعرض بس · الزائر مش بيتحفظ له، والحساب بيتحفظ فيه
   </div>
 
 
@@ -290,6 +290,17 @@
             style="border-color: var(--border-subtle);"
           >
             English
+          </button>
+
+          <!-- Chat History Button -->
+          <button
+            id="kbHistoryBtn"
+            type="button"
+            title="محادثاتك المحفوظة على حسابك"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+            style="border-color: var(--border-subtle);"
+          >
+            السجل
           </button>
 
           <!-- New Thread Button -->
@@ -447,12 +458,19 @@
         <div id="vitraPricingMount"></div>
       </section>
 
+      <!-- حالة الحساب الحقيقية (من /api/plan و/api/profile) -->
+      <div id="kbAccountStrip" hidden class="flex flex-wrap items-center gap-1.5 pt-2 text-[11px] font-bold"></div>
+      <div id="kbSaveLine" hidden class="kb-saveline"></div>
+
       <!-- =================================================================== -->
       <!-- VIEW D: SCROLLABLE INTERACTIVE CHAT THREAD                          -->
       <!-- =================================================================== -->
       <div id="messagesContainer" class="hidden flex-1 overflow-y-auto py-5 space-y-6">
         <!-- Rendered dynamically -->
       </div>
+
+      <!-- شريط مشاركة الشاشة (حقيقي: بيقفل لما وقت الشاشة يخلص) -->
+      <div id="kbLiveBar" hidden dir="rtl"></div>
 
       <!-- =================================================================== -->
       <!-- PROMPT DOCK & INPUT BAR (Requested Component + Slash Commands)        -->
@@ -523,6 +541,47 @@
                 >
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+                  </svg>
+                </button>
+
+                <button
+                  id="kbMicBtn"
+                  type="button"
+                  title="رسالة صوتية"
+                  aria-label="سجّل رسالة صوتية"
+                  class="p-2.5 rounded-xl text-[#6d011a] hover:text-white hover:bg-[#6d011a] transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
+                    <path d="M12 18v4" />
+                  </svg>
+                </button>
+
+                <input id="kbCamInput" type="file" accept="image/*" capture="environment" class="hidden" />
+                <button
+                  id="kbCamBtn"
+                  type="button"
+                  title="صورة من الكاميرا"
+                  aria-label="صورة من الكاميرا"
+                  class="p-2.5 rounded-xl text-[#6d011a] hover:text-white hover:bg-[#6d011a] transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </button>
+
+                <button
+                  id="kbScreenBtn"
+                  type="button"
+                  title="مشاركة الشاشة"
+                  aria-label="مشاركة الشاشة"
+                  class="p-2.5 rounded-xl text-[#6d011a] hover:text-white hover:bg-[#6d011a] transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" />
+                    <path d="M8 21h8M12 17v4" />
                   </svg>
                 </button>
 
@@ -609,7 +668,8 @@
     </div>
   </div>
 
-  <script src="engine.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="engine.js?v=5" defer></script>
+  <script src="parity.js?v=1" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

@@ -22,3 +22,39 @@
 .kb-srcitem{display:block;padding:10px 12px;border-radius:12px;border:1px solid rgba(139,21,56,.16);text-decoration:none;background:#fff8f8}
 .kb-srcitem .t{font-size:12.5px;font-weight:700;color:#6b0f2b;line-height:1.6}
 .kb-srcitem .u{font-size:11px;color:#8b1538;opacity:.8;margin-top:2px;direction:ltr;text-align:left}
+
+/* ===== حالة الحساب والسجل وأدوات الكومبوزر (طبقة التكافؤ) ===== */
+.kb-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;
+  background:rgba(109,1,26,.08);color:#6b0f2b;border:1px solid rgba(109,1,26,.18);line-height:1.5;white-space:nowrap}
+.kb-chip-who{background:#6d011a;color:#fff;border-color:#6d011a}
+.kb-saveline{padding:6px 2px 2px;font-size:11px;font-weight:700;color:#8b1538;opacity:.85}
+.kb-saveline.good{color:#0f7a3d;opacity:1}
+.kb-saveline.bad{color:#b91c1c;opacity:1}
+.kb-on{background:#6d011a!important;color:#fff!important;animation:kb-pulse 1.2s ease-in-out infinite}
+@keyframes kb-pulse{0%,100%{opacity:1}50%{opacity:.62}}
+
+.kb-hist{text-align:right;max-width:392px;padding:18px 16px 14px}
+.kb-hist-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.kb-hist-head h2{margin:0}
+.kb-histlist{display:flex;flex-direction:column;gap:7px;max-height:56vh;overflow:auto;margin-top:4px}
+.kb-histrow{display:flex;align-items:stretch;gap:6px}
+.kb-histopen{flex:1;display:flex;flex-direction:column;gap:2px;text-align:right;padding:10px 12px;border-radius:12px;
+  border:1px solid rgba(139,21,56,.16);background:#fff8f8;font:inherit;cursor:pointer}
+.kb-histopen:hover{background:#fff1f2;border-color:rgba(139,21,56,.34)}
+.kb-histtitle{font-size:13px;font-weight:800;color:#4a091d;line-height:1.55}
+.kb-histmeta{font-size:11px;color:#8b1538;opacity:.8}
+.kb-histdel{width:40px;border-radius:12px;border:1px solid rgba(185,28,28,.22);background:#fff;color:#b91c1c;
+  font-size:14px;cursor:pointer;line-height:1}
+.kb-histdel:hover{background:#fee2e2}
+
+#kbLiveBar{position:relative;z-index:20;width:100%;max-width:42rem;margin:8px auto 0;background:#fff;
+  border:1px solid #6d011a;border-radius:16px;box-shadow:0 8px 24px rgba(109,1,26,.14);padding:10px 14px 12px;
+  font-family:Cairo,system-ui,sans-serif}
+.kb-live-in{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.kb-live-t{font-size:12px;font-weight:800;color:#4a091d}
+.kb-live-dot{width:9px;height:9px;border-radius:50%;background:#b91c1c;animation:kb-pulse 1.1s ease-in-out infinite;display:inline-block}
+.kb-live-stop{border:1px solid rgba(109,1,26,.28);background:#6d011a;color:#fff;border-radius:10px;padding:5px 12px;
+  font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.kb-live-cap{margin-top:6px;font-size:12px;line-height:1.7;color:#5c2635}
+.kb-live-out{border-top-color:#b91c1c}
+
