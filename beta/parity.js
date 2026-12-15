@@ -162,27 +162,12 @@
             '<span class="kb-histtitle">' + esc(String(c.title || 'محادثة').slice(0, 70)) + '</span>' +
             '<span class="kb-histmeta">' + esc(fmtWhen(c.updated_at)) + ' · ' + Number(c.count || 0) + ' رسالة</span>' +
             '</button>' +
-            '<button class="kb-histdel" type="button" title="امسح المحادثة" aria-label="امسح المحادثة">🗑</button>' +
             '</div>';
         }).join('');
         list.querySelectorAll('.kb-histopen').forEach(function (b) {
           b.addEventListener('click', function () {
             var row = b.closest('[data-chat-id]');
             loadChat(row.getAttribute('data-chat-id'), wrap);
-          });
-        });
-        list.querySelectorAll('.kb-histdel').forEach(function (b) {
-          b.addEventListener('click', function () {
-            var row = b.closest('[data-chat-id]');
-            var id = row.getAttribute('data-chat-id');
-            if (!window.confirm('تمسح المحادثة دي من حسابك؟')) return;
-            fetch(WORKER + '/api/chats/' + encodeURIComponent(id), { method: 'DELETE', headers: headers() })
-              .then(function (r) { return r.json(); })
-              .then(function (j) {
-                if (!j || j.ok === false) throw new Error((j && j.error) || 'مش راضي يمسح');
-                row.remove();
-              })
-              .catch(function (e) { window.alert('مش راضي يمسح: ' + String(e.message || e)); });
           });
         });
       })

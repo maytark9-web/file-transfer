@@ -172,7 +172,7 @@
         return r;
       })
       .catch(function (e) {
-        var msg = '**مفيش رد.**\n\n' + String((e && e.message) || e);
+        var msg = 'مفيش رد. ' + String((e && e.message) || e);
         var idx = st.messages.findIndex(function (m) { return m.id === thinkingId; });
         var card = { id: 'a_' + Date.now(), role: 'assistant', real: { text: msg, sources: [], model: '', partial: false } };
         if (idx >= 0) st.messages[idx] = card; else st.messages.push(card);
