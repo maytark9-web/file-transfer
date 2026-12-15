@@ -654,7 +654,8 @@ What would you like to start with today, ${name}? ✨`
       realFileInput.addEventListener("change", (e) => {
         if (!e.target.files) return;
         Array.from(e.target.files).forEach((f) => state.attachments.push({ name: f.name, size: f.size }));
-        realFileInput.value = "";
+        /* clear after this event finishes: the engine's own change listener still needs the File objects */
+        setTimeout(() => { realFileInput.value = ""; }, 0);
         renderAttachments();
         updateSendButtonState();
       });
