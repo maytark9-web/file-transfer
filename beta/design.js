@@ -196,6 +196,9 @@
   function searchQuery(p) {
     var q = String(p || '').replace(/[؟?.,!،:]/g, ' ').replace(/\s+/g, ' ').trim();
     q = q.replace(/^(ايه|إيه|ايه هي|إيه هي|ما هو|ما هي|مين|من هو|من هي|عرفني|عرفني عن|احكي لي|حكاية|قول لي|اشرح لي|ايه حكاية)\s+/, '');
+    /* طلبات الأسلوب مش جزء من اسم الموضوع: "أفلاطون بجملة واحدة فقط" -> "أفلاطون" */
+    q = q.replace(/(بجملة واحدة فقط|بجملة واحدة|بجمله واحده|في سطرين|في سطر واحد|باختصار|مختصر|فقط|لو سمحت|من فضلك|جاوبني|جاوب|اكتب لي|اكتب|قول لي|قولي)/g, ' ')
+      .replace(/\s+/g, ' ').trim();
     return q.trim() || String(p || '').trim();
   }
   function wikiSearch(q) {
@@ -335,8 +338,14 @@
   function looksLikeLookup(prompt, text) {
     var p = String(prompt || '').trim();
     if (!p || p.charAt(0) === '/') return false;
-    if (String(text || '').length < 180) return false;
-    return true;
+    var t = String(text || '').trim();
+    if (t.length < 24) return false;                 /* رد فاضي أو رسالة خطأ */
+    /* سلام/دردشة قصيرة: مش سؤال معرفة، تفضل على كارت الفن */
+    if (/^(السلام|سلام|ازيك|إزيك|عامل ايه|صباح|مساء|شكرا|شكراً|تسلم|تمام|ماشي|اوك|أوك|hello|hi|hey|thanks)/i.test(p) && t.length < 180) return false;
+    /* سؤال معرفة قصير لازم يتأثر برضه: البوستر الكامل للردود القصيرة */
+    var looksQuestion = /[؟?]/.test(p) || /^(من|ما|ماذا|ايه|إيه|مين|امتى|إمتى|فين|أين|ازاي|إزاي|ليه|لماذا|كم|هل|كيف|متى|عرفني|احكي|اشرح|قول لي)\b/.test(p);
+    if (looksQuestion) return true;
+    return t.length >= 180;
   }
 
   /* ---------------- بناء بطاقات الرد ---------------- */
