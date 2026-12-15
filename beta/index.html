@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://maytark-ai.maytark.workers.dev https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'" />
+
+  <title>Kino بيتا</title>
+  <script src="vendor/tailwind.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-base: #ffffff;
+      --bg-soft: #fff8f8;
+      --bg-card: #ffffff;
+      --text-primary: #18060c;
+      --text-muted: #5c2635;
+      --border-subtle: rgba(139, 21, 56, 0.16);
+      --glass-bg: rgba(255, 255, 255, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.92);
+      /* Fixed Burgundy & Red Identity across Light & Dark */
+      --burgundy-fixed: #6d011a;
+      --burgundy-rich: #8b1538;
+      --crimson-fixed: #b91c1c;
+      --rose-tint: #fff1f2;
+    }
+
+    html[data-theme="dark"] {
+      --bg-base: #000000;
+      --bg-soft: #090204;
+      --bg-card: #0c0306;
+      --text-primary: #f9f5f6;
+      --text-muted: #d4aeb8;
+      --border-subtle: rgba(185, 28, 28, 0.34);
+      --glass-bg: rgba(14, 4, 8, 0.86);
+      --glass-border: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'Cairo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+      transition: background-color 0.28s ease, color 0.28s ease;
+    }
+
+    html[dir="ltr"] body {
+      font-family: 'Inter', 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .font-editorial {
+      font-family: 'Playfair Display', 'Cairo', serif;
+    }
+
+    /* Ambient Glows */
+    @keyframes burgundyFloatA {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(34px, -24px, 0) scale(1.06); }
+    }
+
+    @keyframes burgundyFloatB {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(-38px, 28px, 0) scale(1.05); }
+    }
+
+    .glow-burgundy { animation: burgundyFloatA 15s ease-in-out infinite; }
+    .glow-crimson { animation: burgundyFloatB 18s ease-in-out infinite; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-up {
+      animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes dotBounce {
+      0%, 80%, 100% { transform: scale(0.65); opacity: 0.35; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    .thinking-dot:nth-child(1) { animation: dotBounce 1.15s infinite ease-in-out 0s; }
+    .thinking-dot:nth-child(2) { animation: dotBounce 1.15s infinite ease-in-out 0.2s; }
+    .thinking-dot:nth-child(3) { animation: dotBounce 1.15s infinite ease-in-out 0.4s; }
+
+    /* Frosted Prompt Card */
+    .frosted-prompt-box {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border: 1.5px solid var(--border-subtle);
+      box-shadow:
+        0 20px 50px -18px rgba(109, 1, 26, 0.25),
+        0 0 0 1px var(--glass-border) inset;
+      transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+    }
+
+    .frosted-prompt-box:focus-within {
+      border-color: var(--burgundy-fixed);
+      box-shadow:
+        0 24px 60px -16px rgba(109, 1, 26, 0.35),
+        0 0 0 3px rgba(185, 28, 28, 0.16);
+    }
+
+    .burgundy-send-active {
+      background: linear-gradient(135deg, #6d011a 0%, #8b1538 55%, #b91c1c 100%);
+      color: #ffffff;
+      box-shadow:
+        0 10px 24px -6px rgba(109, 1, 26, 0.55),
+        0 0 18px rgba(185, 28, 28, 0.28);
+    }
+
+    .burgundy-send-active:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    /* Mode 1: Informative White Card with Burgundy Angles */
+    .info-card-surface {
+      background-color: #ffffff;
+      color: #140509;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(109, 1, 26, 0.18);
+    }
+
+    .info-card-corner-tr {
+      position: absolute;
+      top: -65px;
+      right: -65px;
+      width: 210px;
+      height: 210px;
+      background: linear-gradient(135deg, rgba(153,27,27,.16) 0%, rgba(109,1,26,.10) 70%);
+      transform: rotate(28deg);
+      pointer-events: none;
+    }
+
+    .info-card-corner-bl {
+      position: absolute;
+      bottom: -80px;
+      left: -70px;
+      width: 250px;
+      height: 210px;
+      background: linear-gradient(315deg, rgba(153,27,27,.14) 0%, rgba(109,1,26,.09) 75%);
+      transform: rotate(-18deg);
+      pointer-events: none;
+    }
+
+    /* قائمة الأوامر: خلفية معتمة في الوضع الغامق عشان الكلام اللي وراها مايبانش */
+    html[data-theme="dark"] #commandPalette { background-color: #0c0306 !important; }
+    html[data-theme="dark"] #commandPalette #commandList > * { background-color: #150609; }
+
+    /* Mode 2: Full-Screen Red Duotone Overlay */
+    .red-duotone-filter {
+      filter: grayscale(100%) contrast(1.22) brightness(0.76);
+    }
+
+    .red-duotone-tint {
+      background: linear-gradient(180deg, rgba(42, 2, 10, 0.84) 0%, rgba(109, 1, 26, 0.58) 52%, rgba(28, 1, 7, 0.88) 100%);
+      mix-blend-mode: multiply;
+    }
+
+    /* Mode 3: Code Poster Canvas (Fixed Poster Palette + Rotating Cutout Statues) */
+    .code-poster-canvas {
+      background: linear-gradient(135deg, #f3efe9 0%, #ebe5dc 65%, #e3dcd2 100%);
+      color: #171210;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(109, 1, 26, 0.22);
+    }
+
+    .statue-cutout-clean {
+      mix-blend-mode: multiply;
+      filter: contrast(1.08) saturate(0.92);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    /* Dynamic Contrast Text Shield for Artistic Chat Backgrounds */
+    .dynamic-contrast-text {
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(109, 1, 26, 0.25); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(109, 1, 26, 0.45); }
+  </style>
+  <link rel="stylesheet" href="beta.css?v=1" />
+</head>
+<body>
+  <!-- شريط النسخة التجريبية (إضافة من كينو، مش جزء من التصميم الأصلي) -->
+  <div id="kinoBetaBanner" dir="rtl" style="position:relative;z-index:50;background:linear-gradient(135deg,#6d011a,#b91c1c);color:#fff;padding:10px 14px;font-family:Cairo,system-ui,sans-serif;font-size:12.5px;line-height:1.6;text-align:center;font-weight:700">
+    نسخة تجريبية · الردود والباقات هنا للعرض بس (وهمية) ومفيش أي حاجة بتتحفظ أو بتوصل لحسابك
+  </div>
+
+
+  <!-- Exact Wrapper: flex w-screen overflow-x-hidden -->
+  <div id="appRoot" class="flex w-screen overflow-x-hidden min-h-screen relative selection:bg-[#6d011a]/20 selection:text-[#6d011a]" style="background-color: var(--bg-base); color: var(--text-primary);">
+
+    <!-- Ambient Glows -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
+      <div class="glow-burgundy absolute -top-28 -right-20 w-[440px] h-[440px] rounded-full bg-[#6d011a]/12 blur-[115px]"></div>
+      <div class="glow-crimson absolute bottom-[-110px] -left-24 w-[480px] h-[480px] rounded-full bg-[#b91c1c]/10 blur-[125px]"></div>
+    </div>
+
+    <!-- Main Workspace Container -->
+    <div class="relative z-10 flex flex-col w-full max-w-5xl mx-auto min-h-screen px-3 sm:px-6">
+
+      <!-- Top Header Bar -->
+      <header class="flex flex-wrap items-center justify-between gap-2 py-3.5 border-b" style="border-color: var(--border-subtle);">
+        <div class="flex items-center gap-2.5">
+          <button
+            id="brandHomeBtn"
+            type="button"
+            class="flex items-center gap-2.5 text-start cursor-pointer group"
+          >
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6d011a] via-[#8b1538] to-[#b91c1c] text-white flex items-center justify-center shadow-md shadow-[#6d011a]/30 group-hover:scale-105 transition">
+              <span class="font-extrabold text-base tracking-tight">K</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm sm:text-base font-extrabold text-[#6d011a] dark:text-[#e11d48]">Kino</span>
+                <span id="themeBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#6d011a]/10 text-[#6d011a] border border-[#6d011a]/25">
+                  أبيض وعنابي ثابت
+                </span>
+              </div>
+              <p id="subBrandTag" class="text-[11px] opacity-75">نظام الواجهات الذكية المتعددة</p>
+            </div>
+          </button>
+        </div>
+
+        <!-- Top Controls: View Switcher (Welcome / Updates / Pricing / Chat), Theme, Language -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            id="welcomeViewBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+            style="border-color: var(--border-subtle);"
+          >
+            الترحيب
+          </button>
+
+          <button
+            id="updatesViewBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white border border-[#6d011a]/25 transition cursor-pointer"
+          >
+            التحديثات
+          </button>
+
+          <button
+            id="pricingViewBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#6d011a] hover:bg-[#530114] text-white shadow-sm transition cursor-pointer"
+          >
+            الباقات
+          </button>
+
+          <!-- Dark / Light Theme Toggle (Red/Burgundy stays fixed) -->
+          <button
+            id="themeToggleBtn"
+            type="button"
+            title="تبديل الوضع الليلي / النهاري"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1"
+            style="border-color: var(--border-subtle);"
+          >
+            <span id="themeIcon">🌙</span>
+            <span id="themeBtnLabel">داكن</span>
+          </button>
+
+          <!-- Language Toggle (AR / EN) -->
+          <button
+            id="langToggleBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+            style="border-color: var(--border-subtle);"
+          >
+            English
+          </button>
+
+          <!-- New Thread Button -->
+          <button
+            id="newChatBtn"
+            type="button"
+            class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#8b1538] hover:bg-[#6d011a] text-white shadow-sm transition cursor-pointer"
+          >
+            <span>+</span>
+            <span id="newThreadLabel">محادثة جديدة</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- =================================================================== -->
+      <!-- TEST & SIMULATION CONTROL BAR (Quick Testing of All Modes & Tiers)   -->
+      <!-- =================================================================== -->
+      <section aria-label="Test Simulator Controls" class="mt-3 p-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs" style="background-color: var(--glass-bg); border-color: var(--border-subtle);">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-bold text-[#6d011a] px-1">اختبار سريع (محاكاة):</span>
+          <button type="button" data-test-mode="info" class="test-mode-btn px-2.5 py-1 rounded-lg font-semibold bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white transition cursor-pointer">
+            1. بطاقة معلومات
+          </button>
+          <button type="button" data-test-mode="red-full" class="test-mode-btn px-2.5 py-1 rounded-lg font-semibold bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white transition cursor-pointer">
+            2. فلتر أحمر كامل
+          </button>
+          <button type="button" data-test-mode="code" class="test-mode-btn px-2.5 py-1 rounded-lg font-semibold bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white transition cursor-pointer">
+            3. كود + تماثيل (4-7ث)
+          </button>
+          <button type="button" data-test-mode="casual" class="test-mode-btn px-2.5 py-1 rounded-lg font-semibold bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white transition cursor-pointer">
+            4. سؤال عادي + تباين
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <label for="tierSelect" class="font-bold text-[#6d011a]">الباقة (محاكاة):</label>
+          <select id="tierSelect" class="px-2 py-1 rounded-lg border font-bold text-xs cursor-pointer outline-none" style="background-color: var(--bg-base); color: var(--text-primary); border-color: var(--border-subtle);">
+            <option value="free">مجاني (بدون شارة)</option>
+            <option value="plus">بلس Plus (شارة سوداء)</option>
+            <option value="pro" selected>برو Pro (شارة زرقاء)</option>
+            <option value="max">ماكس Max (شارة ذهبية)</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW A: WELCOME / START SCREEN (Kino Poster + User + Date/Time)     -->
+      <!-- =================================================================== -->
+      <section id="welcomeScreen" class="animate-fade-up my-5 rounded-3xl overflow-hidden shadow-2xl border relative min-h-[430px] flex flex-col justify-between p-5 sm:p-8 text-white" style="border-color: var(--border-subtle); background: radial-gradient(circle at 25% 20%, #164e63 0%, #091e2c 48%, #040b12 100%);">
+        <!-- Decorative Poster Wing & Butterfly Accents -->
+        <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div class="w-[340px] h-[340px] rounded-full bg-[#38bdf8]/15 blur-[90px] -top-16 left-1/4 absolute"></div>
+          <div class="w-[320px] h-[320px] rounded-full bg-[#6d011a]/30 blur-[95px] -bottom-20 -right-16 absolute"></div>
+          <!-- Stylized Sculptural Silhouette on Left/Center -->
+          <svg class="hidden sm:block absolute bottom-0 left-10 w-64 h-80 opacity-45 text-slate-100" viewBox="0 0 220 300" fill="none">
+            <ellipse cx="105" cy="95" rx="52" ry="70" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2" />
+            <path d="M56 80 Q105 95 154 75 M53 102 Q105 118 157 98 M58 124 Q105 138 152 118 M68 145 Q105 156 142 140" stroke="currentColor" stroke-width="2.2" />
+            <path d="M52 162 C40 215, 35 260, 30 300 L185 300 C178 245, 165 200, 152 162 Z" fill="currentColor" fill-opacity="0.16" />
+          </svg>
+        </div>
+
+        <!-- Top Row: User Avatar + Badge + Name (Top-Left) & Current Year (Top-Right) -->
+        <div class="relative z-10 flex items-start justify-between gap-4">
+          <div class="flex items-center gap-3 bg-black/35 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/15">
+            <div id="welcomeAvatarBox" class="relative w-11 h-11 shrink-0">
+              <!-- Populated dynamically with user photo + badge -->
+            </div>
+            <div>
+              <div id="welcomeUserName" class="text-sm sm:text-base font-extrabold text-white">زائر تجريبي</div>
+              <div id="welcomeUserHandle" class="text-[11px] text-sky-200/85 font-mono">@visitor</div>
+            </div>
+          </div>
+
+          <div class="text-end bg-black/35 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/15">
+            <div id="posterYear" class="text-lg sm:text-2xl font-black leading-none tracking-wider text-white">2026</div>
+            <div class="text-[10px] text-white/70 mt-1">KINO OS</div>
+          </div>
+        </div>
+
+        <!-- Center/Right Big Date + Clock (Replaces Big "5") -->
+        <div class="relative z-10 my-6 flex flex-col items-end text-end">
+          <div id="liveDateDisplay" class="text-4xl sm:text-6xl font-black tracking-tight text-white drop-shadow-lg">
+            15 ديسمبر
+          </div>
+          <div id="liveTimeDisplay" class="mt-1.5 px-3.5 py-1 rounded-full bg-black/45 border border-white/20 font-mono-code text-sm sm:text-lg font-bold text-[#ff9eb5]">
+            08:32 PM
+          </div>
+        </div>
+
+        <!-- Bottom Welcome Copy -->
+        <div class="relative z-10 max-w-2xl bg-black/45 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-white/15">
+          <p id="welcomeGreetingMessage" class="whitespace-pre-line text-sm sm:text-[15px] leading-relaxed font-medium text-white">
+            أهلًا بيك في Kino! 👋
+            أنا مساعدك الذكي، وموجود عشان أساعدك تخلّص شغلك أسرع وأسهل.
+
+            تقدر تسألني، أو تطلب مني أكتب وألخّص وأترجم.
+            ممكن أغلط أحياناً، فراجع المعلومات المهمة.
+
+            تحب نبدأ بإيه النهارده؟ ✨
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW B: UPDATES & IMPORTANT INFO SCREEN                             -->
+      <!-- =================================================================== -->
+      <section id="updatesScreen" class="hidden animate-fade-up my-5 rounded-3xl overflow-hidden shadow-2xl border relative min-h-[430px] flex flex-col justify-between p-5 sm:p-8 text-white" style="border-color: var(--border-subtle); background: linear-gradient(155deg, #0b2533 0%, #103b4d 55%, #246b7d 100%);">
+        <!-- Top Bar: User Avatar + Name + Handle Under Name (Top-Left) & Year (Top-Right) -->
+        <div class="relative z-10 flex items-start justify-between gap-4">
+          <div class="flex items-center gap-3 bg-black/35 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/15">
+            <div id="updatesAvatarBox" class="relative w-11 h-11 shrink-0"></div>
+            <div>
+              <div id="updatesUserName" class="text-sm sm:text-base font-extrabold text-white">زائر تجريبي</div>
+              <div id="updatesUserHandle" class="text-[11px] text-cyan-200 font-mono">@visitor</div>
+            </div>
+          </div>
+
+          <div class="bg-black/35 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/15 text-center">
+            <div id="updatesYear" class="text-lg sm:text-xl font-black leading-tight">2026</div>
+            <div class="text-[10px] text-white/70">UPDATE</div>
+          </div>
+        </div>
+
+        <!-- Main Heading (Replaces "الخطوة الأولى") & Update Body -->
+        <div class="relative z-10 my-6 space-y-3 max-w-2xl">
+          <div class="inline-block px-3 py-1 rounded-full bg-[#6d011a] text-white text-xs font-bold">
+            إشعار النظام
+          </div>
+          <h2 id="updateMainTitle" class="text-3xl sm:text-4xl font-black text-white">
+            معلومات هامة وتحديث جديد
+          </h2>
+          <div id="updateBodyText" class="bg-black/40 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-white/15 text-sm sm:text-[15px] leading-relaxed space-y-2 text-slate-100">
+            <p>• تم تفعيل 4 أوضاع ذكية للعرض: بطاقة المعلومات البيضاء، وضع الفلتر الأحمر الكامل، وضع الأكواد مع تبديل التماثيل كل 4 إلى 7 ثوانٍ، ووضع الأسئلة العامة.</p>
+            <p>• تم ربط شارات التوثيق بالباقات (بلس سوداء، برو زرقاء، ماكس ذهبية، والمجاني بدون شارة) مع ثبات اللون الأحمر العنابي في الوضعين النهاري والليلي.</p>
+          </div>
+        </div>
+
+        <!-- Bottom Left Big Number Slot -> Today's Date -->
+        <div class="relative z-10 flex items-end justify-between">
+          <div class="bg-white/15 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/25">
+            <div class="text-[10px] uppercase tracking-wider text-white/75">تاريخ اليوم</div>
+            <div id="updateTodayDate" class="text-xl sm:text-2xl font-black text-white">15 / 12 / 2026</div>
+          </div>
+
+          <button type="button" id="backFromUpdatesBtn" class="px-4 py-2 rounded-xl bg-[#6d011a] hover:bg-[#8b1538] text-white text-xs font-bold shadow-lg transition cursor-pointer">
+            العودة للمحادثة
+          </button>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW C: VITRA GLASS PRICING SECTION                                 -->
+      <!-- =================================================================== -->
+      <section id="pricingScreen" class="hidden animate-fade-up my-6">
+        <div id="vitraPricingMount"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW D: SCROLLABLE INTERACTIVE CHAT THREAD                          -->
+      <!-- =================================================================== -->
+      <div id="messagesContainer" class="hidden flex-1 overflow-y-auto py-5 space-y-6">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- PROMPT DOCK & INPUT BAR (Requested Component + Slash Commands)        -->
+      <!-- =================================================================== -->
+      <div id="promptDock" class="flex-1 flex flex-col items-center justify-center py-6 sm:py-8 transition-all duration-300">
+
+        <!-- Centered Hero Header (Visible when thread is empty) -->
+        <div id="heroHeader" class="text-center max-w-2xl mx-auto mb-7">
+          <div class="animate-fade-up inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-semibold mb-3.5 shadow-sm" style="background-color: var(--glass-bg); border-color: var(--border-subtle); color: #8b1538;">
+            <span class="w-2 h-2 rounded-full bg-[#b91c1c]"></span>
+            <span id="heroPillText">مساحة عمل ذكية بتصميم أبيض وعنابي</span>
+          </div>
+
+          <h1 id="heroTitle" class="animate-fade-up text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-[#6d011a]">
+            كيف يمكنني مساعدتك اليوم؟
+          </h1>
+
+          <p id="heroSubtitle" class="animate-fade-up mt-3 text-sm sm:text-base leading-relaxed" style="color: var(--text-muted);">
+            اكتب سؤالك أو استخدم أمر <span class="font-mono font-bold text-[#8b1538]">/</span> لتوليد واجهات، استيراد تصميمات، أو تحسين الكود بسرعة ودقة.
+          </p>
+        </div>
+
+        <!-- Prompt Input + Floating Slash Command Palette -->
+        <div class="animate-fade-up relative w-full max-w-2xl mx-auto">
+
+          <!-- Slash Command Menu (/clone, /figma, /page, /improve) -->
+          <div
+            id="commandPalette"
+            role="listbox"
+            aria-label="Slash Commands"
+            class="hidden absolute bottom-full left-0 right-0 mb-2.5 rounded-2xl border backdrop-blur-2xl shadow-2xl overflow-hidden z-30"
+            style="background-color: var(--glass-bg); border-color: var(--border-subtle);"
+          >
+            <div class="px-4 py-2 border-b flex items-center justify-between text-[11px] font-semibold text-[#6d011a]" style="border-color: var(--border-subtle);">
+              <span id="paletteTitle">الأوامر السريعة (Slash Commands)</span>
+              <span id="paletteHint" class="text-[10px] opacity-80">↑↓ للتنقل · Enter للاختيار · Esc للإغلاق</span>
+            </div>
+            <div id="commandList" class="p-1.5 space-y-1"></div>
+          </div>
+
+          <!-- Frosted Input Container -->
+          <div class="frosted-prompt-box relative rounded-2xl">
+            <!-- File Attachment Pill Chips Row -->
+            <div id="attachmentsRow" class="hidden flex-wrap items-center gap-2 px-4 pt-3.5 pb-1"></div>
+
+            <!-- Auto-Expanding Textarea -->
+            <div class="px-4 pt-3.5 pb-2">
+              <textarea
+                id="promptTextarea"
+                rows="1"
+                placeholder="اسأل سؤالاً أو اكتب / للأوامر السريعة..."
+                class="w-full bg-transparent placeholder-[#8b1538]/50 text-sm sm:text-[15px] leading-relaxed resize-none outline-none max-h-[210px]"
+                style="color: var(--text-primary);"
+              ></textarea>
+            </div>
+
+            <!-- Bottom Action Bar -->
+            <div class="flex items-center justify-between px-3 pb-3 pt-1 border-t" style="border-color: var(--border-subtle);">
+              <div class="flex items-center gap-1.5">
+                <input id="realFileInput" type="file" multiple class="hidden" />
+
+                <button
+                  id="attachBtn"
+                  type="button"
+                  title="إرفاق ملف"
+                  aria-label="Attach file"
+                  class="p-2.5 rounded-xl text-[#6d011a] hover:text-white hover:bg-[#6d011a] transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+                  </svg>
+                </button>
+
+                <button
+                  id="commandToggleBtn"
+                  type="button"
+                  title="قائمة الأوامر (/)"
+                  aria-label="Toggle slash command menu"
+                  class="px-2.5 py-2 rounded-xl text-xs font-mono font-bold text-[#6d011a] bg-[#6d011a]/10 hover:bg-[#6d011a] hover:text-white border border-[#6d011a]/25 transition cursor-pointer flex items-center gap-1"
+                >
+                  <span>/</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <span id="enterHint" class="hidden sm:inline text-[11px] opacity-75 select-none">
+                  اضغط <kbd class="px-1.5 py-0.5 rounded bg-[#6d011a]/10 border border-[#6d011a]/20 text-[#6d011a] font-mono text-[10px]">Enter</kbd> للإرسال
+                </span>
+
+                <button
+                  id="sendBtn"
+                  type="button"
+                  disabled
+                  aria-label="Send message"
+                  class="p-2.5 rounded-xl bg-[#6d011a]/15 text-[#6d011a]/40 border border-[#6d011a]/15 transition-all duration-200 flex items-center justify-center cursor-not-allowed"
+                >
+                  <svg id="sendIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                  <svg id="loadingSpinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Prompt Pills -->
+          <div id="suggestionPills" class="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button type="button" data-cmd="/clone" class="suggestion-pill group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-sm transition-all cursor-pointer" style="background-color: var(--glass-bg); border-color: var(--border-subtle);">
+              <span class="w-2 h-2 rounded-full bg-[#6d011a] group-hover:scale-125 transition-transform"></span>
+              <span data-label-ar="نسخ واجهة /clone" data-label-en="Clone UI /clone">نسخ واجهة /clone</span>
+            </button>
+
+            <button type="button" data-cmd="/figma" class="suggestion-pill group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-sm transition-all cursor-pointer" style="background-color: var(--glass-bg); border-color: var(--border-subtle);">
+              <span class="w-2 h-2 rounded-full bg-[#b91c1c] group-hover:scale-125 transition-transform"></span>
+              <span data-label-ar="استيراد Figma /figma" data-label-en="Import Figma /figma">استيراد Figma /figma</span>
+            </button>
+
+            <button type="button" data-cmd="/page" class="suggestion-pill group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-sm transition-all cursor-pointer" style="background-color: var(--glass-bg); border-color: var(--border-subtle);">
+              <span class="w-2 h-2 rounded-full bg-[#8b1538] group-hover:scale-125 transition-transform"></span>
+              <span data-label-ar="إنشاء صفحة /page" data-label-en="Create Page /page">إنشاء صفحة /page</span>
+            </button>
+
+            <button type="button" data-cmd="/improve" class="suggestion-pill group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-sm transition-all cursor-pointer" style="background-color: var(--glass-bg); border-color: var(--border-subtle);">
+              <span class="w-2 h-2 rounded-full bg-[#6d011a] group-hover:scale-125 transition-transform"></span>
+              <span data-label-ar="تحسين الكود /improve" data-label-en="Improve Code /improve">تحسين الكود /improve</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SOURCES MODAL (Triggered on Clicking Entity Title in Modes 1 & 2)    -->
+  <!-- ===================================================================== -->
+  <div id="sourcesModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-2xl border p-5 shadow-2xl animate-fade-up" style="background-color: var(--bg-card); color: var(--text-primary); border-color: var(--border-subtle);">
+      <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border-subtle);">
+        <div>
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-[#6d011a]/15 text-[#6d011a]">المصادر الموثقة</span>
+          <h3 id="sourcesModalTitle" class="text-lg font-extrabold mt-1">المصادر</h3>
+        </div>
+        <button id="closeSourcesModalBtn" type="button" class="w-8 h-8 rounded-xl bg-[#6d011a]/10 hover:bg-[#6d011a] text-[#6d011a] hover:text-white font-bold transition cursor-pointer">
+          ✕
+        </button>
+      </div>
+      <div id="sourcesModalList" class="mt-4 space-y-2.5 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script src="engine.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
+</body>
+</html>
