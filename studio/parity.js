@@ -68,7 +68,9 @@
     }
   }
 
+  var acctTries = 0;
   function refreshAccount() {
+    acctTries++;
     return fetch(WORKER + '/api/plan', { headers: headers(), cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -87,7 +89,11 @@
             paintAccount();
           }).catch(function () {});
       })
-      .catch(function () { return null; });
+      .catch(function () {
+        /* أول نداء بعد فتح الصفحة ممكن يقع على شبكة الموبايل: محاولة تانية واحدة بس */
+        if (acctTries < 3) setTimeout(function () { refreshAccount(); }, 1400);
+        return null;
+      });
   }
   window.kinoRefreshAccount = refreshAccount;
 
