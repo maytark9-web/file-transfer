@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Test store</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f3f3ef;
+      color: #151515;
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+    }
+    #canvas-wrap {
+      width: 100%;
+      height: 100%;
+    }
+    #canvas-wrap canvas { display: block; touch-action: none; }
+    #rackLoad { position: fixed; top: 45%; left: 20px; right: 20px; text-align: center; font-size: 14px; color: #444; }
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+    .pill {
+      border: 1px solid #dcdad2;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+      color: #151515;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .pill:hover, .pill.active {
+      background: #151515;
+      color: #ffffff;
+      border-color: #151515;
+    }
+    .bottom-card {
+      pointer-events: auto;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid #e2e0d8;
+      border-radius: 14px;
+      padding: 14px 18px;
+      min-width: min(290px, 100%);
+      max-width: 460px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
+    }
+    .item-name {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .item-sub {
+      font-size: 11px;
+      color: #666;
+      margin-bottom: 10px;
+    }
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 1px solid #d4d2ca;
+      background: #fff;
+      color: #151515;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { background: #f5f5f2; transform: translateY(-1px); }
+    .btn.dark { background: #151515; color: #fff; border-color: #151515; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"><p id="rackLoad" role="status">Loading the 3D clothing rack…</p></div>
+
+  <div class="hud">
+    <div class="top-bar" id="quickButtons"></div>
+
+    <div class="bottom-card">
+      <div class="item-name" id="itemName" aria-live="polite">Forest Green Hoodie — $85 (ONLY 3 LEFT)</div>
+      <div class="item-sub" id="itemSub">Drag on garment to spin 360° · Drag background to orbit</div>
+      <div class="actions">
+        <button class="btn dark" id="spinBtn">Spin 360°</button>
+        <button class="btn" id="flipSideBtn">Toggle Front / Back</button>
+        <button class="btn" id="resetCamBtn">Reset View</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script>
+    setTimeout(() => {
+      const status = document.getElementById("rackLoad");
+      if (status && !status.hidden) status.textContent = "The 3D rack couldn't load. Try refreshing or opening it in a browser with WebGL enabled.";
+    }, 10000);
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const itemsData = [
+      { name: "Utility Work Jacket", price: "$140", color: 0x1d1e22, accent: "#e4e4e7", tag: "WORK", hasHood: false, sleeveLen: 1.05 },
+      { name: "Ash Heavy Hoodie", price: "$90 (-20%)", color: 0xb0b2b5, accent: "#18181b", tag: "-20%", hasHood: true, sleeveLen: 1.05 },
+      { name: "Noir Box Tee", price: "$48", color: 0x161618, accent: "#ffffff", tag: "NOIR", hasHood: false, sleeveLen: 0.45 },
+      { name: "Forest Green Hoodie", price: "$85 (ONLY 3 LEFT)", color: 0x14532d, accent: "#dcfce7", tag: "3 LEFT", hasHood: true, sleeveLen: 1.05 },
+      { name: "Sandstone Fleece Hoodie", price: "$88", color: 0xdfd6c7, accent: "#292524", tag: "DUNE", hasHood: true, sleeveLen: 1.05 },
+      { name: "Rosewood Crewneck", price: "$78 (NEW)", color: 0x8f6572, accent: "#ffffff", tag: "NEW", hasHood: false, sleeveLen: 1.02 },
+      { name: "Outdoor Graphic Tee", price: "$45", color: 0xd6d3cd, accent: "#3f6212", tag: "TRAIL", hasHood: false, sleeveLen: 0.45 }
+    ];
+
+    const container = document.getElementById("canvas-wrap");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf3f3ef);
+
+    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+    function fittedDistance() {
+      const horizontalHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+      return Math.max(7.6, 4.30 / horizontalHalfFov + 0.30);
+    }
+    function placeCamera() { camera.position.set(0, 1.4, fittedDistance()); }
+    placeCamera();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    dirLight.position.set(4, 7, 5);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const backLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    backLight.position.set(-4, 4, -5);
+    scene.add(backLight);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.2, 0);
+    controls.update();
+    container.appendChild(renderer.domElement);
+
+    // Clothing Rack Frame (Rod + Legs)
+    const rackGroup = new THREE.Group();
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x4b4b48, metalness: 0.75, roughness: 0.3 });
+
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 7.8, 20), metalMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 2.35, 0);
+    rackGroup.add(topBar);
+
+    [-3.6, 3.6].forEach((xPos) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.55, 16), metalMat);
+      post.position.set(xPos, 1.08, 0);
+      rackGroup.add(post);
+
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.9), metalMat);
+      foot.position.set(xPos, -0.18, 0);
+      rackGroup.add(foot);
+    });
+    scene.add(rackGroup);
+
+    // Helper texture for front print badge
+    function createPrintTexture(text, bgHex, textHex) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = `#${bgHex.toString(16).padStart(6, "0")}`;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = textHex;
+      ctx.font = "bold 42px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 128, 128);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const garmentPivots = [];
+    let selectedIndex = 3;
+    let spinTarget = 0;
+
+    itemsData.forEach((data, idx) => {
+      const x = (idx - (itemsData.length - 1) / 2) * 0.98;
+
+      // Hanger pivot attached to top rod
+      const pivot = new THREE.Group();
+      pivot.position.set(x, 2.35, 0);
+
+      const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 10), metalMat);
+      hook.position.set(0, -0.11, 0);
+      pivot.add(hook);
+
+      const hangerBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.025), metalMat);
+      hangerBar.position.set(0, -0.22, 0);
+      pivot.add(hangerBar);
+
+      // Garment group hanging below hanger
+      const garment = new THREE.Group();
+      garment.position.set(0, -0.78, 0);
+
+      const clothMat = new THREE.MeshStandardMaterial({
+        color: data.color,
+        roughness: 0.85,
+        metalness: 0.05
+      });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.95, 0.22), clothMat);
+      torso.castShadow = true;
+      torso.userData.index = idx;
+      garment.add(torso);
+
+      // Front print plane
+      const printTex = createPrintTexture(data.tag, data.color, data.accent);
+      const printPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.4, 0.22),
+        new THREE.MeshBasicMaterial({ map: printTex })
+      );
+      printPlane.position.set(0, 0.06, 0.115);
+      printPlane.userData.index = idx;
+      garment.add(printPlane);
+
+      // Left & Right sleeves
+      [-0.38, 0.38].forEach((sx, sIdx) => {
+        const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, data.sleeveLen, 0.2), clothMat);
+        sleeve.position.set(sx, 0.45 - data.sleeveLen * 0.45, 0);
+        sleeve.rotation.z = sIdx === 0 ? -0.14 : 0.14;
+        sleeve.castShadow = true;
+        sleeve.userData.index = idx;
+        garment.add(sleeve);
+      });
+
+      if (data.hasHood) {
+        const hood = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), clothMat);
+        hood.position.set(0, 0.54, -0.05);
+        hood.userData.index = idx;
+        garment.add(hood);
+      }
+
+      pivot.add(garment);
+      scene.add(pivot);
+      garmentPivots.push({ pivot, garment, baseX: x });
+    });
+
+    // Quick selection buttons
+    const quickButtons = document.getElementById("quickButtons");
+    const itemNameEl = document.getElementById("itemName");
+    const itemSubEl = document.getElementById("itemSub");
+
+    itemsData.forEach((item, i) => {
+      const btn = document.createElement("button");
+      btn.className = `pill ${i === selectedIndex ? "active" : ""}`;
+      btn.setAttribute("aria-label", item.name);
+      btn.setAttribute("aria-pressed", String(i === selectedIndex));
+      btn.textContent = item.name.split(" ")[0];
+      btn.addEventListener("click", () => selectItem(i));
+      quickButtons.appendChild(btn);
+    });
+
+    function selectItem(index) {
+      selectedIndex = index;
+      spinTarget = garmentPivots[index].garment.rotation.y;
+      itemNameEl.textContent = `${itemsData[index].name} — ${itemsData[index].price}`;
+      document.querySelectorAll(".pill").forEach((b, idx) => {
+        b.classList.toggle("active", idx === index);
+        b.setAttribute("aria-pressed", String(idx === index));
+      });
+    }
+
+    // Raycaster for clicking 3D garments
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    const canvas = renderer.domElement;
+    let garmentDrag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || garmentDrag) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const meshes = garmentPivots.flatMap((g) => g.garment.children);
+      const hit = raycaster.intersectObjects(meshes, false)[0];
+      if (!hit || hit.object.userData.index === undefined) return;
+      // Capture garment gestures before OrbitControls sees them. Background drags still orbit.
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      selectItem(hit.object.userData.index);
+      garmentDrag = { id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY, moved: false };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = "grabbing";
+    }, true);
+    canvas.addEventListener("pointermove", (e) => {
+      if (!garmentDrag || garmentDrag.id !== e.pointerId) return;
+      if (!garmentDrag.moved && Math.hypot(e.clientX - garmentDrag.startX, e.clientY - garmentDrag.startY) < 5) return;
+      garmentDrag.moved = true;
+      spinTarget += (e.clientX - garmentDrag.x) * Math.PI * 2 / Math.max(180, canvas.clientWidth * 0.8);
+      garmentDrag.x = e.clientX;
+    });
+    function endGarmentDrag(e) {
+      if (!garmentDrag || garmentDrag.id !== e.pointerId) return;
+      garmentDrag = null;
+      canvas.style.cursor = "";
+    }
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((event) => canvas.addEventListener(event, endGarmentDrag));
+
+    document.getElementById("spinBtn").addEventListener("click", () => {
+      spinTarget += Math.PI * 2;
+    });
+
+    document.getElementById("flipSideBtn").addEventListener("click", () => {
+      spinTarget += Math.PI;
+    });
+
+    function resetView() {
+      const damping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      placeCamera();
+      controls.target.set(0, 1.2, 0);
+      controls.update();
+      controls.enableDamping = damping;
+    }
+    document.getElementById("resetCamBtn").addEventListener("click", resetView);
+
+    function resize() {
+      const width = container.clientWidth, height = container.clientHeight;
+      if (!width || !height) return;
+      const oldDistance = fittedDistance();
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+      const nextDistance = fittedDistance();
+      if (Math.abs(oldDistance - nextDistance) > 0.1) {
+        camera.position.sub(controls.target).multiplyScalar(nextDistance / oldDistance).add(controls.target);
+        controls.update();
+      }
+    }
+    window.addEventListener("resize", resize);
+    selectItem(selectedIndex);
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      garmentPivots.forEach((obj, idx) => {
+        const isSelected = idx === selectedIndex;
+        // Subtle pendular sway on rack
+        const sway = Math.sin(t * 1.6 + idx * 0.8) * (isSelected ? 0.04 : 0.018);
+        obj.pivot.rotation.z = sway;
+
+        // Raise the selected garment slightly; leave the hanger attached to the rack.
+        const targetY = isSelected ? -0.65 : -0.78;
+        obj.garment.position.y += (targetY - obj.garment.position.y) * 0.1;
+
+        // 360° / Front-Back rotation on selected item
+        if (isSelected) {
+          obj.garment.rotation.y += (spinTarget - obj.garment.rotation.y) * 0.08;
+        } else {
+          obj.garment.rotation.y += (0 - obj.garment.rotation.y) * 0.08;
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+    document.getElementById("rackLoad").hidden = true;
+  </script>
+</body>
+</html>
