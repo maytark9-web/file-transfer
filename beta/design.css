@@ -215,3 +215,26 @@
 .k-copy-btn{padding:4px 12px;border-radius:10px;font-size:12px;font-weight:800;background:#6d011a;color:#fff;border:1px solid #e78fa4;cursor:pointer;}
 .k-copy-btn:hover,.k-copy-btn:focus-visible{background:#8b1538;outline:2px solid #ffc2cf;outline-offset:2px;}
 .k-copy-btn.is-copied{background:#fff;color:#6d011a;}
+
+/* Full-viewport first-visit gate. No workspace controls remain visible or focusable. */
+html:not(.kb-gate-passed) body.kb-gate-on{overflow:hidden;background:#6d011a;}
+html:not(.kb-gate-passed) .kb-gate-on :is(#kinoBetaBanner,#appRoot > .fixed,#appRoot > div:nth-child(2) > :not(#welcomeScreen)){display:none!important;}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen{
+  position:fixed;inset:0;z-index:90;display:block!important;width:100%;height:100dvh;
+  min-height:0;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;overflow-y:auto;overscroll-behavior:contain;
+  background:#6d011a;animation:none;
+}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__art{position:fixed;inset:0;background:#6d011a;}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__art img{object-position:47% 24%;}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__art::after{
+  background:linear-gradient(180deg,rgba(109,1,26,.10),rgba(76,1,18,.13) 42%,rgba(40,0,10,.76) 100%);
+}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__body{
+  min-height:100dvh;gap:16px;padding:calc(16px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-copy{background:#25000bd9;backdrop-filter:none;}
+html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-cta{min-height:46px;min-width:100px;justify-content:center;touch-action:manipulation;}
+@media(min-width:720px){
+  html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__art img{object-position:center 27%;}
+  html:not(.kb-gate-passed) .kb-gate-on #welcomeScreen .k-poster__body{padding:24px clamp(24px,4vw,72px);}
+}

@@ -121,14 +121,15 @@
         '</div>' +
         '<div>' +
           '<div id="welcomeGreetingMessage" class="k-copy"></div>' +
-          '<button type="button" class="k-cta" data-k-start>ابدأ الشغل</button>' +
+          '<button type="button" class="k-cta" data-k-start>ابدا</button>' +
         '</div>' +
       '</div>';
     var start = el.querySelector('[data-k-start]');
     if (start) start.addEventListener('click', function () {
+      document.body.classList.remove('kb-gate-on');
+      try { sessionStorage.setItem('kino_beta_entered','1'); } catch (e) {}
       if (window.kinoSetSection) window.kinoSetSection('chat');
-      var ta = $('promptTextarea'); if (ta) ta.focus();
-      var pill = $('heroHeader'); if (pill) pill.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.scrollTo(0, 0);
     });
   }
 
@@ -551,7 +552,7 @@
     function target(event) {
       if (!event.target.closest || event.target.closest('button,a,input,select,textarea')) return null;
       var card = event.target.closest('[data-k-overlay]');
-      if (!card) return null;
+      if (!card || (card.id === 'welcomeScreen' && document.body.classList.contains('kb-gate-on') && !document.documentElement.classList.contains('kb-gate-passed'))) return null;
       if (card.dataset.kOverlay === 'landscape' && !event.target.closest('.k-search__media')) return null;
       return card;
     }
