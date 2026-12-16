@@ -12,7 +12,7 @@
           handle: "@visitor",
           avatarSvg: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" fill="#6d011a"/><circle cx="60" cy="46" r="22" fill="#fdecef"/><path d="M22 108c4-22 20-34 38-34s34 12 38 34" fill="#fdecef"/></svg>')}`
         },
-        activeSection: "welcome", // "welcome" | "updates" | "pricing" | "chat"
+        activeSection: "chat", // "welcome" | "updates" | "pricing" | "chat"
         messages: [],
         attachments: [],
         isSending: false,
@@ -322,6 +322,7 @@ What would you like to start with today, ${name}? ✨`
       // =====================================================================
       function setActiveSection(section) {
         state.activeSection = section;
+        document.getElementById("betaBackToChat").hidden = section === "chat";
         welcomeScreen.classList.toggle("hidden", section !== "welcome");
         updatesScreen.classList.toggle("hidden", section !== "updates");
         pricingScreen.classList.toggle("hidden", section !== "pricing");
@@ -338,6 +339,20 @@ What would you like to start with today, ${name}? ✨`
         }
       }
 
+      const settingsDialog = document.getElementById("betaSettings");
+      const settingsButton = document.getElementById("betaOpenSettings");
+      settingsButton.addEventListener("click", () => settingsDialog.showModal());
+      document.getElementById("betaCloseSettings").addEventListener("click", () => settingsDialog.close());
+      document.getElementById("betaBackToChat").addEventListener("click", () => setActiveSection("chat"));
+      settingsDialog.addEventListener("click", (e) => { if (e.target === settingsDialog) {
+        const r = settingsDialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) settingsDialog.close();
+      } });
+      document.getElementById("betaGoogleSignIn").addEventListener("click", () => {
+        settingsDialog.close();
+        if (window.kinoOpenSignIn) window.kinoOpenSignIn(false, false);
+      });
+      settingsDialog.querySelectorAll("#brandHomeBtn,#welcomeViewBtn,#updatesViewBtn,#pricingViewBtn,#kbHistoryBtn,#newChatBtn,.test-mode-btn").forEach((b) => b.addEventListener("click", () => settingsDialog.close(), {capture:true}));
       document.getElementById("brandHomeBtn").addEventListener("click", () => setActiveSection("welcome"));
       document.getElementById("welcomeViewBtn").addEventListener("click", () => setActiveSection("welcome"));
       document.getElementById("updatesViewBtn").addEventListener("click", () => setActiveSection("updates"));
@@ -383,10 +398,6 @@ What would you like to start with today, ${name}? ✨`
 
         const userName = state.lang === "ar" ? state.user.nameAr : state.user.nameEn;
         document.getElementById("welcomeGreetingMessage").textContent = copy.welcomeText(userName);
-
-        document.querySelectorAll(".suggestion-pill [data-label-ar]").forEach((el) => {
-          el.textContent = state.lang === "ar" ? el.getAttribute("data-label-ar") : el.getAttribute("data-label-en");
-        });
 
         renderUserAvatars();
         updateDateTimeDisplays();
@@ -606,18 +617,6 @@ What would you like to start with today, ${name}? ✨`
         }
       });
 
-      document.querySelectorAll(".suggestion-pill").forEach((pill) => {
-        pill.addEventListener("click", () => {
-          const cmdPrefix = pill.getAttribute("data-cmd");
-          const matched = COMMANDS.find((c) => c.prefix === cmdPrefix);
-          textarea.value = matched ? (state.lang === "ar" ? matched.templateAr : matched.templateEn) : cmdPrefix + " ";
-          autoResizeTextarea();
-          updateSendButtonState();
-          closeCommandPalette();
-          textarea.focus();
-        });
-      });
-
       function formatFileSize(bytes) {
         if (!bytes || bytes < 1024) return (bytes || 0) + " B";
         if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -802,11 +801,13 @@ export function scheduleStatueRotation(onRotate) {
         sourcesModal.classList.remove("hidden");
       }
 
+      const chatEscape = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       function renderMessages() {
         const hasMsgs = state.messages.length > 0;
-        setActiveSection(hasMsgs ? "chat" : state.activeSection);
+        setActiveSection(state.activeSection);
         newChatBtn.classList.toggle("hidden", !hasMsgs);
         newChatBtn.classList.toggle("flex", hasMsgs);
+        newChatBtn.disabled = state.isSending;
 
         if (!hasMsgs) {
           messagesContainer.innerHTML = "";
@@ -816,13 +817,14 @@ export function scheduleStatueRotation(onRotate) {
         messagesContainer.innerHTML = state.messages
           .map((msg) => {
             if (msg.role === "user") {
+              if (!String(msg.text || "").trim() && !(msg.files && msg.files.length)) return "";
               const filesHtml = msg.files && msg.files.length > 0
-                ? `<div class="mt-2 flex flex-wrap gap-1.5">${msg.files.map((f) => `<span class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-mono">${f.name}</span>`).join("")}</div>`
+                ? `<div class="mt-2 flex flex-wrap gap-1.5">${msg.files.map((f) => `<span class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-mono">${chatEscape(f.name)}</span>`).join("")}</div>`
                 : "";
               return `
-                <div class="flex justify-end animate-fade-up">
-                  <div class="max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-3 text-white shadow-md" style="background: linear-gradient(135deg, #6d011a 0%, #8b1538 100%);">
-                    <div class="text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap">${msg.text}</div>
+                <div class="kb-user-row animate-fade-up">
+                  <div class="kb-user-bubble" style="background: linear-gradient(135deg, #6d011a 0%, #8b1538 100%);">
+                    <div class="text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap">${chatEscape(msg.text)}</div>
                     ${filesHtml}
                   </div>
                 </div>
@@ -869,6 +871,7 @@ export function scheduleStatueRotation(onRotate) {
             }
 
             const d = msg.payload;
+            if (!d) return "";
 
             // MODE 1: Informative White Card with Burgundy Angles + Clickable Name for Sources
             if (d.mode === "info") {
@@ -1037,7 +1040,9 @@ export function scheduleStatueRotation(onRotate) {
         state.isSending = true;
         updateSendButtonState();
 
+        state.activeSection = "chat";
         state.messages.push({
+          simulated: !!forcedMode,
           id: "u_" + Date.now(),
           role: "user",
           text: effectivePrompt,
@@ -1119,7 +1124,7 @@ export function scheduleStatueRotation(onRotate) {
         statueIntervals.length = 0;
         state.messages = [];
         renderMessages();
-        setActiveSection("welcome");
+        setActiveSection("chat");
       });
 
       // Quick test buttons
@@ -1137,7 +1142,7 @@ export function scheduleStatueRotation(onRotate) {
       applyLanguage();
       renderAttachments();
       updateSendButtonState();
-      setActiveSection("welcome");
+      setActiveSection("chat");
           /* المحرّك الخارجي بيشتغل على نفس الحالة والرسم */
       window.__kb = { state, renderMessages, updateSendButtonState, renderAttachments, autoResizeTextarea, textarea, sendBtn, messagesContainer, openSourcesModal, UI_COPY };
 

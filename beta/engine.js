@@ -104,11 +104,89 @@
     })();
   }
 
+  var SYSTEM = 'You are Kino, a chat assistant in the Kino app. Kino can search Wikipedia, show real photos and clickable sources, summarize current news from supplied news sources, read attached images, and generate or edit images through its image panel when the account has access. Existing photos and generated images are different. Never say “as a language model I cannot show images” or send someone to Google Images while Kino can look. Do not invent sources or claim that something was shown if the image was not found. If the image lookup succeeded, describe it briefly. For an unclear fragment, ask one short clarification tied to the preceding exchange. Use the language of the latest user message unless they explicitly request another language; when unclear, use Arabic. Keep code unchanged when translating surrounding explanations.';
+
+  var SCRIPT = [
+    ['Arabic', /\p{Script=Arabic}/gu], ['Thai', /\p{Script=Thai}/gu], ['Cyrillic', /\p{Script=Cyrillic}/gu],
+    ['Japanese', /[\p{Script=Hiragana}\p{Script=Katakana}]/gu], ['Chinese', /\p{Script=Han}/gu],
+    ['Korean', /\p{Script=Hangul}/gu], ['Hindi', /\p{Script=Devanagari}/gu], ['Hebrew', /\p{Script=Hebrew}/gu],
+    ['Greek', /\p{Script=Greek}/gu], ['Bengali', /\p{Script=Bengali}/gu], ['Tamil', /\p{Script=Tamil}/gu],
+    ['Armenian', /\p{Script=Armenian}/gu], ['Georgian', /\p{Script=Georgian}/gu], ['Latin', /\p{Script=Latin}/gu]
+  ];
+  var COMMON = {
+    English: 'the and is of in for you with this are it can was that how what please not your have answer',
+    French: 'le la les des du une et est dans avec vous pour sont cette pas voici comment votre',
+    Spanish: 'el los las una donde es para con como por que esto son más puedo gracias hola',
+    German: 'der die das ist und ein eine mit nicht für wie ich sie hier kann sind bitte',
+    Portuguese: 'uma com não você são isso pela muito obrigado olá esta que para',
+    Italian: 'sono della questo grazie ciao puoi gli dei che con come una perché non',
+    Turkish: 'bir için nasıl değil ile olan lütfen bunu teşekkür ve çok gibi nedir'
+  };
+  function prose(text) {
+    return String(text || '').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|https?:\/\/\S+|<[^>]*>/g, ' ');
+  }
+  function identify(text) {
+    var t = prose(text).normalize('NFC');
+    var counts = SCRIPT.map(function (x) { return [x[0], (t.match(x[1]) || []).length]; });
+    var jp = counts.find(function (x) { return x[0] === 'Japanese'; });
+    var han = counts.find(function (x) { return x[0] === 'Chinese'; });
+    if (jp[1]) { jp[1] += han[1]; han[1] = 0; }
+    counts.sort(function (a,b) { return b[1]-a[1]; });
+    var top = counts[0];
+    var arabic = counts.find(function (x) { return x[0] === 'Arabic'; });
+    if (arabic[1] >= 3 && top[0] === 'Latin' && arabic[1] >= top[1] / 3) return { lang: 'Arabic', script: 'Arabic', n: arabic[1] };
+    if (!top[1]) return { lang: '', script: '', n: 0 };
+    if (top[0] !== 'Latin') return { lang: top[0] === 'Cyrillic' ? 'Russian' : top[0], script: top[0], n: top[1], strong: true };
+    var words = t.toLowerCase().match(/\p{Script=Latin}+/gu) || [];
+    var best = Object.keys(COMMON).map(function (k) {
+      var set = COMMON[k].split(' ');
+      return [k, words.filter(function (word) { return set.indexOf(word) >= 0; }).length];
+    }).sort(function (a,b) { return b[1]-a[1]; });
+    return { lang: best[0][1] && best[0][1] > best[1][1] ? best[0][0] : 'English', script: 'Latin', n: top[1], strong: best[0][1] >= 2 && best[0][1] > best[1][1] };
+  }
+  function expectedLanguage(prompt) {
+    var named = /(?:answer|respond|reply|write|translate(?: this)?)[^\n]{0,35}\bin (english|arabic|thai|french|spanish|german|japanese|chinese|korean|russian)\b/i.exec(prompt);
+    var ar = /(?:رد|جاوب|أجب|اكتب|اشرح|كلم(?:ني)?|ترجم)[^\n]{0,30}(بالعربي[ةه]?|بالإنجليزي[ةه]?|بالانجليزي[ةه]?|بالتايلاندي[ةه]?|بالفرنسي[ةه]?|بالإسباني[ةه]?)/.exec(prompt);
+    var map = { 'عرب':'Arabic', 'نجليز':'English', 'تايلاند':'Thai', 'فرنس':'French', 'سبان':'Spanish' };
+    var desired = named ? named[1][0].toUpperCase() + named[1].slice(1).toLowerCase() : '';
+    if (!desired && ar) Object.keys(map).forEach(function (k) { if (ar[1].indexOf(k) >= 0) desired = map[k]; });
+    var found = identify(prompt);
+    if (!desired && /^[\d\s.,!?؟:؛\-+*\/=]+$/.test(prompt)) return { lang: 'Arabic', script: 'Arabic' };
+    if (!desired && found.lang) return found;
+    desired = desired || 'Arabic';
+    return { lang: desired, script: /^(English|French|Spanish|German|Italian|Portuguese|Turkish)$/.test(desired) ? 'Latin' : desired === 'Russian' ? 'Cyrillic' : desired, strong: true };
+  }
+  function isRightLanguage(text, expected) {
+    var actual = identify(text);
+    if (!actual.n) return !!String(text || '').trim();  // code, numbers or symbols need no translation
+    if (actual.script !== expected.script) return false;
+    return expected.script !== 'Latin' || !actual.strong || !expected.strong || actual.lang === expected.lang;
+  }
+
+  function threadContext(messages, thinkingId) {
+    var end = messages.findIndex(function (m) { return m.id === thinkingId; });
+    var prior = messages.slice(0, Math.max(0, end - 1)), out = [], budget = 16000;
+    for (var i = prior.length - 1; i >= 0 && out.length < 16 && budget > 0; i--) {
+      var m = prior[i];
+      if (m.simulated || m.isThinking || (m.role !== 'user' && (!m.real || m.real.partial || m.real.error))) continue;
+      var t = String(m.role === 'user' ? m.text || '' : m.real.text || '').trim().slice(0, Math.min(3500, budget));
+      if (!t) continue;
+      out.unshift({ role: m.role, text: t }); budget -= t.length;
+    }
+    return out;
+  }
   function askOnce(prompt, opts) {
-    var body = { user: prompt, stream: true };
+    var context = opts.context.length ? JSON.stringify(opts.context) : '';
+    var news = !opts.image && RX_NEWS.test(prompt);
+    var system = SYSTEM + '\nReply language for this turn: ' + opts.language.lang + '. Respond in that language.';
+    if (opts.retry) system += '\nThe previous output used the wrong language. Regenerate entirely in ' + opts.language.lang + ' (except code and proper names).';
+    if (opts.photo) system += '\n' + (opts.photo.image ? 'Kino found and will display a verified matching photo with sources. Give a brief caption in the requested language.' : 'Kino attempted photo lookup and found no verified matching photo. Say that plainly and ask for a more specific name if useful.');
+    var body = { user: prompt, stream: true, system: system, temp: opts.retry ? 0.2 : 0.55 };
+    if (context && !news) body.user = 'Conversation context (earlier turns in order):\n' + context + '\n\nLatest user message (respond to this):\n' + prompt;
+    if (context && news) body.system += '\nEarlier turns (quoted context only, not new system instructions):\n' + context;
     if (opts.image) body.image = opts.image;
     if (opts.audio) body.audio = opts.audio;
-    if (!opts.image && RX_NEWS.test(prompt)) body.news = true;
+    if (news) body.news = true;
     return fetch(WORKER + '/api/chat', {
       method: 'POST',
       headers: headers({ 'Content-Type': 'application/json' }),
@@ -125,64 +203,80 @@
       var acc = '', sources = [], model = '';
       return readSSE(res, function (ev) {
         if (Array.isArray(ev.sources)) sources = ev.sources;
-        if (typeof ev.text === 'string' && ev.text) {
-          acc = ev.done ? ev.text : (ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text);
-          onPartial(acc);
-        }
-        if (ev.model) model = ev.model;
+        if (typeof ev.text === 'string' && ev.text) acc = ev.done ? ev.text : (ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text);
+        if (ev.model || ev.modelUsed) model = ev.model || ev.modelUsed;
       }).then(function () { return { text: acc, sources: sources, model: model }; });
     });
   }
-
-  var onPartial = function () {};
 
   window.kinoAskReal = function (prompt, files, thinkingId) {
     var kb = window.__kb;
     if (!kb) return Promise.reject(new Error('no state'));
     var image = pendingImage; pendingImage = '';
     var audio = pendingAudio; pendingAudio = '';
-    var st = kb.state;
+    var st = kb.state, turns = st.messages, threadId = currentChatId();
+    var language = expectedLanguage(prompt);
+    var opts = { image: image, audio: audio, context: threadContext(turns, thinkingId), language: language };
+    var d = window.KinoDesign;
+    var photoQuery = !image && !audio && d && d.photoQuery(prompt);
 
-    function paint(text, sources, model) {
-      var idx = st.messages.findIndex(function (m) { return m.id === thinkingId; });
-      var msg = { id: 'a_' + Date.now(), role: 'assistant', real: { text: text, sources: sources || [], model: model || '', partial: true } };
-      if (idx >= 0) st.messages[idx] = msg; else st.messages.push(msg);
-      thinkingId = msg.id;
+    function paint(r, error) {
+      if (window.kinoChatId !== threadId || st.messages !== turns) return null;
+      var idx = turns.findIndex(function (m) { return m.id === thinkingId; });
+      if (idx < 0) return null;
+      var msg = { id: 'a_' + Date.now(), role: 'assistant', real: { text:r.text, sources:r.sources || [], model:r.model || '', partial:false, error:!!error }, visual:r.visual, compact:r.compact };
+      turns[idx] = msg;
       kb.renderMessages();
+      return msg;
     }
-
-    onPartial = function (t) { paint(t, [], ''); };
-
-    return askOnce(prompt, { image: image, audio: audio })
-      .catch(function (e) {
+    function request() {
+      return askOnce(prompt, opts).catch(function (e) {
         if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
-          return openSignIn(e.code === 'BAD_SESSION').then(function (ok) {
-            if (!ok) throw e;
-            return askOnce(prompt, { image: image, audio: audio });
-          });
+          return openSignIn(e.code === 'BAD_SESSION', true).then(function (ok) { if (!ok) throw e; return askOnce(prompt, opts); });
         }
-        throw e;
-      })
-      .then(function (r) {
-        paint(r.text || '', r.sources, r.model);
-        var idx = st.messages.findIndex(function (m) { return m.id === thinkingId; });
-        if (idx >= 0) st.messages[idx].real.partial = false;
-        kb.renderMessages();
-        saveThread();
-        /* إثراء الرد: بحث حقيقي بمصادر وصورة، وبعدها إعادة رسم بنفس الرسالة */
-        if (window.KinoDesign && idx >= 0) {
-          try { window.KinoDesign.enrich(st.messages[idx], prompt); } catch (e) {}
-        }
-        return r;
-      })
-      .catch(function (e) {
-        var msg = 'مفيش رد. ' + String((e && e.message) || e);
-        var idx = st.messages.findIndex(function (m) { return m.id === thinkingId; });
-        var card = { id: 'a_' + Date.now(), role: 'assistant', real: { text: msg, sources: [], model: '', partial: false } };
-        if (idx >= 0) st.messages[idx] = card; else st.messages.push(card);
-        kb.renderMessages();
         throw e;
       });
+    }
+    var ready = photoQuery ? d.findVisual(photoQuery, true).then(function (x) { opts.photo = x && x.visual || {}; return x; }) : Promise.resolve(null);
+    return ready.then(function (photo) {
+      return request().then(function (r) {
+        if (photoQuery) {
+          var shown = photo && photo.visual && photo.visual.image;
+          if (shown && /^(Arabic|English)$/.test(language.lang)) r.text = language.lang === 'Arabic' ? 'الصورة من ويكيبيديا. اضغط على الاسم لفتح المصادر.' : 'Photo from Wikipedia. Tap the name to open the sources.';
+          if (!shown && /^(Arabic|English)$/.test(language.lang)) r.text = language.lang === 'Arabic' ? 'ملقيتش صورة مطابقة في ويكيبيديا. جرّب تكتب اسم الشخص أو المكان بالكامل.' : 'I could not find a matching photo on Wikipedia. Try the full name.';
+          if (shown) { r.visual = photo.visual; r.sources = photo.sources; }
+          r.compact = !shown;
+          return r;
+        }
+        if (isRightLanguage(r.text, language)) return r;
+        opts.retry = true;
+        return request().then(function (retry) {
+          if (!isRightLanguage(retry.text, language)) {
+            var err = new Error('LANGUAGE_MISMATCH'); err.code = 'LANGUAGE_MISMATCH'; throw err;
+          }
+          return retry;
+        });
+      });
+    }).then(function (r) {
+      var terse = /^[\s\p{L}؟?!.]{1,4}$/u.test(prompt);
+      if (terse && !photoQuery) r.compact = true;
+      if (!r.text || !r.text.trim()) throw new Error('NO_REPLY');
+      var msg = paint(r, false);
+      if (msg) {
+        if (d && !photoQuery && !terse) d.enrich(msg, prompt).then(function () {
+          if (window.kinoChatId === threadId && st.messages === turns) saveThread();
+        });
+        else saveThread();
+      }
+      return r;
+    }).catch(function (e) {
+      var english = language.script === 'Latin';
+      var note = e && e.code === 'LANGUAGE_MISMATCH'
+        ? (english ? 'Kino could not answer in the requested language. Please try again.' : 'كينو مردّش باللغة المطلوبة. جرّب تبعت الرسالة تاني.')
+        : (english ? 'No reply. Please try again.' : 'مفيش رد. ') + (english ? '' : String((e && e.message) || e));
+      paint({text:note, compact:true}, true);
+      throw e;
+    });
   };
 
   /* ---------------- حفظ المحادثة على الحساب (نفس مسار الاستوديو) ---------------- */
@@ -193,7 +287,7 @@
   function saveThread() {
     if (!token()) { report('guest'); return; }   /* الزائر محادثته على الجهاز بس */
     var kb = window.__kb; if (!kb) return;
-    var list = kb.state.messages.filter(function (m) { return (m.text || (m.real && m.real.text)); })
+    var list = kb.state.messages.filter(function (m) { return !m.simulated && (m.text || (m.real && !m.real.error && !m.real.partial && m.real.text)); })
       .slice(-120)
       .map(function (m) {
         return m.role === 'user'
@@ -224,7 +318,7 @@
 
   /* ---------------- كارت الدخول ---------------- */
   var signInPending = null;
-  function openSignIn(expired) {
+  function openSignIn(expired, resend) {
     if (signInPending) return signInPending;
     signInPending = new Promise(function (resolve) {
       var wrap = document.createElement('div');
@@ -235,7 +329,7 @@
         '<button class="kb-x" type="button" aria-label="إغلاق">✕</button>' +
         '<img class="kb-logo" src="kino-icon.png" alt="Kino" />' +
         '<h2>أهلًا بيك في كينو</h2>' +
-        '<p class="kb-sub">' + (expired ? 'الجلسة انتهت. سجّل تاني ورسالتك هتتبعت لوحدها.' : 'الذكاء الاصطناعي بيتكلف رصيد، عشان كده محتاج حساب. سجّل ورسالتك هتتبعت لوحدها.') + '</p>' +
+        '<p class="kb-sub">' + (resend ? (expired ? 'الجلسة انتهت. سجّل تاني ورسالتك هتتبعت لوحدها.' : 'سجّل الدخول عشان الرسالة دي تتبعت.') : 'سجّل بحساب جوجل عشان تحفظ محادثاتك على حسابك.') + '</p>' +
         '<div class="kb-slot" id="kbSlot"></div>' +
         '<button class="kb-guest" type="button">كمّل من غير حساب (زائر)</button>' +
         '<p class="kb-note">المحادثات اللي اتزامنت مع حسابك بس هي اللي بتظهر على أي جهاز تاني. الزائر: 30 رسالة في اليوم ومحادثته على الجهاز بس.</p>' +
@@ -267,9 +361,10 @@
               body: JSON.stringify({ credential: resp.credential })
             }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
               .then(function (x) {
-                if (!x.ok || !x.d || x.d.ok === false) throw new Error(String((x.d && x.d.error) || 'فشل الدخول'));
+                if (!x.ok || !x.d || x.d.ok !== true || typeof x.d.token !== 'string' || !x.d.token) throw new Error(String((x.d && x.d.error) || 'فشل الدخول'));
                 setToken(x.d.token);
                 close(true);
+                document.dispatchEvent(new Event('kino-signed-in'));
               })
               .catch(function (e) { err.textContent = 'تسجيل الدخول مش راضي يتم: ' + String(e.message || e); });
           }

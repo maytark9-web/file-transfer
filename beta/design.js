@@ -102,6 +102,7 @@
     var el = $('welcomeScreen');
     if (!el) return;
     el.className = 'k-poster animate-fade-up my-5 shadow-2xl';
+    el.setAttribute('data-k-overlay','welcome');
     el.removeAttribute('style');
     el.innerHTML =
       '<div class="k-poster__art" aria-hidden="true"><img src="' + ART.k + '" alt=""></div>' +
@@ -125,6 +126,7 @@
       '</div>';
     var start = el.querySelector('[data-k-start]');
     if (start) start.addEventListener('click', function () {
+      if (window.kinoSetSection) window.kinoSetSection('chat');
       var ta = $('promptTextarea'); if (ta) ta.focus();
       var pill = $('heroHeader'); if (pill) pill.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -142,7 +144,9 @@
   function paintUpdate(data) {
     var el = $('updatesScreen');
     if (!el) return;
-    el.className = 'k-update animate-fade-up my-5 shadow-2xl';
+    var wasHidden = el.classList.contains('hidden');
+    el.className = 'k-update animate-fade-up my-5 shadow-2xl' + (wasHidden ? ' hidden' : '');
+    el.setAttribute('data-k-overlay', 'updates');
     el.removeAttribute('style');
     var items = (data && data.items) || [];
     el.innerHTML =
@@ -170,7 +174,7 @@
     var back = $('backFromUpdatesBtn');
     if (back) back.addEventListener('click', function () {
       try { localStorage.setItem(SEEN_KEY, String((data && data.version) || '1')); } catch (e) {}
-      if (typeof window.kinoSetSection === 'function') window.kinoSetSection('welcome');
+      if (typeof window.kinoSetSection === 'function') window.kinoSetSection('chat');
     });
     if (typeof window.kinoRefreshAvatars === 'function') window.kinoRefreshAvatars();
     if (typeof window.kinoRefreshClock === 'function') window.kinoRefreshClock();
@@ -182,16 +186,13 @@
     return loadUpdates().then(function (data) {
       if (!data) return;
       paintUpdate(data);
-      var seen = '';
-      try { seen = localStorage.getItem(SEEN_KEY) || ''; } catch (e) {}
-      if (String(data.version) !== seen && typeof window.kinoSetSection === 'function') {
-        window.kinoSetSection('updates');
-      }
+
     });
   }
 
   /* ---------------- ويكيبيديا: بحث حقيقي بمصادر حقيقية ---------------- */
   var WIKI = 'https://ar.wikipedia.org/w/api.php';
+  var EN_WIKI = 'https://en.wikipedia.org/w/api.php';
   /* سؤال المستخدم مش عنوان موسوعة: نشيل كلمات السؤال قبل البحث */
   function searchQuery(p) {
     var q = String(p || '').replace(/[؟?.,!،:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -202,7 +203,7 @@
     return q.trim() || String(p || '').trim();
   }
   function wikiSearch(q) {
-    var url = WIKI + '?action=query&format=json&origin=*&generator=search' +
+    var url = (/\p{Script=Arabic}/u.test(q) ? WIKI : EN_WIKI) + '?action=query&format=json&origin=*&generator=search' +
       '&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=5' +
       '&prop=extracts|pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=1200' +
       '&exintro=1&explaintext=1&exsentences=4';
@@ -232,8 +233,9 @@
         });
         var p = pick || arr[0];
         if (!p || !p.extract) return null;
+        var match = toks.length ? toks.filter(function (k) { return norm(p.title).indexOf(k) >= 0; }).length / toks.length : 0;
         return {
-          title: String(p.title || ''),
+          title: String(p.title || ''), match: match,
           extract: String(p.extract || ''),
           image: p.thumbnail ? String(p.thumbnail.source || '') : '',
           pageUrl: String(p.fullurl || ''),
@@ -247,10 +249,12 @@
     return new Promise(function (resolve) {
       if (!src) return resolve('');
       var img = new Image();
+      var timer = setTimeout(function () { resolve(''); }, 5000);
       img.onload = function () {
+        clearTimeout(timer);
         resolve(img.naturalWidth >= img.naturalHeight ? 'landscape' : 'portrait');
       };
-      img.onerror = function () { resolve(''); };
+      img.onerror = function () { clearTimeout(timer); resolve(''); };
       img.src = src;
     });
   }
@@ -270,8 +274,8 @@
     var out = [], list = null, inFence = false, fence = [];
     function closeList() { if (list) { out.push('</' + list + '>'); list = null; } }
     function closeFence() {
-      out.push('<pre class="k-pre" dir="ltr" style="direction:ltr;text-align:left;unicode-bidi:isolate">' +
-        '<code style="display:block;direction:ltr;text-align:left;unicode-bidi:isolate">' + esc(fence.join('\n')) + '</code></pre>');
+      out.push('<div class="k-codeblock"><div class="k-copybar"><button type="button" class="k-copy-btn" data-k-copy aria-live="polite">كوبي</button></div><pre class="k-pre" dir="ltr" style="direction:ltr;text-align:left;unicode-bidi:isolate">' +
+        '<code style="display:block;direction:ltr;text-align:left;unicode-bidi:isolate">' + esc(fence.join('\n')) + '</code></pre></div>');
       inFence = false; fence = [];
     }
     lines.forEach(function (raw) {
@@ -341,9 +345,10 @@
     var t = String(text || '').trim();
     if (t.length < 24) return false;                 /* رد فاضي أو رسالة خطأ */
     /* سلام/دردشة قصيرة: مش سؤال معرفة، تفضل على كارت الفن */
+    if (/(الرسالة السابقة|الرسالة اللي فاتت|قلت(?:ها|ه)? لك|قلتها لك|في الكلام ده|earlier message|previous message|i told you)/i.test(p)) return false;
     if (/^(السلام|سلام|ازيك|إزيك|عامل ايه|صباح|مساء|شكرا|شكراً|تسلم|تمام|ماشي|اوك|أوك|hello|hi|hey|thanks)/i.test(p) && t.length < 180) return false;
     /* سؤال معرفة قصير لازم يتأثر برضه: البوستر الكامل للردود القصيرة */
-    var looksQuestion = /[؟?]/.test(p) || /^(من|ما|ماذا|ايه|إيه|مين|امتى|إمتى|فين|أين|ازاي|إزاي|ليه|لماذا|كم|هل|كيف|متى|عرفني|احكي|اشرح|قول لي)\b/.test(p);
+    var looksQuestion = /[؟?]/.test(p) || /^(من|ما|ماذا|ايه|إيه|مين|امتى|إمتى|فين|أين|ازاي|إزاي|ليه|لماذا|كم|هل|كيف|متى|عرفني|احكي|اشرح|قول لي)(?:\s|$)/.test(p);
     if (looksQuestion) return true;
     return t.length >= 180;
   }
@@ -365,7 +370,7 @@
     return '<div class="k-code animate-fade-up" data-msg-id="' + msg.id + '">' +
       '<div class="k-code__head"><span>KINO<span class="k-dot">.</span> CODE</span><span>CHARACTER · 4–7s</span></div>' +
       '<div class="k-code__grid">' +
-        '<div class="k-code__stage">' +
+        '<div class="k-code__stage" data-k-overlay="statue" data-msg-id="' + msg.id + '">' +
           '<div class="k-halo"></div>' +
           '<div class="k-statue" data-k-statue="' + msg.id + '"><img src="' + ART.statues[0].src + '" alt=""></div>' +
           '<div class="k-code__label" data-k-statue-label="' + msg.id + '">' + esc(ART.statues[0].label) + '</div>' +
@@ -382,7 +387,7 @@
 
   function fullBleed(msg, v, text, model, srcBtn) {
     var paras = paragraphs(text).slice(0, 4);
-    return '<div class="k-full animate-fade-up" data-msg-id="' + msg.id + '">' +
+    return '<div class="k-full animate-fade-up" data-k-overlay="portrait" data-msg-id="' + msg.id + '">' +
       '<div class="k-full__art" aria-hidden="true"><img src="' + esc(v.image) + '" alt=""></div>' +
       '<div class="k-full__body">' +
         headRow(model, srcBtn) +
@@ -395,7 +400,7 @@
 
   function searchCard(msg, v, text, model, srcBtn) {
     var paras = paragraphs(text).slice(0, 4);
-    return '<div class="k-search animate-fade-up" data-msg-id="' + msg.id + '">' +
+    return '<div class="k-search animate-fade-up" ' + (v.image ? 'data-k-overlay="landscape" ' : '') + 'data-msg-id="' + msg.id + '">' +
       '<div class="k-search__grid">' +
         '<div class="k-search__text">' +
           headRow(model, srcBtn) +
@@ -412,7 +417,7 @@
 
   function artCard(msg, text, model, srcBtn) {
     var c = ART_CARDS[hash(String(text).slice(0, 40)) % ART_CARDS.length];
-    return '<div class="k-art animate-fade-up" data-msg-id="' + msg.id + '">' +
+    return '<div class="k-art animate-fade-up" data-k-overlay="art" data-msg-id="' + msg.id + '">' +
       '<div class="k-art__bg" aria-hidden="true"><img src="' + ART.bg[c.key] + '" alt=""></div>' +
       '<div class="k-art__scrim" style="background:' + c.scrim + '"></div>' +
       '<div class="k-art__body">' +
@@ -428,6 +433,8 @@
     var srcs = Array.isArray(r.sources) ? r.sources : [];
     var model = r.model || '';
     var btn = srcButton(msg, srcs.length);
+    if (!text.trim() && !msg.visual) return '';
+    if (msg.compact) return '<div class="kb-compact-reply">' + headRow(model, btn) + md(text) + '</div>';
     var code = extractCode(text);
     if (code) return codeCard(msg, code, text, model, btn);
     var v = msg.visual;
@@ -441,34 +448,42 @@
   }
 
   /* ---------------- إثراء الرد بمصادر وصورة حقيقية ---------------- */
-  var enrichQueue = {};
-
-  function enrich(msg, prompt) {
-    if (!msg || !msg.real || msg.visual || enrichQueue[msg.id]) return Promise.resolve();
-    if (!looksLikeLookup(prompt, msg.real.text)) return Promise.resolve();
-    if (extractCode(msg.real.text)) return Promise.resolve();
-    enrichQueue[msg.id] = true;
-    return wikiSearch(searchQuery(prompt)).then(function (w) {
-      if (!w) { msg.visual = { failed: true }; return; }
-      var srcs = (msg.real.sources || []).slice();
-      (w.all || []).forEach(function (a) {
-        if (a.url && !srcs.some(function (s) { return s.url === a.url; })) {
-          srcs.push({ title: a.title, url: a.url, source: 'ويكيبيديا' });
-        }
-      });
-      msg.real.sources = srcs;
+  function photoQuery(prompt) {
+    var p = String(prompt || '').trim();
+    if (/[\n]/.test(p) || p.length > 160) return '';
+    var m = /^(?:(?:هات|وريني|اعرض(?: لي)?|أرني|ممكن|عايز|أريد)\s+)?(?:لي\s+)?(?:صورة|صوره|صور)\s+(?:لـ\s*)?(.+)$/iu.exec(p)
+      || /^(?:show me |find me |find |give me )?(?:a |the )?(?:photo|picture|image) of (.+)$/i.exec(p);
+    return m ? searchQuery(m[1]).replace(/^ل(?=ال)/, '').trim() : '';
+  }
+  function findVisual(q, exactPhoto) {
+    return wikiSearch(q).then(function (w) {
+      if (!w || (exactPhoto && (!w.image || w.match < 1))) return null;
       return imageOrientation(w.image).then(function (o) {
-        msg.visual = {
+        if (exactPhoto && !o) return null;
+        var goodImage = o ? w.image : '';
+        return { visual: {
           title: w.title,
-          subtitle: 'ويكيبيديا · ' + w.title,
-          image: w.image,
-          pageUrl: w.pageUrl,
-          orientation: o || (w.image ? 'landscape' : '')
-        };
+          subtitle: (/\p{Script=Arabic}/u.test(q) ? 'ويكيبيديا' : 'Wikipedia') + ' · ' + w.title,
+          image: goodImage, pageUrl: w.pageUrl, orientation: o
+        }, sources: (w.all || []).filter(function (a) { return !!a.url; }).map(function (a) {
+          return {title:a.title, url:a.url, source:'Wikipedia'};
+        }) };
       });
-    }).then(function () {
+    });
+  }
+  var enrichQueue = new Set();
+  function enrich(msg, prompt) {
+    if (!msg || !msg.real || msg.visual || enrichQueue.has(msg.id)) return Promise.resolve();
+    if (!looksLikeLookup(prompt, msg.real.text) || extractCode(msg.real.text)) return Promise.resolve();
+    enrichQueue.add(msg.id);
+    return findVisual(searchQuery(prompt), false).then(function (x) {
+      if (!x || !x.visual) return;
+      var srcs = (msg.real.sources || []).slice();
+      x.sources.forEach(function (a) { if (!srcs.some(function (s) { return s.url === a.url; })) srcs.push(a); });
+      msg.real.sources = srcs;
+      msg.visual = x.visual;
       if (typeof window.kinoRerender === 'function') window.kinoRerender();
-    }).catch(function () { msg.visual = { failed: true }; });
+    }).catch(function () {}).finally(function () { enrichQueue.delete(msg.id); });
   }
 
   /* ---------------- المصادر ---------------- */
@@ -522,8 +537,74 @@
     });
   }
 
+  var cleanPhotos = new Map();
+  function overlayKey(card) { return card.dataset.kOverlay + ':' + (card.dataset.msgId || 'page'); }
+  function photoOnly(card, clear) {
+    var key = overlayKey(card);
+    if (clear) cleanPhotos.set(key, true); else cleanPhotos.delete(key);
+    if (cleanPhotos.size > 150) cleanPhotos.delete(cleanPhotos.keys().next().value);
+    card.classList.toggle('kb-photo-only', clear);
+    card.querySelectorAll('.k-full__body,.k-search__text,.k-art__body,.k-poster__body,.k-update__body,.k-code__label').forEach(function (content) { content.inert = clear; });
+  }
+  function wireOverlays() {
+    var lastTap = null, lastTouchToggle = 0;
+    function target(event) {
+      if (!event.target.closest || event.target.closest('button,a,input,select,textarea')) return null;
+      var card = event.target.closest('[data-k-overlay]');
+      if (!card) return null;
+      if (card.dataset.kOverlay === 'landscape' && !event.target.closest('.k-search__media')) return null;
+      return card;
+    }
+    document.addEventListener('pointerup', function (e) {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      var card = target(e), now = performance.now();
+      if (!card) { lastTap = null; return; }
+      if (lastTap && lastTap.card === card && now - lastTap.at <= 365 && Math.hypot(lastTap.x-e.clientX, lastTap.y-e.clientY) <= 28) {
+        lastTap = null; lastTouchToggle = now;
+        photoOnly(card, !card.classList.contains('kb-photo-only'));
+      } else lastTap = {card:card, at:now, x:e.clientX, y:e.clientY};
+    });
+    document.addEventListener('pointercancel', function () { lastTap = null; });
+    document.addEventListener('dblclick', function (e) {
+      if (lastTouchToggle && performance.now() - lastTouchToggle < 500) return;
+      var card = target(e);
+      if (card) { e.preventDefault(); photoOnly(card, !card.classList.contains('kb-photo-only')); }
+    });
+  }
+  wireOverlays();
+
+  function copyFallback(text, button) {
+    var field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(field);
+    field.select(); field.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    field.remove(); button.focus({preventScroll:true});
+    return ok;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-k-copy]');
+    if (!b) return;
+    var code = b.closest('.k-codeblock').querySelector('pre code');
+    if (!code) return;
+    var text = code.textContent;
+    var perform = (navigator.clipboard && navigator.clipboard.writeText)
+      ? navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return copyFallback(text, b); })
+      : Promise.resolve(copyFallback(text, b));
+    perform.then(function (ok) {
+      clearTimeout(b.kinoCopyTimeout);
+      b.textContent = ok ? 'تم النسخ' : 'النسخ ما تمّش';
+      b.classList.toggle('is-copied', ok);
+      b.kinoCopyTimeout = setTimeout(function () { b.textContent = 'كوبي'; b.classList.remove('is-copied'); }, 1700);
+    });
+  });
+
   function hydrate(root) {
     var scope = root || document;
+    scope.querySelectorAll('[data-k-overlay]').forEach(function (card) { if (cleanPhotos.has(overlayKey(card))) photoOnly(card, true); });
     Array.prototype.forEach.call(scope.querySelectorAll('[data-k-src]'), function (b) {
       if (b.getAttribute('data-k-bound') === '1') return;
       b.setAttribute('data-k-bound', '1');
@@ -553,6 +634,8 @@
     answerHtml: answerHtml,
     hydrate: hydrate,
     enrich: enrich,
+    photoQuery: photoQuery,
+    findVisual: findVisual,
     setTier: setTier,
     refreshTier: refreshTier,
     openSources: openSources,

@@ -48,6 +48,8 @@
   var acct = { plan: '', used: 0, limit: 0, liveLeft: 0, liveLimit: 0, guest: true, name: '', email: '', loaded: false, expired: false };
 
   function paintAccount() {
+    var signIn = $('betaGoogleSignIn');
+    if (signIn) signIn.hidden = acct.loaded && !acct.guest && !acct.expired;
     var el = $('kbAccountStrip');
     if (!el || !acct.loaded) return;
     var who = acct.expired ? 'الجلسة مش صالحة — زائر' : acct.guest ? 'زائر — من غير حساب' : (acct.name || acct.email || 'حساب مسجّل');
@@ -245,8 +247,10 @@
   document.addEventListener('kino-save-state', function (e) {
     var d = e.detail || {};
     showSaveState(d.kind, d.data);
-    if (d.kind === 'saved' || d.kind === 'guest') { saveLocalThread(); refreshAccount(); }
+    if (d.kind === 'saved' || d.kind === 'guest' || d.kind === 'failed') { saveLocalThread(); refreshAccount(); }
   });
+
+  document.addEventListener('kino-signed-in', function () { checkSession(); refreshAccount(); if (window.KinoDesign) window.KinoDesign.refreshTier(); });
 
   /* =======================================================================
      2.5) نسخة على الجهاز: نفس سلوك الاستوديو — المحادثة مابتضيعش لو الصفحة اتحدثت
@@ -257,12 +261,13 @@
     var k = kb(); if (!k) return;
     try {
       var msgs = k.state.messages.filter(function (m) {
-        return (m.text && String(m.text).trim()) || (m.real && String(m.real.text || '').trim());
+        return !m.simulated && ((m.text && String(m.text).trim()) || (m.real && !m.real.partial && !m.real.error && String(m.real.text || '').trim()));
       }).slice(-60).map(function (m) {
         if (m.role === 'user') return { role: 'user', text: String(m.text || '').slice(0, 4000) };
         return {
           role: 'assistant',
           text: String((m.real && m.real.text) || '').slice(0, 4000),
+          compact: !!m.compact, visual: m.visual && !m.visual.failed ? m.visual : null,
           sources: ((m.real && m.real.sources) || []).slice(0, 8).map(function (x) {
             return { title: String((x && x.title) || ''), url: String((x && x.url) || '') };
           })
@@ -292,10 +297,11 @@
     k.state.messages = o.messages.map(function (m, i) {
       if (m.role === 'user') return { id: 'l_u_' + i, role: 'user', text: String(m.text || '') };
       return {
-        id: 'l_a_' + i, role: 'assistant',
+        id: 'l_a_' + i, role: 'assistant', compact: !!m.compact, visual: m.visual && /^https:\/\/(?:[a-z-]+\.)?wikimedia\.org\//i.test(m.visual.image || '') ? m.visual : null,
         real: { text: String(m.text || ''), sources: Array.isArray(m.sources) ? m.sources : [], model: '', partial: false }
       };
     });
+    k.state.activeSection = 'chat';
     k.renderMessages();
     return true;
   }

@@ -185,3 +185,33 @@
 /* emoji fallback so 👋 ✨ render */
 .k-copy,.k-update__list,.k-update__under,.k-full__details,.k-search__details,.k-art__text,
 .k-md-ul li,.k-md-ol li,.k-md-h,.k-code__intro{font-family:'Cairo','Inter','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji','Segoe UI Symbol',system-ui,sans-serif;}
+
+/* Beta starts in the chat; the prior header and account strip live in Settings. */
+.kb-beta-nav{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:9px 0 3px;}
+.kb-settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 10px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-base);color:var(--text-primary);font-size:13px;font-weight:800;cursor:pointer;}
+.kb-settings-btn[hidden],.kb-settings-signin[hidden]{display:none;}
+#betaSettings{margin:auto;width:min(calc(100% - 24px),560px);max-height:calc(100dvh - 24px);overflow:auto;padding:16px;color:var(--text-primary);background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:21px;box-shadow:0 24px 90px #0007;}
+#betaSettings::backdrop{background:#18070c9c;}
+.kb-settings-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;}
+.kb-settings-head h2{font-size:20px;font-weight:900;}
+.kb-settings-signin{padding:8px 14px;border:1px solid #d4c4c8;background:#fff;color:#18060c;border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;}
+.kb-user-row{display:flex;justify-content:flex-end;align-items:flex-start;min-width:0;}
+.kb-user-bubble{width:fit-content;max-width:85%;height:auto;min-height:0;padding:10px 14px;border-radius:17px;color:white;overflow-wrap:anywhere;box-shadow:0 4px 9px #6d011a26;}
+.kb-compact-reply{width:fit-content;max-width:100%;min-width:min(160px,100%);border-radius:17px;padding:10px 14px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-primary);overflow-wrap:anywhere;}
+.kb-compact-reply .k-row{margin-bottom:4px;}
+.k-code .k-code__text{background:#0b0b0d;color:#fff;overflow-wrap:anywhere;}
+.k-code .k-code__intro,.k-code .k-code__title{color:#fff;}
+.k-code .k-pre{direction:ltr;text-align:left;}
+[data-k-overlay]{touch-action:manipulation;}
+.kb-photo-only :is(.k-full__body,.k-art__body,.k-poster__body,.k-update__body,.k-art__scrim){visibility:hidden;}
+.kb-photo-only :is(.k-full__art,.k-poster__art,.k-update__art)::after{display:none;}
+.kb-photo-only :is(.k-poster__art,.k-update__art) img{mix-blend-mode:normal;opacity:1;}
+.k-search.kb-photo-only .k-search__grid{display:block;}
+.k-search.kb-photo-only .k-search__text{display:none;}
+.k-search.kb-photo-only .k-search__media{aspect-ratio:16/9;min-height:0;}
+.k-search.kb-photo-only .k-search__media img{object-fit:contain;background:#000;}
+.kb-photo-only .k-code__label{visibility:hidden;}
+.k-copybar{display:flex;justify-content:flex-end;min-height:28px;margin-top:9px;}
+.k-copy-btn{padding:4px 12px;border-radius:10px;font-size:12px;font-weight:800;background:#6d011a;color:#fff;border:1px solid #e78fa4;cursor:pointer;}
+.k-copy-btn:hover,.k-copy-btn:focus-visible{background:#8b1538;outline:2px solid #ffc2cf;outline-offset:2px;}
+.k-copy-btn.is-copied{background:#fff;color:#6d011a;}
