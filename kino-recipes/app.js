@@ -89,16 +89,33 @@
       var id = cp.getAttribute('data-copy');
       var it = state.items.filter(function (x) { return String(x.id) === id; })[0];
       if (!it) return;
-      var txt = it.snippet;
-      var done = function () { toast('اتنسخ'); cp.textContent = 'تم ✓'; setTimeout(function () { cp.textContent = 'كوبي'; }, 1600); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { fallback(txt, done); });
-      else fallback(txt, done);
+      copyText(it.snippet, cp);
+      return;
     }
   });
-  function fallback(txt, done) {
-    var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { toast('انسخ يدوي'); }
-    document.body.removeChild(ta);
+  function copyText(txt, btn) {
+    var settled = false;
+    var ok = function (good) {
+      if (settled) return;
+      settled = true;
+      if (good) { toast('اتنسخ'); btn.textContent = 'تم ✓'; setTimeout(function () { btn.textContent = 'كوبي'; }, 1600); }
+      else toast('انسخ يدوي: علّم الكود واعمل كوبي');
+    };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+      document.body.appendChild(ta); ta.select();
+      var good = false;
+      try { good = document.execCommand('copy'); } catch (e) { good = false; }
+      document.body.removeChild(ta);
+      ok(good);
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { ok(true); }, function () { fallback(); });
+        setTimeout(function () { if (!settled) fallback(); }, 600);
+      } else fallback();
+    } catch (e) { fallback(); }
   }
   $('q').addEventListener('input', function (e) { state.q = e.target.value; render(); });
 
