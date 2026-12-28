@@ -741,8 +741,8 @@
    "lic": "خدمة تجارية (Free/Hobby/Pro)",
    "comm": "yes",
    "attr": "no",
-   "free": "خطة Free مجانية بدون حد للمشاهدين، لكن التصدير بيطلع عليه watermark؛ Hobby 12$/شهر بيشيله",
-   "snippet": "<script type=\"module\" src=\"https://unpkg.com/@splinetool/viewer@1/build/spline-viewer.js\"></script>\n<spline-viewer url=\"https://prod.spline.design/xxxxx/scene.splinecode\"></spline-viewer>",
+   "free": "خطة Free: مجانية بدون حد للمشاهدين، بس تصدير الويب بيطلع عليه watermark؛ Hobby 12$/شهر بيشيله",
+   "snippet": "<script type=\"module\" src=\"https://unpkg.com/@splinetool/viewer@1/build/viewer.js\"></script>\n<spline-viewer url=\"https://prod.spline.design/xxxxx/scene.splinecode\"></spline-viewer>",
    "lang": "html",
    "server": false,
    "when": "لما عايز مشهد 3D جاهز بتحرير بصري من غير كود three.js.",
@@ -1116,7 +1116,7 @@
    "comm": "yes",
    "attr": "no",
    "free": "النسخة القياسية مجانية للاستخدام التجاري؛ بلجنز Premium بفلوس",
-   "snippet": "<div id=\"cal\"></div>\n<script src=\"https://cdn.jsdelivr.net/npm/fullcalendar@6/index.global.min.js\"></script>\n<script>document.addEventListener('DOMContentLoaded',()=>{new FullCalendar.Calendar(document.getElementById('cal'),{initialView:'dayGridMonth',events:[{title:'حصة',date:'2026-12-29'}]}).render()});</script>",
+   "snippet": "<link href=\"https://cdn.jsdelivr.net/npm/fullcalendar@6/index.global.min.css\" rel=\"stylesheet\">\n<div id=\"cal\"></div>\n<script src=\"https://cdn.jsdelivr.net/npm/fullcalendar@6/index.global.min.js\"></script>\n<script>document.addEventListener('DOMContentLoaded',()=>{new FullCalendar.Calendar(document.getElementById('cal'),{initialView:'dayGridMonth',events:[{title:'حصة',date:'2026-12-29'}]}).render()});</script>",
    "lang": "html",
    "server": false,
    "when": "لما محتاج تقويم حقيقي (مواعيد، حجوزات، أحداث) مش مجرد جدول.",
@@ -1479,7 +1479,7 @@
    "when": "الاختيار العملي لموقع مصري بيبيع للمصريين: كروت ومحافظ وتقسيط في بوابة واحدة.",
    "url": "https://paymob.com.eg/",
    "src": "https://origin.paymob.com/en/pricing",
-   "note": "محتاج حساب تاجر وموافقة Paymob (بيطلبوا مستندات المنشأة/الهوية). المفاتيح على السيرفر بس. أسعار الصفحة: 2.75%+3 جنيه، مفيش رسوم شهرية."
+   "note": "محتاج حساب تاجر وموافقة Paymob. Paymob مش ناشرة قائمة المستندات على صفحة ثابتة (صفحة الأسئلة بتتحمّل بجافاسكربت)؛ مصادر مستقلة بتقول إنهم بيقبلوا فريلانسرز بالرقم القومي، بس ده مش متأكد من مصدر رسمي — اسألهم قبل ما تبدأ. المفاتيح على السيرفر بس. 2.75%+3 جنيه، مفيش رسوم شهرية، تسوية أسبوعية."
   },
   {
    "id": "P2",
@@ -1496,7 +1496,7 @@
    "when": "لما محتاج تقبض كاش من عملاء مش عندهم كارت — فوري هو الحل الواسع في مصر.",
    "url": "https://fawry.com/",
    "src": "https://fawrydigital.com/pricing",
-   "note": "محتاج حساب تاجر (سجل تجاري/بطاقة ضريبية وحساب بنكي) وموافقة Fawry. الأرقام من صفحة أسعار Fawry Digital — راجعها معهم قبل التعاقد."
+   "note": "محتاج منشأة مسجلة: سجل تجاري + بطاقة ضريبية + حساب بنكي باسم المنشأة (حسب أدلة مستقلة، لأن صفحة Fawry نفسها مش بتنشر القائمة). يعني مش مناسب لطالب لسه معندوش شركة. أرقام الخطة من صفحة أسعار Fawry Digital — راجعها معاهم قبل التعاقد."
   },
   {
    "id": "P3",
