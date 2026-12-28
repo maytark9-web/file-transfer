@@ -3,12 +3,14 @@
    ولو النت وقع بيرجع للنسخة المخزنة. النسخة القديمة كانت بتجيب الملفات من التخزين
    الأول على طول، يعني أي تحديث للصفحة ماكانش بيوصل، وصفحة جديدة مع ملف جافاسكريبت
    قديم = شاشة فاضية. الـ API مابيتخزنش أبداً. */
-const CACHE = 'kino-shell-v2';
+const CACHE = 'kino-shell-v3';
 const SHELL = [
   '/studio/', '/studio/index.html',
   '/studio/shell.css', '/studio/style.css',
   '/auth.js', '/signin-card.css', '/offline/',
-  '/settings/', '/settings/settings.js', '/settings/settings.css'
+  '/settings/', '/settings/settings.js', '/settings/settings.css',
+  '/kino-skills/', '/kino-skills/style.css', '/kino-skills/app.js',
+  '/kino-skills/runtime.js', '/kino-skills/zip.js', '/kino-skills/docgen.js'
 ];
 const NET_TIMEOUT = 6000;
 
