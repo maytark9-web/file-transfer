@@ -383,11 +383,47 @@
     } catch (e) { return ''; }
   }
 
+  /* وصفات التكامل: خدمات جاهزة (دفع، تسجيل دخول، إيميل، صور، خطوط، رسوم، صوت...) */
+  var RECIPE_API = 'https://kino-skills-api.pages.dev/api/recipes';
+  var RECIPE_RX = /(دفع|سلة|اشتراك|شراء|payment|stripe|paymob|fawry|فوري|بيموب|كاش عند الاستلام|تسجيل دخول|تسجيل|لوجين|login|sign ?in|auth|إيميل|ايميل|email|رسالة|فورم|form|تواصل|contact|قاعدة بيانات|داتابيز|database|supabase|firebase|appwrite|pocketbase|clerk|صور|image|أيقون|ايقون|icons|خطوط|font|chart|رسم بياني|خريطة|map|slider|سلايدر|فيديو|video|صوت|audio|موسيقى|أنيميشن|انيميشن|animation|avatar|أفاتار|toast|markdown|syntax|نسخ كود)/i;
+  function recipeBlock(prompt) {
+    var text = String(prompt || '');
+    if (!RECIPE_RX.test(text)) return Promise.resolve('');
+    var q = (text.match(RECIPE_RX) || [''])[0];
+    return fetch(RECIPE_API + '?q=' + encodeURIComponent(q) + '&limit=3', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var items = (j && j.items || []).slice(0, 3);
+        if (!items.length) return '';
+        return Promise.all(items.map(function (it) {
+          return fetch(RECIPE_API + '?id=' + encodeURIComponent(it.id), { cache: 'force-cache' })
+            .then(function (r) { return r.json(); }).catch(function () { return null; });
+        })).then(function (full) {
+          var out = '[وصفات جاهزة من مكتبة Kino — خدمات حقيقية بكود شغّال]\n';
+          var n = 0;
+          full.forEach(function (r) {
+            if (!r || !r.ok) return;
+            n++;
+            out += '\n### ' + r.name + ' — ' + r.lic + (r.attr === 'yes' ? ' (النسبة مطلوبة)' : r.attr === 'maybe' ? ' (النسبة حسب المصدر)' : ' (بدون نسبة)') + '\n' +
+              'المجاني: ' + r.free + '\n' +
+              (r.server ? 'محتاج سيرفر/مفتاح سري: أيوه — ما تشغّلوش في صفحة ساكنة، وقول للمستخدم إنه محتاج سيرفر.\n' : '') +
+              'امتى: ' + r.when + '\n' + (r.note ? 'تحذير: ' + r.note + '\n' : '') +
+              'الكود:\n```\n' + r.snippet + '\n```\n' + (r.url ? 'المصدر: ' + r.url + '\n' : '');
+          });
+          if (!n) return '';
+          out += '\nقواعد: اختار واحدة بس من دول لو مناسبة للطلب، واذكر في أول الرد سطر واحد: «اخترت X لأنه …». استخدم الكود زي ما هو أو عدّله على الطلب. لو الخدمة محتاجة سيرفر أو مفتاح سري، قول ده صريح للمستخدم. لو مفيش واحدة مناسبة، تجاهلهم.\n[نهاية الوصفات]\n\n';
+          return out;
+        });
+      })
+      .catch(function () { return ''; });
+  }
+
   function ask(prompt, opts) {
     opts = opts || {};
-    return componentBlock(prompt).then(function (cpre) {
+    return Promise.all([componentBlock(prompt), recipeBlock(prompt)]).then(function (pre) {
+      var cpre = pre[0], rpre = pre[1];
       var pal = paletteBlock(prompt);
-      var p = (pal || '') + (cpre || '') + prompt;
+      var p = (pal || '') + (rpre || '') + (cpre || '') + prompt;
       return load().then(function () {
         var list = installed();
         if (!list.length) return chat(p, opts);
@@ -438,8 +474,9 @@
      بعد ما تحط قدامه تعليمات المهارة المناسبة */
   function prefix(prompt, opts) {
     opts = opts || {};
-    return componentBlock(prompt).then(function (cpre) {
-      var base = paletteBlock(prompt) + (cpre ? cpre + prompt : prompt);
+    return Promise.all([componentBlock(prompt), recipeBlock(prompt)]).then(function (pre) {
+      var cpre = pre[0], rpre = pre[1];
+      var base = paletteBlock(prompt) + (rpre || '') + (cpre ? cpre + prompt : prompt);
       return load().then(function () {
       if (!installed().length) return { text: base, skill: null };
       return route(prompt).then(function (slug) {
@@ -493,6 +530,7 @@
     ask: ask,
     prefix: prefix,
     componentBlock: componentBlock,
+    recipeBlock: recipeBlock,
     paletteBlock: paletteBlock,
     extractArtifacts: extractArtifacts,
     mountArtifacts: mountArtifacts,

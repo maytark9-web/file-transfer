@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>وصفات Kino</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://kino-skills-api.pages.dev; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">K</div>
+      <div>
+        <h1>وصفات Kino</h1>
+        <p>مكتبة خدمات جاهزة — Kino يختار منها ويحط الكود بدل ما يخترع</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn ghost" href="../kino-skills/">المهارات</a>
+      <a class="btn ghost" href="../kino-uiverse/">المكوّنات</a>
+      <a class="btn ghost" href="../mizaj/">مِزاج</a>
+      <a class="btn ghost" href="../studio/">الاستوديو</a>
+      <button class="btn" id="themeBtn" type="button">🌙</button>
+    </div>
+  </header>
+
+  <p class="note">
+    كل وصفة فيها: <b>الترخيص</b> (وهل النسبة مطلوبة)، <b>الخطة المجانية</b> متأكدة من صفحة الخدمة نفسها،
+    <b>كود شغّال</b> تقدر تنسخه، وسطر <b>امتى تستخدمها</b> عشان تفرّق بين الخدمات المتشابهة.
+    الشارة البنفسجية معناها إن الخدمة محتاجة سيرفر أو مفتاح سري — مش هتشتغل في صفحة ساكنة لوحدها.
+  </p>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="search">
+    <input type="search" id="q" placeholder="دوّر: أيقونات، دفع، إيميل، خطوط، صوت…" autocomplete="off" />
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="list"></div>
+  <div class="empty" id="empty" hidden>مفيش نتائج — جرّب كلمة تانية أو اختار «الكل».</div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
