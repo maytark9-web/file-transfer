@@ -9,14 +9,29 @@ const OWNER = 'h2775750@gmail.com';
 const KEY = 'state';
 const MAX_BODY = 200000;
 
-const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
+const ALLOWED = ['https://kino-maytark.pages.dev'];
+function cors(origin) {
+  const ok = ALLOWED.includes(origin) ? origin : ALLOWED[0];
+  return {
+    'access-control-allow-origin': ok,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'Content-Type, Authorization, X-Kino-Device',
+    'access-control-max-age': '86400',
+    vary: 'Origin'
+  };
+}
+const json = (obj, status = 200, origin = '') => new Response(JSON.stringify(obj), {
   status,
-  headers: {
+  headers: Object.assign({
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff'
-  }
+  }, cors(origin))
 });
+
+export async function onRequestOptions({ request }) {
+  return new Response(null, { status: 204, headers: cors(request.headers.get('Origin') || '') });
+}
 
 function slugify(s) {
   return String(s || '').toLowerCase().trim()
@@ -70,6 +85,7 @@ async function ownerEmail(request) {
 }
 
 export async function onRequestGet({ env, request }) {
+  const origin = request.headers.get('Origin') || '';
   const state = await readState(env);
   let owner = false;
   const email = await ownerEmail(request);
@@ -86,25 +102,26 @@ export async function onRequestGet({ env, request }) {
 }
 
 export async function onRequestPost({ env, request }) {
+  const origin = request.headers.get('Origin') || '';
   const email = await ownerEmail(request);
-  if (!email) return json({ ok: false, code: 'NEED_SIGN_IN', error: 'سجّل دخول بجوجل الأول عشان تعدّل المهارات' }, 401);
-  if (email !== OWNER) return json({ ok: false, code: 'FORBIDDEN', error: 'الحساب ده مش صاحب Kino' }, 403);
+  if (!email) return json({ ok: false, code: 'NEED_SIGN_IN', error: 'سجّل دخول بجوجل الأول عشان تعدّل المهارات' }, 401, origin);
+  if (email !== OWNER) return json({ ok: false, code: 'FORBIDDEN', error: 'الحساب ده مش صاحب Kino' }, 403, origin);
 
   let body;
-  try { body = await request.json(); } catch (e) { return json({ ok: false, error: 'طلب غير مفهوم' }, 400); }
+  try { body = await request.json(); } catch (e) { return json({ ok: false, error: 'طلب غير مفهوم' }, 400, origin); }
   const action = String(body.action || '');
   const state = await readState(env);
   const slug = String(body.slug || '').trim();
 
   if (action === 'toggle') {
-    if (!slug) return json({ ok: false, error: 'مهارة غير محددة' }, 400);
+    if (!slug) return json({ ok: false, error: 'مهارة غير محددة' }, 400, origin);
     state.enabled[slug] = body.enabled !== false;
     await writeState(env, state);
     return json({ ok: true, slug, enabled: state.enabled[slug] });
   }
 
   if (action === 'install' || action === 'uninstall') {
-    if (!slug) return json({ ok: false, error: 'مهارة غير محددة' }, 400);
+    if (!slug) return json({ ok: false, error: 'مهارة غير محددة' }, 400, origin);
     state.enabled[slug] = action === 'install';
     if (action === 'uninstall') {
       const i = state.custom.findIndex((c) => c.slug === slug);
@@ -117,15 +134,15 @@ export async function onRequestPost({ env, request }) {
 
   if (action === 'add' || action === 'update') {
     const md = String(body.markdown || '');
-    if (md.length > MAX_BODY) return json({ ok: false, error: 'الملف كبير أوي (الحد 200 كيلو)' }, 413);
-    if (!/^---/.test(md.trim())) return json({ ok: false, error: 'SKILL.md لازم يبدأ بـ --- وفي هيدر فيه name و description' }, 400);
+    if (md.length > MAX_BODY) return json({ ok: false, error: 'الملف كبير أوي (الحد 200 كيلو)' }, 413, origin);
+    if (!/^---/.test(md.trim())) return json({ ok: false, error: 'SKILL.md لازم يبدأ بـ --- وفي هيدر فيه name و description' }, 400, origin);
     const { meta, body: instructions } = parseFrontmatter(md.trim());
     const name = String(meta.name || body.name || '').trim();
     const description = String(meta.description || '').trim();
-    if (!name || !description) return json({ ok: false, error: 'ناقص name أو description في الهيدر' }, 400);
+    if (!name || !description) return json({ ok: false, error: 'ناقص name أو description في الهيدر' }, 400, origin);
     const newSlug = slugify(name) || ('skill-' + Date.now());
     const existing = state.custom.findIndex((c) => c.slug === newSlug);
-    if (action === 'add' && existing >= 0) return json({ ok: false, error: 'فيه مهارة بنفس الاسم — احذفها الأول أو عدّلها' }, 409);
+    if (action === 'add' && existing >= 0) return json({ ok: false, error: 'فيه مهارة بنفس الاسم — احذفها الأول أو عدّلها' }, 409, origin);
     const entry = {
       slug: newSlug, name, description,
       body: instructions.trim(),
@@ -140,12 +157,12 @@ export async function onRequestPost({ env, request }) {
 
   if (action === 'remove') {
     const i = state.custom.findIndex((c) => c.slug === slug);
-    if (i < 0) return json({ ok: false, error: 'مفيش مهارة بالاسم ده' }, 404);
+    if (i < 0) return json({ ok: false, error: 'مفيش مهارة بالاسم ده' }, 404, origin);
     state.custom.splice(i, 1);
     delete state.enabled[slug];
     await writeState(env, state);
     return json({ ok: true, removed: slug });
   }
 
-  return json({ ok: false, error: 'action غير معروف' }, 400);
+  return json({ ok: false, error: 'action غير معروف' }, 400, origin);
 }

@@ -2,6 +2,7 @@
   'use strict';
   var KS = window.KinoSkills;
   var WORKER = 'https://maytark-ai.maytark.workers.dev';
+  var API_URL = 'https://kino-skills-api.pages.dev/api/skills';
   var GOOGLE_CLIENT_ID = '387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com';
   var SESSION_KEY = 'kino_session';
   var owner = false;
@@ -47,7 +48,7 @@
 
   /* ---------- الجلسة ---------- */
   function refreshOwner() {
-    return fetch('/api/skills', { headers: token() ? { Authorization: 'Bearer ' + token() } : {}, cache: 'no-store' })
+    return fetch(API_URL, { headers: token() ? { Authorization: 'Bearer ' + token() } : {}, cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         owner = !!(j && j.owner);
@@ -100,7 +101,7 @@
   /* ---------- الكتابة على السيرفر ---------- */
   function post(payload) {
     if (!owner) return Promise.reject(new Error('محتاج تسجيل دخول'));
-    return fetch('/api/skills', {
+    return fetch(API_URL, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, token() ? { Authorization: 'Bearer ' + token() } : {}),
       body: JSON.stringify(payload)
@@ -160,7 +161,7 @@
       });
     }
     list.innerHTML = '';
-    items.slice(0, 200).forEach(function (s) {
+    items.slice(0, q ? 200 : 60).forEach(function (s) {
       var el = card({
         name: s.name,
         description: s.description,
@@ -268,6 +269,8 @@
   function load() {
     return KS.load().then(function () {
       renderInstalled();
+      return KS.loadLibrary();
+    }).then(function () {
       renderLibrary($('libSearch').value);
     }).catch(function () {
       $('installedList').innerHTML = '<div class="empty">مش قادر أحمّل المهارات دلوقتي.</div>';

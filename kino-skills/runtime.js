@@ -8,15 +8,15 @@
 (function (root) {
   'use strict';
 
-  var API = '/api/skills';
+  var API = 'https://kino-skills-api.pages.dev/api/skills';
   var CATALOG_URL = '/kino-skills/catalog.json';
-  var MANIFEST_URL = '/skills/manifest.json';
+  var MANIFEST_URLS = ['/skills/kino-skills.json', '/skills/manifest.json'];
   var WORKER = 'https://maytark-ai.maytark.workers.dev';
   var SESSION_KEY = 'kino_session';
   var DEVICE_KEY = 'kino_device';
   var MAX_ROUNDS = 2;
 
-  var state = { loaded: false, catalog: [], enabled: {}, custom: [], library: [], error: '' };
+  var state = { loaded: false, libraryLoaded: false, catalog: [], enabled: {}, custom: [], library: [], error: '' };
   var bodyCache = {};
   var routeCache = {};
 
@@ -42,10 +42,8 @@
       .then(function (srv) {
         if (srv && Array.isArray(srv.custom)) state.custom = srv.custom;
         if (srv && srv.enabled && typeof srv.enabled === 'object') state.enabled = srv.enabled;
-        return fetch(MANIFEST_URL, { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .catch(function () { return null; })
-          .then(function (man) { state.library = normalizeManifest(man); state.loaded = true; return state; });
+        state.loaded = true;
+        return state;
       })
       .catch(function (e) {
         state.error = String(e && e.message || e);
@@ -54,23 +52,53 @@
       });
   }
 
+  function fetchManifest() {
+    var i = 0;
+    function next() {
+      if (i >= MANIFEST_URLS.length) return Promise.resolve(null);
+      var url = MANIFEST_URLS[i++];
+      return fetch(url, { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : next(); })
+        .catch(function () { return next(); });
+    }
+    return next();
+  }
+
   /* مكتبة المهارات المشتركة: /skills/manifest.json — أسماء وأوصاف وروابط SKILL.md */
   function normalizeManifest(man) {
     var list = [];
     if (!man) return list;
+    var base = String(man.base || '/skills/');
+    if (base.slice(-1) !== '/') base += '/';
     var arr = Array.isArray(man) ? man : (man.skills || man.items || man.entries || []);
     if (!Array.isArray(arr)) return list;
     arr.forEach(function (x) {
       if (!x || typeof x !== 'object') return;
-      var name = String(x.name || x.title || x.slug || '').trim();
-      var desc = String(x.description || x.desc || x.summary || '').replace(/\s+/g, ' ').trim();
-      var url = String(x.url || x.path || x.skillUrl || x.skill_url || x.href || x.link || '').trim();
+      var name = String(x.name || x.n || x.title || x.slug || '').trim();
+      var desc = String(x.description || x.d || x.desc || x.summary || '').replace(/\s+/g, ' ').trim();
+      var url = String(x.path || x.url || x.skillUrl || x.skill_url || x.href || x.link || '').trim();
       if (!name) return;
-      var slug = String(x.slug || x.id || name).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-      if (url && !/^https?:|^\//.test(url)) url = '/skills/' + url.replace(/^\.?\//, '');
-      list.push({ slug: slug, name: name, description: desc, category: String(x.category || x.group || 'عام'), url: url });
+      var id = String(x.id || x.i || x.slug || name);
+      if (url && !/^https?:|^\//.test(url)) url = base + url.replace(/^\.?\//, '');
+      list.push({
+        id: id,
+        slug: name.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60),
+        name: name, description: desc,
+        category: String(x.category || x.c || x.group || 'عام'),
+        url: url
+      });
     });
     return list;
+  }
+
+  /* مكتبة المهارات (1,837 مهارة) بتتحمّل بس في صفحة المهارات، مش في الشات */
+  function loadLibrary() {
+    if (state.libraryLoaded) return Promise.resolve(state.library);
+    return fetchManifest().then(function (man) {
+      state.library = normalizeManifest(man);
+      state.libraryLoaded = true;
+      return state.library;
+    }).catch(function () { state.libraryLoaded = true; return state.library; });
   }
 
   function installedSlugs() {
@@ -80,8 +108,9 @@
   }
 
   function library() {
-    var have = installedSlugs();
-    return state.library.filter(function (s) { return !have[s.slug]; });
+    var names = {};
+    installed().forEach(function (s) { names[String(s.name).toLowerCase()] = true; });
+    return state.library.filter(function (s) { return !names[String(s.name).toLowerCase()]; });
   }
 
   function installFromLibrary(entry) {
@@ -397,6 +426,7 @@
     load: load,
     list: installed,
     library: library,
+    loadLibrary: loadLibrary,
     installFromLibrary: installFromLibrary,
     ask: ask,
     prefix: prefix,
