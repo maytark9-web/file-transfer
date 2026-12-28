@@ -833,7 +833,12 @@ export function scheduleStatueRotation(onRotate) {
 
             if (msg.real) {
               const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-              if (window.KinoDesign) return window.KinoDesign.answerHtml(msg);
+              if (window.KinoDesign) {
+                let html = window.KinoDesign.answerHtml(msg) || "";
+                if (msg.real.skill) html = `<div class="kino-skill-chip">⚡ مهارة: ${esc(msg.real.skill.name)}</div>` + html;
+                if (msg.real.artifacts && msg.real.artifacts.length) html += `<div class="kino-files" data-kino-artifacts="${msg.id}"></div>`;
+                return html;
+              }
               const paras = String(msg.real.text || "")
                 .split(/\n{2,}/)
                 .filter((x) => x.trim())
@@ -850,7 +855,9 @@ export function scheduleStatueRotation(onRotate) {
                     <div class="text-xs font-extrabold text-[#8b1538]">Kino${msg.real.model ? " · " + esc(msg.real.model) : ""}${msg.real.partial ? " · بيكتب..." : ""}</div>
                     ${srcBtn}
                   </div>
+                  ${msg.real.skill ? `<div class="kino-skill-chip">⚡ مهارة: ${esc(msg.real.skill.name)}</div>` : ""}
                   <div class="relative z-10 space-y-3 text-sm sm:text-[15px] leading-relaxed font-semibold text-[#18070c]">${paras || '<p class="opacity-60">…</p>'}</div>
+                  ${(msg.real.artifacts && msg.real.artifacts.length) ? `<div class="kino-files" data-kino-artifacts="${msg.id}"></div>` : ""}
                 </div>
               `;
             }
@@ -1026,6 +1033,7 @@ export function scheduleStatueRotation(onRotate) {
           }
         });
 
+        if (window.KinoSkills) window.KinoSkills.mountArtifacts(messagesContainer);
         messagesContainer.scrollTop = messagesContainer.scrollHeight;
       }
 

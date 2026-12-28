@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>مهارات Kino</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://maytark-ai.maytark.workers.dev https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">K</div>
+      <div>
+        <h1>مهارات Kino</h1>
+        <p>مهارات جاهزة Kino بيقراها لما الطلب يخصها</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn ghost" href="../studio/">الاستوديو</a>
+      <a class="btn ghost" href="../beta/">بيتا</a>
+      <button class="btn" id="themeBtn" type="button">🌙</button>
+      <button class="btn primary" id="signBtn" type="button" hidden>دخول بجوجل</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <span id="bannerText">عشان تضيف أو تعدّل مهارة، سجّل دخول بجوجل بحساب Kino.</span>
+    <button class="btn primary" id="bannerSign" type="button">تسجيل الدخول</button>
+  </div>
+
+  <p class="note">
+    كل مهارة عبارة عن ملف <b>SKILL.md</b>: اسم ووصف في الأول، وبعدهم التعليمات.
+    Kino بيشوف الأسماء والأوصاف بس في الأول — ولما طلبك يخص مهارة، بيقرا الملف كامل وينفّذه،
+    ويقدر يقرا ملفات المهارة (references / scripts) لو المهارة طلبت كده.
+    المهارة المتوقفة مش بتتحمّل خالص.
+  </p>
+
+  <section>
+    <div class="sec-head">
+      <div>
+        <h2 class="sec">المهارات المثبتة</h2>
+        <p id="installedCount">—</p>
+      </div>
+      <a class="btn ghost" href="../studio/">جرّبها في الشات</a>
+    </div>
+    <div class="cards" id="installedList"></div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div>
+        <h2 class="sec">مكتبة المهارات</h2>
+        <p id="libraryCount">—</p>
+      </div>
+    </div>
+    <div class="search">
+      <input type="search" id="libSearch" placeholder="دوّر على مهارة… (اسم أو وصف أو قسم)" />
+    </div>
+    <div class="cards" id="libraryList"></div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div>
+        <h2 class="sec">أضف مهارة بالنسخ</h2>
+        <p>الصق محتوى SKILL.md كامل — لازم يبدأ بـ --- وفيه name و description.</p>
+      </div>
+    </div>
+    <div class="card">
+      <textarea id="pasteBox" placeholder="---&#10;name: my-skill&#10;description: وصف قصير يقول امتى Kino يستخدم المهارة دي&#10;---&#10;&#10;التعليمات هنا…"></textarea>
+      <div class="row">
+        <button class="btn primary" id="addBtn" type="button">أضف المهارة</button>
+        <button class="btn ghost" id="clearBtn" type="button">تفريغ</button>
+        <span class="tag" id="addHint">لسه مفيش حاجة</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="preview" id="preview">
+  <div class="preview-inner">
+    <div class="row" style="justify-content:space-between">
+      <h3 id="previewTitle" style="font-size:16px;font-weight:800"></h3>
+      <button class="btn ghost" id="previewClose" type="button">إغلاق</button>
+    </div>
+    <pre id="previewBody"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../kino-skills/runtime.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

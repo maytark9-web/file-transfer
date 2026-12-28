@@ -1,0 +1,409 @@
+/* =========================================================================
+   Kino Skills — طبقة المهارات (Anthropic Agent Skills) جوه Kino
+   الفكرة: الكتالوج (اسم + وصف بس) بيتحط في الطلب. لو الموديل شاف مهارة
+   مناسبة بيرد بسطر [[skill:slug]]، وقتها بنقرا SKILL.md كامل ونعيد السؤال
+   بيه. ولو المهارة طلبت ملف من ملفاتها بنقراه ونكمل. مفيش تحميل لمهارة
+   مش مستخدمة.
+   ========================================================================= */
+(function (root) {
+  'use strict';
+
+  var API = '/api/skills';
+  var CATALOG_URL = '/kino-skills/catalog.json';
+  var MANIFEST_URL = '/skills/manifest.json';
+  var WORKER = 'https://maytark-ai.maytark.workers.dev';
+  var SESSION_KEY = 'kino_session';
+  var DEVICE_KEY = 'kino_device';
+  var MAX_ROUNDS = 2;
+
+  var state = { loaded: false, catalog: [], enabled: {}, custom: [], library: [], error: '' };
+  var bodyCache = {};
+  var routeCache = {};
+
+  function headers(extra) {
+    var h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
+    try {
+      var t = localStorage.getItem(SESSION_KEY);
+      if (t) h.Authorization = 'Bearer ' + t;
+      var d = localStorage.getItem(DEVICE_KEY);
+      if (d) h['X-Kino-Device'] = d;
+    } catch (e) {}
+    return h;
+  }
+
+  function load() {
+    if (state.loaded) return Promise.resolve(state);
+    return fetch(CATALOG_URL, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : { skills: [] }; })
+      .then(function (cat) {
+        state.catalog = (cat && cat.skills) || [];
+        return fetch(API, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      })
+      .then(function (srv) {
+        if (srv && Array.isArray(srv.custom)) state.custom = srv.custom;
+        if (srv && srv.enabled && typeof srv.enabled === 'object') state.enabled = srv.enabled;
+        return fetch(MANIFEST_URL, { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; })
+          .then(function (man) { state.library = normalizeManifest(man); state.loaded = true; return state; });
+      })
+      .catch(function (e) {
+        state.error = String(e && e.message || e);
+        state.loaded = true;
+        return state;
+      });
+  }
+
+  /* مكتبة المهارات المشتركة: /skills/manifest.json — أسماء وأوصاف وروابط SKILL.md */
+  function normalizeManifest(man) {
+    var list = [];
+    if (!man) return list;
+    var arr = Array.isArray(man) ? man : (man.skills || man.items || man.entries || []);
+    if (!Array.isArray(arr)) return list;
+    arr.forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var name = String(x.name || x.title || x.slug || '').trim();
+      var desc = String(x.description || x.desc || x.summary || '').replace(/\s+/g, ' ').trim();
+      var url = String(x.url || x.path || x.skillUrl || x.skill_url || x.href || x.link || '').trim();
+      if (!name) return;
+      var slug = String(x.slug || x.id || name).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+      if (url && !/^https?:|^\//.test(url)) url = '/skills/' + url.replace(/^\.?\//, '');
+      list.push({ slug: slug, name: name, description: desc, category: String(x.category || x.group || 'عام'), url: url });
+    });
+    return list;
+  }
+
+  function installedSlugs() {
+    var m = {};
+    installed().forEach(function (s) { m[s.slug] = true; });
+    return m;
+  }
+
+  function library() {
+    var have = installedSlugs();
+    return state.library.filter(function (s) { return !have[s.slug]; });
+  }
+
+  function installFromLibrary(entry) {
+    if (!entry || !entry.url) return Promise.reject(new Error('المهارة دي مش متاحة للتحميل'));
+    return fetch(entry.url, { cache: 'force-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('مش قادر أحمّل المهارة (' + r.status + ')');
+      return r.text();
+    }).then(function (md) {
+      if (!/^---/.test(md.trim())) {
+        md = '---\nname: ' + entry.name + '\ndescription: ' + entry.description.replace(/\n/g, ' ') + '\n---\n' + md;
+      }
+      return fetch(API, { method: 'POST', headers: headers(), body: JSON.stringify({ action: 'add', markdown: md }) })
+        .then(function (r) { return r.json(); });
+    }).then(function (res) {
+      if (!res || !res.ok) throw new Error(String((res && res.error) || 'التثبيت فشل'));
+      state.loaded = false; bodyCache = {}; routeCache = {};
+      return load().then(function () { return res.skill; });
+    });
+  }
+
+  function installed() {
+    var out = [];
+    state.catalog.forEach(function (s) {
+      if (state.enabled[s.slug] === false) return;
+      out.push({ slug: s.slug, name: s.name, description: s.description, source: 'bundled' });
+    });
+    state.custom.forEach(function (s) {
+      if (state.enabled[s.slug] === false) return;
+      out.push({ slug: s.slug, name: s.name, description: s.description, source: 'custom' });
+    });
+    return out;
+  }
+
+  function skillData(slug) {
+    if (bodyCache[slug]) return Promise.resolve(bodyCache[slug]);
+    var custom = state.custom.filter(function (s) { return s.slug === slug; })[0];
+    if (custom) { bodyCache[slug] = custom; return Promise.resolve(custom); }
+    return fetch('/kino-skills/lib/' + encodeURIComponent(slug) + '.json', { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('skill ' + slug + ' not found'); return r.json(); })
+      .then(function (j) { bodyCache[slug] = j; return j; });
+  }
+
+  /* ---------------- نداء الموديل ---------------- */
+  function readSSE(res, onEvent, shouldStop) {
+    var reader = res.body.getReader();
+    var dec = new TextDecoder();
+    var buf = '';
+    return (function pump() {
+      return reader.read().then(function (r) {
+        if (r.done) return;
+        buf += dec.decode(r.value, { stream: true });
+        var idx, stopNow = false;
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          var chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+          var lines = chunk.split('\n');
+          for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (line.indexOf('data:') !== 0) continue;
+            var raw = line.slice(5).trim();
+            if (!raw || raw === '[DONE]') continue;
+            try {
+              var ev = JSON.parse(raw);
+              if (onEvent(ev) === false) { stopNow = true; break; }
+            } catch (e) {}
+          }
+          if (stopNow) break;
+        }
+        if (stopNow || (shouldStop && shouldStop())) { try { reader.cancel(); } catch (e) {} return; }
+        return pump();
+      });
+    })();
+  }
+
+  function chat(prompt, opts) {
+    opts = opts || {};
+    var body = { user: prompt, stream: true };
+    if (opts.system) body.system = opts.system;
+    if (opts.image) body.image = opts.image;
+    if (opts.audio) body.audio = opts.audio;
+    return fetch(WORKER + '/api/chat', { method: 'POST', headers: headers(), body: JSON.stringify(body) })
+      .then(function (res) {
+        if (!res.ok) {
+          return res.text().then(function (raw) {
+            var j = null; try { j = JSON.parse(raw); } catch (e) {}
+            var err = new Error(String((j && j.error) || raw || ('HTTP ' + res.status)).slice(0, 240));
+            err.status = res.status; err.code = (j && j.code) || '';
+            throw err;
+          });
+        }
+        var acc = '', head = '', sources = [], model = '', stopped = false;
+        return readSSE(res, function (ev) {
+          if (Array.isArray(ev.sources)) sources = ev.sources;
+          if (ev.model) model = ev.model;
+          if (typeof ev.text === 'string' && ev.text) {
+            var next = ev.done ? ev.text : (ev.text.indexOf(acc) === 0 ? ev.text : acc + ev.text);
+            acc = next;
+            if (head.length < 40) head = acc.slice(0, 40);
+            if (/^\s*\[\[skill:/.test(head)) {
+              /* الموديل اختار مهارة: بنقطع الستريم وبنقرا المهارة كاملة */
+              if (/\]\]/.test(acc) || acc.length > 30) { stopped = true; return false; }
+              return;
+            }
+            if (acc.length < 40) return;               /* ما نرسمش نص ناقص ممكن يطلع سطر مهارة */
+            if (opts.onPartial) opts.onPartial(acc);
+          }
+        }).then(function () { return { text: acc, sources: sources, model: model, stopped: stopped }; });
+      });
+  }
+
+  /* ---------------- الكتالوج في الطلب ---------------- */
+  function catalogBlock() {
+    var list = installed();
+    if (!list.length) return '';
+    var lines = list.map(function (s) {
+      return '- ' + s.slug + ': ' + String(s.description || '').replace(/\s+/g, ' ').slice(0, 700);
+    });
+    return '[Kino Skills — مهارات متاحة]\n' +
+      'المهارات دي تعليمات جاهزة. لو طلب المستخدم داخل في وصف مهارة منهم، اكتب أول سطر في الرد كده بالظبط وما تكتبش أي كلمة قبله:\n' +
+      '[[skill:slug]]\n' +
+      'وبعد السطر ده ما تكملش رد — Kino هيقرا ملف المهارة كامل ويبعتلك الطلب تاني.\n' +
+      'لو مفيش مهارة مناسبة، ما تكتبش السطر ده وجاوب الطلب عادي.\n' +
+      lines.join('\n') +
+      '\n[نهاية المهارات]\n\n';
+  }
+
+  function skillBlock(data) {
+    var files = (data.files || []).map(function (f) { return f.path; });
+    var txt = '[مهارة Kino: ' + data.name + ']\n' +
+      'المستخدم طلب حاجة داخلة في المهارة دي. اتبع التعليمات اللي تحت حرفيًا في الرد، وبعدها رد على طلب المستخدم.\n\n' +
+      String(data.body || '') + '\n';
+    if (data.kino) txt += '\n## إزاي تشتغل جوه Kino\n' + data.kino + '\n';
+    if (files.length) {
+      txt += '\n[ملفات المهارة — لو التعليمات قالت اقرا ملف، اكتب في أول الرد سطر: [[read: المسار]] وما تكملش، وهنبعتلك الملف]\n' +
+        files.map(function (f) { return '- ' + f; }).join('\n') + '\n';
+    }
+    txt += '\n[نهاية المهارة]\n\n';
+    return txt;
+  }
+
+  function readMarker(text) {
+    var m = /^\s*\[\[read:\s*([^\]]+)\]\]/i.exec(String(text || ''));
+    return m ? m[1].trim() : '';
+  }
+  function skillMarker(text) {
+    /* بنقبل السطر حتى لو الستريم اتقطع قبل آخر قوسين */
+    var m = /^\s*\[\[skill:\s*([a-z0-9_-]+)/i.exec(String(text || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function fileText(data, path) {
+    var p = String(path || '').replace(/^\.?\//, '');
+    var f = (data.files || []).filter(function (x) { return x.path === p; })[0];
+    return f ? f.text : '';
+  }
+
+  /* ---------------- المخرجات: docx / xlsx ---------------- */
+  function extractArtifacts(text) {
+    var out = [];
+    var clean = String(text || '');
+    var re = /```kino-(docx|xlsx)\s*\n([\s\S]*?)```/g, m;
+    while ((m = re.exec(clean))) {
+      var kind = m[1];
+      var spec = null;
+      try { spec = JSON.parse(m[2].trim()); } catch (e) { spec = null; }
+      if (spec) out.push({ kind: kind, spec: spec });
+      clean = clean.replace(m[0], '');
+    }
+    return { text: clean.replace(/\n{3,}/g, '\n\n').trim(), artifacts: out };
+  }
+
+  var specs = {};
+
+  function buildArtifact(a) {
+    if (a.kind === 'docx') return root.KinoDoc.docx(a.spec);
+    if (a.kind === 'xlsx') return root.KinoDoc.xlsx(a.spec);
+    return null;
+  }
+
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  }
+
+  function mountArtifacts(container) {
+    if (!container) return;
+    var nodes = container.querySelectorAll('[data-kino-artifacts]');
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (node.getAttribute('data-mounted') === '1') return;
+      var list = specs[node.getAttribute('data-kino-artifacts')] || [];
+      node.setAttribute('data-mounted', '1');
+      list.forEach(function (a, i) {
+        var built = null;
+        try { built = buildArtifact(a); } catch (e) { built = null; }
+        var card = document.createElement('div');
+        card.className = 'kino-file-card';
+        var label = a.kind === 'docx' ? 'ملف Word' : 'ملف Excel';
+        var name = built ? built.name : (a.kind === 'docx' ? 'kino.docx' : 'kino.xlsx');
+        card.innerHTML = '<span class="kino-file-icon">' + (a.kind === 'docx' ? 'W' : 'X') + '</span>' +
+          '<span class="kino-file-meta"><b></b><small>' + label + '</small></span>' +
+          '<button type="button" class="kino-file-btn">تحميل</button>';
+        card.querySelector('b').textContent = name;
+        card.querySelector('button').addEventListener('click', function () {
+          var b = null;
+          try { b = buildArtifact(a); } catch (e) { b = null; }
+          if (!b) return;
+          download(b.blob, b.name);
+          card.querySelector('button').textContent = 'اتحمّل ✓';
+        });
+        node.appendChild(card);
+      });
+    });
+  }
+
+  /* ---------------- الواجهة اللي المحرك بيستخدمها ---------------- */
+  function ask(prompt, opts) {
+    opts = opts || {};
+    return load().then(function () {
+      var list = installed();
+      if (!list.length) return chat(prompt, opts);
+      var key = String(prompt).slice(0, 200);
+      if (routeCache[key] !== undefined) return pass2(prompt, routeCache[key], opts);
+      return route(prompt).then(function (slug) {
+        routeCache[key] = slug || '__none__';
+        return pass2(prompt, routeCache[key], opts);
+      });
+    });
+  }
+
+  /* الراوتر: نداء صغير منفصل بيختار مهارة واحدة أو مفيش. أوضح وأثبت من
+     إننا نطلب من الموديل نفسه يكتب سطر خاص وسط رده. */
+  var CASUAL = /^\s*(هاي|هلا|أهلا|اهلا|السلام|سلام|صباح|مساء|ازيك|إزيك|عامل|اخبارك|شكرا|شكرًا|تسلم|تمام|ماشي|اوك|أوك|ok|hi|hey|hello|thanks|thank you|bye|سلامو)\b/i;
+
+  function route(prompt) {
+    var list = installed();
+    if (!list.length) return Promise.resolve('');
+    var text = String(prompt || '').trim();
+    if (text.length < 12 || CASUAL.test(text)) return Promise.resolve('');
+    var lines = list.map(function (s) {
+      return '- ' + s.slug + ': ' + String(s.description || '').replace(/\s+/g, ' ').slice(0, 500);
+    }).join('\n');
+    var q = 'المهارات المتاحة:\n' + lines + '\n\nطلب المستخدم:\n' + text.slice(0, 1500) +
+      '\n\nاختر مهارة واحدة بس لو الطلب داخل في وصفها، واكتب اسمها زي ما هو مكتوب (مثال: docx). ' +
+      'لو مفيش مهارة مناسبة اكتب: none. اكتب كلمة واحدة بس ومفيش أي شرح.';
+    return chat(q, {
+      system: 'You are a skill router. Read the available skills and the user request, then reply with exactly one skill id from the list, or the word none. No other text.',
+      onPartial: null
+    }).then(function (r) { return pickSlug(r.text, list); }).catch(function () { return ''; });
+  }
+
+  function pickSlug(text, list) {
+    var t = String(text || '').toLowerCase();
+    if (!t.trim()) return '';
+    if (/\bnone\b/.test(t) && !list.some(function (s) { return t.indexOf(s.slug) === 0; })) return '';
+    var best = '';
+    list.forEach(function (s) {
+      var re = new RegExp('(^|[^a-z0-9_-])' + s.slug.replace(/[-]/g, '\\-') + '([^a-z0-9_-]|$)', 'i');
+      if (re.test(t) && s.slug.length > best.length) best = s.slug;
+    });
+    return best;
+  }
+
+  /* نسخة خفيفة للمحركات اللي بتبني الطلب بنفسها (بيتا): بترجّع نص الطلب
+     بعد ما تحط قدامه تعليمات المهارة المناسبة */
+  function prefix(prompt, opts) {
+    opts = opts || {};
+    return load().then(function () {
+      if (!installed().length) return { text: prompt, skill: null };
+      return route(prompt).then(function (slug) {
+        if (!slug) return { text: prompt, skill: null };
+        return skillData(slug).then(function (data) {
+          return { text: skillBlock(data) + 'طلب المستخدم:\n' + prompt, skill: { slug: slug, name: data.name }, data: data };
+        });
+      });
+    }).catch(function () { return { text: prompt, skill: null }; });
+  }
+
+  function pass2(prompt, slug, opts, round) {
+    round = round || 0;
+    if (slug === '__none__') return chat(prompt, opts);
+    return skillData(slug).then(function (data) {
+      var body = skillBlock(data) + 'طلب المستخدم:\n' + prompt;
+      var o = Object.assign({}, opts, { watchSkill: false, skill: data });
+      var seen = {};
+      function once(text) {
+        var want = readMarker(text);
+        if (!want || round >= MAX_ROUNDS) return Promise.resolve(null);
+        var ft = fileText(data, want);
+        if (!ft) return Promise.resolve(null);
+        seen[want] = true;
+        var extra = '[محتوى الملف ' + want + ' من المهارة]\n' + String(ft).slice(0, 24000) + '\n[نهاية الملف]\n\n';
+        return chat(extra + body, o).then(function (r) {
+          return once(r.text).then(function (later) { return later || r; });
+        });
+      }
+      return chat(body, o).then(function (r) {
+        return once(r.text).then(function (again) {
+          var out = again || r;
+          out.skill = { slug: slug, name: data.name };
+          return out;
+        });
+      });
+    }).catch(function (e) {
+      var err = new Error(String(e && e.message || e));
+      err.skillFailed = slug;
+      throw err;
+    });
+  }
+
+  root.KinoSkills = {
+    load: load,
+    list: installed,
+    library: library,
+    installFromLibrary: installFromLibrary,
+    ask: ask,
+    prefix: prefix,
+    extractArtifacts: extractArtifacts,
+    mountArtifacts: mountArtifacts,
+    registerSpecs: function (id, list) { specs[id] = list || []; },
+    state: state,
+    invalidate: function () { state.loaded = false; bodyCache = {}; routeCache = {}; }
+  };
+})(window);

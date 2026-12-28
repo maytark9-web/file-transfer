@@ -162,20 +162,33 @@
 
     onPartial = function (t) { paint(t, [], ''); };
 
-    return askOnce(prompt, { image: image, audio: audio })
+    /* المهارات: لو فيه مهارة مطابقة Kino بيقراها الأول ويحقنها في الطلب */
+    var askFn = (window.KinoSkills && window.KinoSkills.ask) ? window.KinoSkills.ask : askOnce;
+    var askOpts = { image: image, audio: audio, onPartial: function (t) { onPartial(t); } };
+
+    return askFn(prompt, askOpts)
       .catch(function (e) {
         if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
           return openSignIn(e.code === 'BAD_SESSION').then(function (ok) {
             if (!ok) throw e;
-            return askOnce(prompt, { image: image, audio: audio });
+            return askFn(prompt, askOpts);
           });
         }
         throw e;
       })
       .then(function (r) {
-        paint(r.text || '', r.sources, r.model);
+        var raw = String(r.text || '');
+        var cut = window.KinoSkills ? window.KinoSkills.extractArtifacts(raw) : { text: raw, artifacts: [] };
+        paint(cut.text, r.sources, r.model);
         var idx = st.messages.findIndex(function (m) { return m.id === thinkingId; });
-        if (idx >= 0) st.messages[idx].real.partial = false;
+        if (idx >= 0) {
+          st.messages[idx].real.partial = false;
+          if (cut.artifacts.length) {
+            st.messages[idx].real.artifacts = cut.artifacts;
+            if (window.KinoSkills) window.KinoSkills.registerSpecs(st.messages[idx].id, cut.artifacts);
+          }
+          if (r.skill) st.messages[idx].real.skill = r.skill;
+        }
         kb.renderMessages();
         saveThread();
         return r;

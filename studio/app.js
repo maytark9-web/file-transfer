@@ -846,7 +846,9 @@ export function scheduleStatueRotation(onRotate) {
                     <div class="text-xs font-extrabold text-[#8b1538]">Kino${msg.real.model ? " · " + esc(msg.real.model) : ""}${msg.real.partial ? " · بيكتب..." : ""}</div>
                     ${srcBtn}
                   </div>
+                  ${msg.real.skill ? `<div class="kino-skill-chip">⚡ مهارة: ${esc(msg.real.skill.name)}</div>` : ""}
                   <div class="relative z-10 space-y-3 text-sm sm:text-[15px] leading-relaxed font-semibold text-[#18070c]">${paras || '<p class="opacity-60">…</p>'}</div>
+                  ${(msg.real.artifacts && msg.real.artifacts.length) ? `<div class="kino-files" data-kino-artifacts="${msg.id}"></div>` : ""}
                 </div>
               `;
             }
@@ -998,6 +1000,9 @@ export function scheduleStatueRotation(onRotate) {
             `;
           })
           .join("");
+
+        // ملفات المهارات (docx/xlsx) اللي الموديل طلبها
+        if (window.KinoSkills) window.KinoSkills.mountArtifacts(messagesContainer);
 
         // Bind source modal triggers
         messagesContainer.querySelectorAll(".open-sources-btn").forEach((btn) => {

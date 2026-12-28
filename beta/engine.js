@@ -224,22 +224,36 @@
       if (window.kinoChatId !== threadId || st.messages !== turns) return null;
       var idx = turns.findIndex(function (m) { return m.id === thinkingId; });
       if (idx < 0) return null;
-      var msg = { id: 'a_' + Date.now(), role: 'assistant', real: { text:r.text, sources:r.sources || [], model:r.model || '', partial:false, error:!!error }, visual:r.visual, compact:r.compact };
+      var raw = String(r.text || '');
+      var cut = window.KinoSkills ? window.KinoSkills.extractArtifacts(raw) : { text: raw, artifacts: [] };
+      var msg = { id: 'a_' + Date.now(), role: 'assistant', real: { text: cut.text, sources:r.sources || [], model:r.model || '', partial:false, error:!!error }, visual:r.visual, compact:r.compact };
+      if (cut.artifacts.length) { msg.real.artifacts = cut.artifacts; if (window.KinoSkills) window.KinoSkills.registerSpecs(msg.id, cut.artifacts); }
+      if (r.skill) msg.real.skill = r.skill;
       turns[idx] = msg;
       kb.renderMessages();
       return msg;
     }
     function request() {
-      return askOnce(prompt, opts).catch(function (e) {
-        if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
-          return openSignIn(e.code === 'BAD_SESSION', true).then(function (ok) { if (!ok) throw e; return askOnce(prompt, opts); });
-        }
-        throw e;
+      /* طبقة المهارات: لو الطلب بيخص مهارة، Kino بيقرا SKILL.md ويحطه قدام الطلب */
+      var pre = (window.KinoSkills && window.KinoSkills.prefix)
+        ? window.KinoSkills.prefix(prompt).then(function (x) {
+            if (x && x.skill) { opts.skill = x.skill; prompt = x.text; }
+            return x;
+          }).catch(function () { return null; })
+        : Promise.resolve(null);
+      return pre.then(function () {
+        return askOnce(prompt, opts).catch(function (e) {
+          if (e && (e.code === 'NEED_SIGN_IN' || e.code === 'BAD_SESSION')) {
+            return openSignIn(e.code === 'BAD_SESSION', true).then(function (ok) { if (!ok) throw e; return askOnce(prompt, opts); });
+          }
+          throw e;
+        });
       });
     }
     var ready = photoQuery ? d.findVisual(photoQuery, true).then(function (x) { opts.photo = x && x.visual || {}; return x; }) : Promise.resolve(null);
     return ready.then(function (photo) {
       return request().then(function (r) {
+        if (opts.skill) r.skill = opts.skill;
         if (photoQuery) {
           var shown = photo && photo.visual && photo.visual.image;
           if (shown && /^(Arabic|English)$/.test(language.lang)) r.text = language.lang === 'Arabic' ? 'الصورة من ويكيبيديا. اضغط على الاسم لفتح المصادر.' : 'Photo from Wikipedia. Tap the name to open the sources.';
