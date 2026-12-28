@@ -386,6 +386,40 @@
   /* وصفات التكامل: خدمات جاهزة (دفع، تسجيل دخول، إيميل، صور، خطوط، رسوم، صوت...) */
   var RECIPE_API = 'https://kino-skills-api.pages.dev/api/recipes';
   var RECIPE_RX = /(دفع|سلة|اشتراك|شراء|payment|stripe|paymob|fawry|فوري|بيموب|كاش عند الاستلام|تسجيل دخول|تسجيل|لوجين|login|sign ?in|auth|إيميل|ايميل|email|رسالة|فورم|form|تواصل|contact|قاعدة بيانات|داتابيز|database|supabase|firebase|appwrite|pocketbase|clerk|صور|image|أيقون|ايقون|icons|خطوط|font|chart|رسم بياني|خريطة|map|slider|سلايدر|فيديو|video|صوت|audio|موسيقى|أنيميشن|انيميشن|animation|avatar|أفاتار|toast|markdown|syntax|نسخ كود)/i;
+  /* مكوّنات 21st.dev اللي اتعاد بناؤها HTML/CSS على هوية Kino:
+     لو الطلب بيطلب قسم كامل (هيرو، أسعار، تذييل…) بنجيب واحد من /21st/data.json
+     ونحقنه بالكود والحقوق. مصدر البيانات نفس الموقع — مفيش خدمة برّه. */
+  var PRO_DATA = '/21st/data.json';
+  var PRO_RX = /(هيرو|hero|أسعار|اسعار|باقات|pricing|تذييل|فوتر|footer|شريط تنقل|ناف ?بار|navbar|كانبان|kanban|خط زمني|timeline|شهادات|آراء|testimonial|بينتو|bento|تسجيل دخول|sign ?in|صفحة هبوط|landing)/i;
+  var PRO_CAT = { 'هيرو':'أقسام','hero':'أقسام','أسعار':'أسعار','اسعار':'أسعار','باقات':'أسعار','pricing':'أسعار',
+    'تذييل':'تذييل','فوتر':'تذييل','footer':'تذييل','شريط تنقل':'تنقل','ناف بار':'تنقل','navbar':'تنقل',
+    'كانبان':'لوحات','kanban':'لوحات','خط زمني':'خط زمني','timeline':'خط زمني','شهادات':'شهادات','آراء':'شهادات',
+    'testimonial':'شهادات','بينتو':'مزايا','bento':'مزايا','تسجيل دخول':'حسابات','sign in':'حسابات','signin':'حسابات',
+    'صفحة هبوط':'أقسام','landing':'أقسام' };
+  var proCache = null;
+  function proLoad() {
+    if (proCache) return Promise.resolve(proCache);
+    return fetch(PRO_DATA, { cache: 'force-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { proCache = (j && j.items) || []; return proCache; })
+      .catch(function () { proCache = []; return proCache; });
+  }
+  function proBlock(prompt) {
+    var m = PRO_RX.exec(String(prompt || ''));
+    if (!m) return Promise.resolve('');
+    var cat = PRO_CAT[m[1].toLowerCase()] || '';
+    return proLoad().then(function (items) {
+      if (!items.length) return '';
+      var c = null;
+      for (var i = 0; i < items.length; i++) { if (cat && items[i].cat === cat) { c = items[i]; break; } }
+      c = c || items[0];
+      if (!c || !c.html) return '';
+      return '\n<!-- ' + c.inspiredBy + ' — ' + c.authorName + ' (' + c.author + ') · 21st.dev · ' + c.license + ' — source: ' + c.source + ' -->\n' +
+        '<style>\n' + c.css + '\n</style>\n' + c.html + '\n' +
+        '\nقاعدة: المكوّن ده HTML/CSS عادي على هوية Kino — حُطه زي ما هو جوه الصفحة، وسيب تعليق الحقوق، وما تحطش أي لينك لموقع تاني.\n';
+    });
+  }
+
   function recipeBlock(prompt) {
     var text = String(prompt || '');
     if (!RECIPE_RX.test(text)) return Promise.resolve('');
@@ -420,10 +454,10 @@
 
   function ask(prompt, opts) {
     opts = opts || {};
-    return Promise.all([componentBlock(prompt), recipeBlock(prompt)]).then(function (pre) {
-      var cpre = pre[0], rpre = pre[1];
+    return Promise.all([componentBlock(prompt), recipeBlock(prompt), proBlock(prompt)]).then(function (pre) {
+      var cpre = pre[0], rpre = pre[1], ppre = pre[2];
       var pal = paletteBlock(prompt);
-      var p = (pal || '') + (rpre || '') + (cpre || '') + prompt;
+      var p = (pal || '') + (rpre || '') + (ppre || '') + (cpre || '') + prompt;
       return load().then(function () {
         var list = installed();
         if (!list.length) return chat(p, opts);
@@ -474,9 +508,9 @@
      بعد ما تحط قدامه تعليمات المهارة المناسبة */
   function prefix(prompt, opts) {
     opts = opts || {};
-    return Promise.all([componentBlock(prompt), recipeBlock(prompt)]).then(function (pre) {
-      var cpre = pre[0], rpre = pre[1];
-      var base = paletteBlock(prompt) + (rpre || '') + (cpre ? cpre + prompt : prompt);
+    return Promise.all([componentBlock(prompt), recipeBlock(prompt), proBlock(prompt)]).then(function (pre) {
+      var cpre = pre[0], rpre = pre[1], ppre = pre[2];
+      var base = paletteBlock(prompt) + (rpre || '') + (ppre || '') + (cpre ? cpre + prompt : prompt);
       return load().then(function () {
       if (!installed().length) return { text: base, skill: null };
       return route(prompt).then(function (slug) {
@@ -531,6 +565,7 @@
     prefix: prefix,
     componentBlock: componentBlock,
     recipeBlock: recipeBlock,
+    proBlock: proBlock,
     paletteBlock: paletteBlock,
     extractArtifacts: extractArtifacts,
     mountArtifacts: mountArtifacts,
