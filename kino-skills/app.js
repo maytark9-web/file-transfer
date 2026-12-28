@@ -6,6 +6,8 @@
   var GOOGLE_CLIENT_ID = '387154253037-b0qo7u8pe3llb2mfibpc8os8t1ajejkg.apps.googleusercontent.com';
   var SESSION_KEY = 'kino_session';
   var owner = false;
+  var CATS = { programming: 'برمجة', web: 'مواقع', ecommerce: 'متاجر', ai: 'ذكاء اصطناعي', video: 'فيديو', design: 'تصميم', writing: 'كتابة', data: 'بيانات' };
+  function catLabel(c) { var k = String(c || '').toLowerCase(); return CATS[k] || String(c || 'عام'); }
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -165,7 +167,7 @@
       var el = card({
         name: s.name,
         description: s.description,
-        tags: '<span class="tag cat">' + esc(s.category || 'عام') + '</span>',
+        tags: '<span class="tag cat">' + esc(catLabel(s.category)) + '</span>',
         actions: '<button class="btn primary" data-install="' + esc(s.slug) + '" type="button">تثبيت</button>'
       });
       el.__entry = s;

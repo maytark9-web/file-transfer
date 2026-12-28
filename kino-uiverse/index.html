@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>مكوّنات Uiverse — Kino</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://kino-skills-api.pages.dev; frame-src 'self' data: blob:; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">K</div>
+      <div>
+        <h1>مكوّنات Uiverse</h1>
+        <p>عناصر واجهة مجانية (MIT) من uiverse.io — Kino بيستخدمها وهو بيبني</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn ghost" href="../mizaj/">مِزاج</a>
+      <a class="btn ghost" href="../studio/">الاستوديو</a>
+      <a class="btn ghost" href="../kino-skills/">المهارات</a>
+      <button class="btn" id="themeBtn" type="button">🌙</button>
+    </div>
+  </header>
+
+  <p class="note">
+    كل مكوّن هنا من <b>uiverse.io</b> ومترخّص <b>MIT</b> — الاستخدام مجاني مع ذكر صاحبه.
+    كود النسخ بيحتفظ بتعليق الحقوق (الاسم + الرابط + الترخيص) زي ما الترخيص بيطلب.
+    <span id="stat"></span>
+  </p>
+
+  <div class="search">
+    <input type="search" id="q" placeholder="دوّر: زر، لودر، كارت، input، toggle…" />
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div class="grid" id="grid"></div>
+  <div class="row" style="justify-content:center;margin-bottom:48px">
+    <button class="btn primary" id="more" type="button" hidden>المزيد</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>

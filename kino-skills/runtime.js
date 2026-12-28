@@ -11,6 +11,10 @@
   var API = 'https://kino-skills-api.pages.dev/api/skills';
   var CATALOG_URL = '/kino-skills/catalog.json';
   var MANIFEST_URLS = ['/skills/kino-skills.json', '/skills/manifest.json'];
+  var UV_API = 'https://kino-skills-api.pages.dev/api/uiverse';
+  var MOOD_RX = /(باليت|ألوان|الوان|لون |ثيم|theme|palette|غامق|داكن|فخم|فخمة|مبهج|ملون|هادي|هادئ|طبي|تقني|مستقبل|موقع|صفحة|واجهة|لاندنج|landing|site|page)/i;
+  var COMP_RX = /(زرار|أزرار|زر |buttons?\b|لودر|لودنج|loaders?\b|spinner|كارت|كروت|cards?\b|انبوت|إنبوت|inputs?\b|حقل|مفتاح|مفاتيح|toggle|switch|تشيك|checkbox|راديو|radio|تولتيب|tooltips?\b)/i;
+  var COMP_CAT = { 'زرار':'buttons','أزرار':'buttons','زر':'buttons','لودر':'loaders','لودنج':'loaders','spinner':'loaders','كارت':'cards','كروت':'cards','انبوت':'inputs','إنبوت':'inputs','حقل':'inputs','مفتاح':'switches','مفاتيح':'switches','toggle':'switches','switch':'switches','تشيك':'checkboxes','checkbox':'checkboxes','راديو':'radio','radio':'radio-buttons','تولتيب':'tooltips' };
   var WORKER = 'https://maytark-ai.maytark.workers.dev';
   var SESSION_KEY = 'kino_session';
   var DEVICE_KEY = 'kino_device';
@@ -328,16 +332,71 @@
   }
 
   /* ---------------- الواجهة اللي المحرك بيستخدمها ---------------- */
+  /* مكوّنات Uiverse: لو الطلب بيدور على عنصر واجهة، بنجيب 2 من المتجر
+     وبنحقنهم في الطلب بالكود الكامل وتعليق الحقوق. */
+  function componentBlock(prompt) {
+    var text = String(prompt || '');
+    var m = COMP_RX.exec(text);
+    if (!m) return Promise.resolve('');
+    var cat = COMP_CAT[m[1].toLowerCase()] || '';
+    var url = UV_API + '?limit=2&cat=' + encodeURIComponent(cat) + (cat ? '' : '&q=' + encodeURIComponent(text.slice(0, 80)));
+    return fetch(url, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var items = (j && j.items || []).slice(0, 2);
+        if (!items.length) return '';
+        return Promise.all(items.map(function (it) {
+          return fetch(UV_API + '?id=' + encodeURIComponent(it.id), { cache: 'force-cache' })
+            .then(function (r) { return r.json(); }).catch(function () { return null; });
+        })).then(function (full) {
+          var out = '[مكوّنات جاهزة من Uiverse — مكوّنات حقيقية، استخدمها زي ما هي]\n';
+          var n = 0;
+          full.forEach(function (c) {
+            if (!c || !c.ok) return;
+            n++;
+            out += '\n<!-- ' + c.name + ' by ' + (c.author || 'Uiverse') + ' — ' + c.url + ' (MIT License, Uiverse.io) -->\n' +
+              '<style>\n' + c.css + '\n</style>\n' + c.html + '\n';
+          });
+          if (!n) return '';
+          out += '\nقواعد: حُط الكود ده حرفيًا جوه اللي بتبنيه، وما تشيلش تعليق الحقوق (الاسم والرابط والترخيص). عدّل النص أو المقاس لو المستخدم طلب كده وسيب الحقوق.\n[نهاية المكوّنات]\n\n';
+          return out;
+        });
+      })
+      .catch(function () { return ''; });
+  }
+
+  /* مِزاج: لو الطلب بيبني موقع/صفحة، بنولّد باليتة ونحقنها بالأدوار الخمسة */
+  function paletteBlock(prompt) {
+    if (!root.Mizaj || !MOOD_RX.test(String(prompt || ''))) return '';
+    try {
+      var x = root.Mizaj.fromMood(prompt);
+      var r = x.res;
+      var vars = '  --text: ' + r.light.text + ';\n  --background: ' + r.light.bg + ';\n  --primary: ' + r.light.primary + ';\n  --secondary: ' + r.light.secondary + ';\n  --accent: ' + r.light.accent + ';';
+      var dk = '  --text: ' + r.dark.text + ';\n  --background: ' + r.dark.bg + ';\n  --primary: ' + r.dark.primary + ';\n  --secondary: ' + r.dark.secondary + ';\n  --accent: ' + r.dark.accent + ';';
+      var fails = r.checks.filter(function (c) { return !c.pass; }).length;
+      return '[باليتة مِزاج — استخدمها زي ما هي واذكر الألوان في ردك]\n' +
+        'المزاج: ' + x.mood + ' · المخطط: ' + r.gen.scheme + '\n' +
+        'الألوان: text ' + r.light.text + ' · bg ' + r.light.bg + ' · primary ' + r.light.primary + ' · secondary ' + r.light.secondary + ' · accent ' + r.light.accent + '\n' +
+        'CSS:\n:root {\n' + vars + '\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n' + dk.split('\n').map(function (l) { return '  ' + l; }).join('\n') + '\n  }\n}\n' +
+        'التباين: ' + (fails ? fails + ' فحص محتاج تعديل — قول كده بصراحة' : 'كله عدّى WCAG AA') + '\n' +
+        'قواعد: استخدم المتغيرات دي في كل الألوان، وما تخترعش ألوان تانية، واذكر الخمس ألوان في آخر الرد.\n[نهاية الباليتة]\n\n';
+    } catch (e) { return ''; }
+  }
+
   function ask(prompt, opts) {
     opts = opts || {};
-    return load().then(function () {
-      var list = installed();
-      if (!list.length) return chat(prompt, opts);
-      var key = String(prompt).slice(0, 200);
-      if (routeCache[key] !== undefined) return pass2(prompt, routeCache[key], opts);
-      return route(prompt).then(function (slug) {
-        routeCache[key] = slug || '__none__';
-        return pass2(prompt, routeCache[key], opts);
+    return componentBlock(prompt).then(function (cpre) {
+      var pal = paletteBlock(prompt);
+      var p = (pal || '') + (cpre || '') + prompt;
+      return load().then(function () {
+        var list = installed();
+        if (!list.length) return chat(p, opts);
+        var key = String(prompt).slice(0, 200);
+        if (routeCache[key] !== undefined) return pass2(p, routeCache[key], opts);
+        return route(prompt).then(function (slug) {
+          routeCache[key] = slug || '__none__';
+          return pass2(p, routeCache[key], opts);
+        });
       });
     });
   }
@@ -379,13 +438,16 @@
      بعد ما تحط قدامه تعليمات المهارة المناسبة */
   function prefix(prompt, opts) {
     opts = opts || {};
-    return load().then(function () {
-      if (!installed().length) return { text: prompt, skill: null };
+    return componentBlock(prompt).then(function (cpre) {
+      var base = paletteBlock(prompt) + (cpre ? cpre + prompt : prompt);
+      return load().then(function () {
+      if (!installed().length) return { text: base, skill: null };
       return route(prompt).then(function (slug) {
-        if (!slug) return { text: prompt, skill: null };
+        if (!slug) return { text: base, skill: null };
         return skillData(slug).then(function (data) {
-          return { text: skillBlock(data) + 'طلب المستخدم:\n' + prompt, skill: { slug: slug, name: data.name }, data: data };
+          return { text: skillBlock(data) + 'طلب المستخدم:\n' + base, skill: { slug: slug, name: data.name }, data: data };
         });
+      });
       });
     }).catch(function () { return { text: prompt, skill: null }; });
   }
@@ -430,6 +492,8 @@
     installFromLibrary: installFromLibrary,
     ask: ask,
     prefix: prefix,
+    componentBlock: componentBlock,
+    paletteBlock: paletteBlock,
     extractArtifacts: extractArtifacts,
     mountArtifacts: mountArtifacts,
     registerSpecs: function (id, list) { specs[id] = list || []; },

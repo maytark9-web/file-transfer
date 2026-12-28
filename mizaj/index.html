@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>مِزاج — ألوان Kino</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">م</div>
+      <div>
+        <h1>مِزاج</h1>
+        <p>باليتة Kino: يولّد، يظبّط، ويتحقّق من التباين — ويصدّر CSS و Tailwind</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn ghost" href="../studio/">الاستوديو</a>
+      <a class="btn ghost" href="../kino-uiverse/">المكوّنات</a>
+      <a class="btn ghost" href="../kino-skills/">المهارات</a>
+      <button class="btn" id="themeBtn" type="button">🌙</button>
+    </div>
+  </header>
+
+  <p class="note">
+    ثلاث باليتات جنب بعض، كل واحدة متطبّقة على واجهة حقيقية (نافبار، عنوان، نص، زرارين، كارت) في الفاتح والغامق.
+    اختار واحدة، عدّل أي لون أو ثبّته، وشوف التباين قبل ما تنسخ.
+    المعاينة هنا من Kino نفسه؛ تقدر كمان تفتح نفس الباليتة في <b>Realtime Colors</b> من الزرار تحت كل واحدة.
+  </p>
+
+  <div class="moods" id="moods"></div>
+
+  <div class="controls">
+    <select id="ctx" aria-label="السياق">
+      <option value="website">سياق: موقع</option>
+      <option value="brand">سياق: هوية</option>
+      <option value="illustration">سياق: رسم</option>
+    </select>
+    <select id="scheme" aria-label="التناسق">
+      <option value="">تناسق: تلقائي</option>
+      <option value="analogous">متجاور</option>
+      <option value="complementary">متكامل</option>
+      <option value="triadic">ثلاثي</option>
+      <option value="split">متشعّب</option>
+      <option value="mono">لون واحد</option>
+    </select>
+    <button class="btn primary" id="gen" type="button">جدد الباليتات</button>
+    <button class="btn ghost" id="darkBtn" type="button">اعرض الغامق</button>
+  </div>
+
+  <div class="cands" id="cands"></div>
+  <h2 class="sec">فحص التباين (WCAG)</h2>
+  <p style="font-size:13px;color:var(--muted);margin:0 0 12px">نص عادي لازم 4.5:1، عناصر الواجهة 3:1. اللي بيفشل بيظهر بالأحمر.</p>
+  <div class="checks" id="checks"></div>
+
+  <h2 class="sec">التصدير</h2>
+  <div class="out">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><b>CSS Variables</b><button class="btn ghost" data-copy="css" type="button">نسخ</button></div>
+      <textarea id="cssOut" readonly></textarea>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><b>Tailwind config</b><button class="btn ghost" data-copy="tw" type="button">نسخ</button></div>
+      <textarea id="twOut" readonly></textarea>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="mizaj-engine.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
