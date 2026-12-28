@@ -100,3 +100,9 @@ textarea{min-height:220px;resize:vertical;font-family:ui-monospace,SFMono-Regula
 .rec .cav{font-size:11.5px;color:var(--warn);line-height:1.6}
 .stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:18px}
 .stats b{color:var(--ink)}
+/* تباين اللينكات في الوضع الغامق */
+html[data-theme="dark"] a{color:#f2b6c6}
+html[data-theme="dark"] .rec summary{color:#f2b6c6}
+html[data-theme="dark"] .rec .when{border-inline-start-color:#f2b6c6}
+html[data-theme="dark"] .copy{color:#f2b6c6}
+html[data-theme="dark"] .chip.on{color:#fff}
